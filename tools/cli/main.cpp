@@ -1,0 +1,367 @@
+#include "imaging.h"
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <numeric>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include <jpeglib.h>
+#include <png.h>
+#include <setjmp.h>
+
+namespace fs = std::filesystem;
+using namespace std;
+
+namespace {
+struct Image {
+    int w, h;
+    vector<uint8_t> data;
+
+    void allocate(unsigned width, unsigned height) {
+        if (!width || !height || width > 16384 || height > 16384)
+            throw runtime_error("invalid image dimensions");
+        w = width;
+        h = height;
+        data.resize(size_t(w) * h * 3);
+    }
+};
+
+struct JpegError {
+    jpeg_error_mgr base;
+    jmp_buf jump;
+    char message[JMSG_LENGTH_MAX];
+};
+
+void decode_jpeg(FILE *file, Image &img) {
+    auto decoder = make_unique<jpeg_decompress_struct>();
+    auto err = make_unique<JpegError>();
+    auto d = decoder.get();
+    d->err = jpeg_std_error(&err->base);
+    err->base.error_exit = [](j_common_ptr info) {
+        auto error = reinterpret_cast<JpegError *>(info->err);
+        info->err->format_message(info, error->message);
+        longjmp(error->jump, 1);
+    };
+    if (setjmp(err->jump)) {
+        jpeg_destroy_decompress(d);
+        throw runtime_error(err->message);
+    }
+    jpeg_create_decompress(d);
+    jpeg_stdio_src(d, file);
+    jpeg_read_header(d, TRUE);
+    try {
+        img.allocate(d->image_width, d->image_height);
+    } catch (...) {
+        jpeg_destroy_decompress(d);
+        throw;
+    }
+    d->out_color_space = JCS_RGB;
+    jpeg_start_decompress(d);
+    while (d->output_scanline < d->output_height) {
+        auto row = img.data.data() + d->output_scanline * img.w * 3;
+        jpeg_read_scanlines(d, &row, 1);
+    }
+    jpeg_finish_decompress(d);
+    jpeg_destroy_decompress(d);
+}
+
+Image read_image(const string &path, bool matte) {
+    unique_ptr<FILE, int (*)(FILE *)> file(fopen(path.c_str(), "rb"), fclose);
+    if (!file) throw runtime_error("cannot open " + path);
+    Image img{};
+    int marker = fgetc(file.get());
+    rewind(file.get());
+    if (marker == 0xff) {
+        decode_jpeg(file.get(), img);
+    } else {
+        png_image png{};
+        png.version = PNG_IMAGE_VERSION;
+        unique_ptr<png_image, decltype(&png_image_free)> cleanup(&png, png_image_free);
+        if (!png_image_begin_read_from_stdio(&png, file.get())) throw runtime_error(png.message);
+        img.allocate(png.width, png.height);
+        bool alpha = matte && (png.format & PNG_FORMAT_FLAG_ALPHA);
+        png.format = alpha ? PNG_FORMAT_RGBA : PNG_FORMAT_RGB;
+        if (alpha) img.data.resize(size_t(img.w) * img.h * 4);
+        if (!png_image_finish_read(&png, nullptr, img.data.data(), 0, nullptr)) throw runtime_error(png.message);
+    }
+    return img;
+}
+
+void write_png(const fs::path &path, const Image &image, const uint8_t *pixels, int format) {
+    png_image png{};
+    png.version = PNG_IMAGE_VERSION;
+    png.width = image.w;
+    png.height = image.h;
+    png.format = format;
+    if (!png_image_write_to_file(&png, path.string().c_str(), 0, pixels, 0, nullptr))
+        throw runtime_error(png.message);
+}
+
+void write_npy(const fs::path &path, const imaging_map &map, bool embedding = false) {
+    string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.height) +
+                    ", " + to_string(map.width) + ", " + to_string(map.channels) + "), }";
+    if (embedding) header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.width) + ",), }";
+    header.append(63 - (header.size() + 10) % 64, ' ');
+    header += '\n';
+    ofstream file;
+    file.exceptions(ios::badbit | ios::failbit);
+    file.open(path, ios::binary);
+    file.write("\x93NUMPY\1\0", 8);
+    file.put(char(header.size()));
+    file.put(char(header.size() >> 8));
+    size_t bytes = size_t(map.width) * map.height * map.channels * sizeof(float);
+    file << header;
+    file.write(reinterpret_cast<const char *>(map.data), bytes);
+    file.close();
+}
+
+void check(imaging_status status) {
+    if (status != IMAGING_OK) throw runtime_error(imaging_last_error());
+}
+
+void save(const fs::path &dir, const Image &image, const imaging_result *result) {
+    fs::create_directories(dir);
+    imaging_image mask_image{};
+    auto mask = imaging_result_get_image(result, "mask", &mask_image) == IMAGING_OK ? mask_image.data : nullptr;
+    auto require_new = [&](const char *name) {
+        if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
+    };
+    string first = imaging_result_name(result, 0);
+    if (first == "mask") {
+        require_new("mask.png");
+        write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
+        return;
+    }
+    if (first == "embedding") {
+        require_new("embedding.npy");
+        const float *data;
+        size_t count;
+        check(imaging_result_get_vector(result, "embedding", &data, &count));
+        write_npy(dir / "embedding.npy", {data, int(count), 1, 1}, true);
+        return;
+    }
+    imaging_image output_image{};
+    if (imaging_result_get_image(result, "image", &output_image) == IMAGING_OK) {
+        require_new("image.png");
+        if (mask) require_new("mask.png");
+        write_png(dir / "image.png", {output_image.width, output_image.height, {}}, output_image.data,
+                  output_image.format == IMAGING_RGBA8 ? PNG_FORMAT_RGBA : PNG_FORMAT_RGB);
+        if (mask) write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
+        return;
+    }
+    for (auto name : {"depth.npy", "depth.png"}) require_new(name);
+    if (mask)
+        for (auto name : {"normal.npy", "points.npy", "intrinsics.json", "mask.png", "normal.png"}) require_new(name);
+
+    auto get = [&](const char *name) {
+        imaging_map map{};
+        check(imaging_result_get_map(result, name, &map));
+        write_npy(dir / (string(name) + ".npy"), map);
+        return map.data;
+    };
+    auto depth = get("depth");
+    const float *normal = nullptr;
+    if (mask) {
+        normal = get("normal");
+        get("points");
+        write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
+        imaging_matrix intrinsics{};
+        check(imaging_result_get_matrix(result, "intrinsics", &intrinsics));
+        auto k = intrinsics.data;
+        ofstream file;
+        file.exceptions(ios::badbit | ios::failbit);
+        file.open(dir / "intrinsics.json");
+        file << setprecision(9) << "[";
+        for (int i = 0; i < 9; i += 3)
+            file << (i ? ",[" : "[") << k[i] << "," << k[i + 1] << "," << k[i + 2] << "]";
+        file << "]\n";
+        file.close();
+    }
+    size_t count = size_t(image.w) * image.h;
+    vector<uint8_t> gray(count), rgb(mask ? count * 3 : 0);
+    float lo = INFINITY, hi = -INFINITY;
+    for (size_t i = 0; i < count; ++i) {
+        if ((mask && !mask[i]) || !isfinite(depth[i])) continue;
+        lo = min(lo, depth[i]);
+        hi = max(hi, depth[i]);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (mask && !mask[i]) continue;
+        if (hi > lo && isfinite(depth[i])) gray[i] = lround((depth[i] - lo) / (hi - lo) * 255);
+        if (!normal) continue;
+        const float *n = normal + i * 3;
+        if (isfinite(n[0]) && isfinite(n[1]) && isfinite(n[2]))
+            for (int j = 0; j < 3; ++j) rgb[3 * i + j] = lround((clamp(n[j], -1.f, 1.f) + 1) * 127.5f);
+    }
+    write_png(dir / "depth.png", image, gray.data(), PNG_FORMAT_GRAY);
+    if (normal) write_png(dir / "normal.png", image, rgb.data(), PNG_FORMAT_RGB);
+}
+
+int number(const string &s) {
+    int n;
+    auto end = s.data() + s.size();
+    auto result = from_chars(s.data(), end, n);
+    if (result.ec != errc() || result.ptr != end || n <= 0) throw invalid_argument("expected positive integer");
+    return n;
+}
+
+template<size_t N>
+array<int, N> coordinates(const string &value) {
+    array<int, N> point{};
+    auto p = value.data(), end = p + value.size();
+    for (size_t i = 0; i < N; ++i) {
+        auto result = from_chars(p, end, point[i]);
+        p = result.ptr;
+        if (result.ec != errc() || point[i] < 0 || (i + 1 < N ? p == end || *p++ != ',' : p != end))
+            throw invalid_argument("invalid coordinates");
+    }
+    return point;
+}
+}
+
+int main(int argc, char **argv) try {
+    string model, input, output, mask_path;
+    vector<array<int, 3>> points;
+    array<int, 4> box{};
+    bool has_box = false;
+    bool verbose = false, fallback = false, refine = false;
+    string backend = "cpu", device = "0", threads = "4";
+    int tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
+    for (int i = 1; i < argc; ++i) {
+        string key = argv[i];
+        if (key == "-h" || key == "--help") {
+            cout << "imaging-cli -m model.gguf -i image -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE] [--benchmark N] [--verbose]\n";
+            return 0;
+        }
+        if (key == "--cpu-fallback") {
+            fallback = true;
+            continue;
+        }
+        if (key == "--refine-foreground") {
+            refine = true;
+            continue;
+        }
+        if (key == "--verbose") {
+            verbose = true;
+            continue;
+        }
+        if (++i == argc) throw invalid_argument("missing value for " + key);
+        string value = argv[i];
+        if (key == "-m" || key == "--model") model = value;
+        else if (key == "-i" || key == "--input") input = value;
+        else if (key == "-o" || key == "--output") output = value;
+        else if (key == "--mask") mask_path = value;
+        else if (key == "--point" || key == "--negative-point") {
+            auto p = coordinates<2>(value);
+            points.push_back({p[0], p[1], key == "--point"});
+        } else if (key == "--box") {
+            if (has_box) throw invalid_argument("only one box is supported");
+            box = coordinates<4>(value);
+            has_box = true;
+        } else if (key == "--threads") threads = value;
+        else if (key == "--refine-steps") refine_steps = value == "0" ? 0 : number(value);
+        else if (key == "--tokens") tokens = number(value);
+        else if (key == "--input-size") input_size = number(value);
+        else if (key == "--benchmark") benchmark = number(value);
+        else if (key == "--backend") backend = value;
+        else if (key == "--device") device = value;
+        else throw invalid_argument("unknown option: " + key);
+    }
+    if (model.empty() || input.empty() || output.empty()) throw invalid_argument("required: -m, -i, -o");
+    unique_ptr<imaging_options, decltype(&imaging_options_free)> opts(imaging_options_create(), imaging_options_free);
+    if (!opts) throw bad_alloc();
+    if (imaging_options_set(opts.get(), "backend", backend.c_str()) ||
+        imaging_options_set(opts.get(), "threads", threads.c_str()) ||
+        imaging_options_set(opts.get(), "device", device.c_str()) || tokens > 3600)
+        throw invalid_argument("invalid backend, device, threads or tokens");
+    check(imaging_options_set(opts.get(), "cpu_fallback", fallback ? "true" : "false"));
+    if (verbose) {
+        imaging_log_set([](int, const char *message, void *) { fputs(message, stderr); }, nullptr);
+        cerr << "backend=" << backend << " device=" << device << '\n';
+    }
+    imaging_model *m = nullptr;
+    check(imaging_model_load(model.c_str(), &m));
+    unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
+    auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
+                imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
+                imaging_model_supports(m, "image.embed") ? "image.embed" :
+                imaging_model_supports(m, "image.matte") ? "image.matte" :
+                imaging_model_supports(m, "image.upscale") ? "image.upscale" : "image.estimate";
+    auto img = read_image(input, imaging_model_supports(m, "image.matte"));
+    auto stride = img.data.size() / img.h;
+    imaging_image rgb{img.data.data(), img.data.size(), stride, img.w, img.h,
+                      stride == size_t(img.w) * 4 ? IMAGING_RGBA8 : IMAGING_RGB8};
+    imaging_request *req = nullptr;
+    check(imaging_request_create_for_task(task, &rgb, &req));
+    unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+    if (imaging_model_supports(m, "image.segment") && !has_box && points.empty())
+        throw invalid_argument("SAM requires a point or box");
+    if (imaging_model_supports(m, "image.inpaint") != !mask_path.empty())
+        throw invalid_argument("--mask is required exclusively for inpainting");
+    for (auto p : points)
+        if (imaging_request_add_point(req, p[0], p[1], p[2])) throw invalid_argument(imaging_last_error());
+    if (has_box && imaging_request_set_box(req, box[0], box[1], box[2], box[3]))
+        throw invalid_argument(imaging_last_error());
+    vector<uint8_t> mask;
+    if (!mask_path.empty()) {
+        auto pixels = read_image(mask_path, false);
+        mask.resize(size_t(pixels.w) * pixels.h);
+        for (size_t i = 0; i < mask.size(); ++i) {
+            auto p = pixels.data.data() + i * 3;
+            if (p[0] != p[1] || p[1] != p[2]) throw invalid_argument("expected a grayscale mask");
+            mask[i] = p[0];
+        }
+        imaging_image gray{mask.data(), mask.size(), size_t(pixels.w), pixels.w, pixels.h, IMAGING_GRAY8};
+        if (imaging_request_set_mask(req, &gray)) throw invalid_argument(imaging_last_error());
+    }
+    if ((refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
+        (refine_steps >= 0 && imaging_request_set_int(req, "refine_steps", refine_steps)) ||
+        (tokens && imaging_request_set_int(req, "tokens", tokens)) ||
+        (input_size && imaging_request_set_int(req, "input_size", input_size)))
+        throw invalid_argument(imaging_last_error());
+    string arch = imaging_model_architecture(m);
+    bool moge = arch == "moge-2-vitl-normal" || arch == "moge-3-vitl";
+    if (refine_steps >= 0 && arch != "moge-3-vitl") throw invalid_argument("--refine-steps requires MoGe-3");
+    if ((moge && input_size) || (!moge && tokens)) throw invalid_argument("incompatible model parameter");
+    if (verbose) cerr << "architecture=" << imaging_model_architecture(m) << '\n';
+    imaging_session *s = nullptr;
+    check(imaging_session_create(m, opts.get(), &s));
+    unique_ptr<imaging_session, decltype(&imaging_session_free)> session(s, imaging_session_free);
+    vector<double> times;
+    for (int i = 0; ; ++i) {
+        imaging_result *r = nullptr;
+        auto start = chrono::steady_clock::now();
+        check(imaging_session_run(s, req, &r));
+        auto end = chrono::steady_clock::now();
+        unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+        if (i > 0) times.push_back(chrono::duration<double, milli>(end - start).count());
+        if (i == benchmark) {
+            save(output, img, r);
+            break;
+        }
+    }
+    if (benchmark) {
+        sort(times.begin(), times.end());
+        double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
+        cout << backend << " device=" << device << " " << img.w << "x" << img.h << " runs=" << benchmark
+             << " min/mean/max_ms=" << times.front() << "/" << accumulate(times.begin(), times.end(), 0.) / benchmark
+             << "/" << times.back() << " median_ms=" << median << " weights_bytes=" << imaging_session_weight_memory(s)
+             << " workspace_bytes=" << imaging_session_workspace_memory(s) << "\n";
+    }
+    return 0;
+} catch (const invalid_argument &e) {
+    cerr << e.what() << '\n';
+    return 2;
+} catch (const exception &e) {
+    cerr << e.what() << '\n';
+    return 1;
+}

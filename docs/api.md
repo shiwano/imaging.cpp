@@ -1,0 +1,99 @@
+# C API
+
+Include [imaging.h](../include/imaging.h) and link the `imaging` CMake target. The library consumes decoded image buffers. The caller handles file I/O.
+
+## Run a request
+
+This example reads relative inverse depth at the top-left pixel with [Depth Anything V2 Small](models/depth_anything.md). It uses the default CPU session.
+
+```c
+#include "imaging.h"
+
+imaging_status first_depth(const char *gguf, const imaging_image *image, float *value) {
+    imaging_model *model = NULL;
+    imaging_session *session = NULL;
+    imaging_request *request = NULL;
+    imaging_result *result = NULL;
+    imaging_map depth;
+    imaging_status status = imaging_model_load(gguf, &model);
+    if (status != IMAGING_OK) goto done;
+    status = imaging_session_create(model, NULL, &session);
+    if (status != IMAGING_OK) goto done;
+    status = imaging_request_create_for_task("image.estimate", image, &request);
+    if (status != IMAGING_OK) goto done;
+    status = imaging_session_run(session, request, &result);
+    if (status != IMAGING_OK) goto done;
+    status = imaging_result_get_map(result, "depth", &depth);
+    if (status == IMAGING_OK) *value = depth.data[0];
+done:
+    imaging_result_free(result);
+    imaging_request_free(request);
+    imaging_session_free(session);
+    imaging_model_free(model);
+    return status;
+}
+```
+
+For multiple images, load the model and create the session once. Keep the model alive until all its sessions are freed. Serialize runs on a given session.
+
+## Configure a session
+
+Create options with `imaging_options_create`, call `imaging_options_set(options, key, value)`, then pass the options to `imaging_session_create`. The session copies the options. Free them with `imaging_options_free`.
+
+| Key            | Default | String values                                        |
+| -------------- | ------- | ---------------------------------------------------- |
+| `backend`      | `cpu`   | `cpu`, `cuda`, `rocm`, `vulkan`, `metal`             |
+| `device`       | `0`     | Zero-based device index                              |
+| `threads`      | `4`     | Positive CPU thread count up to `GGML_MAX_N_THREADS` |
+| `cpu_fallback` | `false` | `true` or `false`                                    |
+
+## Inputs and tasks
+
+Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
+Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
+
+Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
+
+| Task             | Models                                                 | Result names                                      |
+| ---------------- | ------------------------------------------------------ | ------------------------------------------------- |
+| `image.estimate` | [MoGe](models/moge.md)                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
+| `image.estimate` | [Depth Anything](models/depth_anything.md)             | `depth`                                           |
+| `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) | `image`, `mask`                                   |
+| `image.segment`  | [SAM](models/sam.md)                                   | `mask`                                            |
+| `image.inpaint`  | [LaMa](models/lama.md)                                 | `image`                                           |
+| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                    | `image`                                           |
+| `image.embed`    | [SigLIP](models/siglip.md)                             | `embedding`                                       |
+
+## Progress and cancellation
+
+Register a callback before the run with `imaging_request_set_progress_callback(request, callback, user_data)`. Pass NULL for the callback to unregister it. Keep the callback and its data alive through the run.
+
+```c
+typedef void (*imaging_progress_callback)(float fraction, void *user_data);
+```
+
+A run reports 0 at the start and 1 on success. Intermediate fractions indicate preprocessing, graph execution, and readback. Real-ESRGAN reports completed tiles. CPU graph progress estimates work from node counts. Fractions do not predict elapsed time.
+
+Callbacks run synchronously and may run on a CPU worker. Return promptly. Do not throw, reenter the session, or change the request from a callback except to cancel it.
+
+Call `imaging_request_cancel(request)` from another thread or from the callback. The request must remain alive until both the run and the cancellation call return. Cancellation persists across runs. Call `imaging_request_reset_cancel(request)` before reusing a cancelled request. Only the cancel operation may overlap a run on that request.
+
+The CPU backend checks for cancellation between operations. GPU work already submitted finishes before cancellation takes effect. The runtime also checks at stage and tile boundaries and between MoGe-3 refinement steps. An interrupted run returns `IMAGING_ERR_CANCELLED` and a NULL result. Cancellation after the final check does not invalidate a completed result.
+
+## Results
+
+Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `imaging_result_info` for format and dimensions. Output pointers remain valid until `imaging_result_free`.
+
+| Accessor                    | Data                                             |
+| --------------------------- | ------------------------------------------------ |
+| `imaging_result_get_map`    | Float32 HWC depth, normals, or points            |
+| `imaging_result_depth_kind` | Metric Z or relative inverse depth               |
+| `imaging_result_get_image`  | RGB8 or RGBA8 image, or GRAY8 mask               |
+| `imaging_result_get_matrix` | Row-major 3 × 3 camera matrix named `intrinsics` |
+| `imaging_result_get_vector` | Float pointer and element count                  |
+
+## Memory and errors
+
+Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
+
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.0 is `0x010000`) and `imaging_build_version()` for the build identifier.

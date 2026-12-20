@@ -1,0 +1,318 @@
+#include "imaging.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <thread>
+#include <vector>
+
+#define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "%s: %s\n", #condition, imaging_last_error()); return 1; } } while (0)
+
+struct Progress {
+    imaging_request *request;
+    float stop, last = -1;
+    bool valid = true, intermediate = false, half = false;
+
+    static void update(float fraction, void *data) {
+        auto &p = *static_cast<Progress *>(data);
+        p.valid &= fraction > p.last && fraction <= 1 && (p.last >= 0 || fraction == 0);
+        p.last = fraction;
+        p.intermediate |= fraction > .1f && fraction < .9f;
+        p.half |= fraction == .5f;
+        if (fraction >= p.stop) {
+            std::thread cancel(imaging_request_cancel, p.request);
+            cancel.join();
+        }
+    }
+};
+
+static int compare(const imaging_result *a, const imaging_result *b) {
+    CHECK(imaging_result_count(a) == imaging_result_count(b));
+    for (size_t i = 0; i < imaging_result_count(a); ++i) {
+        const char *name = imaging_result_name(a, i);
+        CHECK(!std::strcmp(name, imaging_result_name(b, i)));
+        imaging_output_info x, y;
+        CHECK(imaging_result_info(a, name, &x) == IMAGING_OK);
+        CHECK(imaging_result_info(b, name, &y) == IMAGING_OK);
+        CHECK(x.format == y.format && x.width == y.width && x.height == y.height && x.channels == y.channels);
+        if (x.format == IMAGING_F32_MAP) {
+            imaging_map m, n;
+            CHECK(imaging_result_get_map(a, name, &m) == IMAGING_OK);
+            CHECK(imaging_result_get_map(b, name, &n) == IMAGING_OK);
+            CHECK(!std::memcmp(m.data, n.data, size_t(x.width) * x.height * x.channels * sizeof(float)));
+        } else if (x.format == IMAGING_F32_VECTOR) {
+            const float *m, *n;
+            size_t u, v;
+            CHECK(imaging_result_get_vector(a, name, &m, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_vector(b, name, &n, &v) == IMAGING_OK);
+            CHECK(u == v && !std::memcmp(m, n, u * sizeof(float)));
+        } else if (x.format == IMAGING_F32_MATRIX) {
+            imaging_matrix m, n;
+            CHECK(imaging_result_get_matrix(a, name, &m) == IMAGING_OK);
+            CHECK(imaging_result_get_matrix(b, name, &n) == IMAGING_OK);
+            CHECK(m.rows == 3 && m.cols == 3 && n.rows == 3 && n.cols == 3);
+            CHECK(!std::memcmp(m.data, n.data, 9 * sizeof(float)));
+        } else {
+            imaging_image m, n;
+            CHECK(imaging_result_get_image(a, name, &m) == IMAGING_OK);
+            CHECK(imaging_result_get_image(b, name, &n) == IMAGING_OK);
+            CHECK(m.size == n.size && !std::memcmp(m.data, n.data, m.size));
+        }
+    }
+    return 0;
+}
+
+static int lifecycle(const char *path, imaging_options *options, imaging_model *&model, imaging_session *&session,
+                     imaging_request *request, bool cpu, bool tiled) {
+    imaging_result *result = nullptr;
+    imaging_request_cancel(request);
+    CHECK(imaging_session_run(session, request, &result) == IMAGING_ERR_CANCELLED && !result);
+    imaging_request_reset_cancel(request);
+    bool halfway = tiled || !std::strcmp(imaging_model_architecture(model), "moge-3-vitl");
+    Progress progress{request, halfway ? .5f : .11f};
+    CHECK(imaging_request_set_progress_callback(request, Progress::update, &progress) == IMAGING_OK);
+    CHECK(imaging_session_run(session, request, &result) == IMAGING_ERR_CANCELLED && !result);
+    CHECK(progress.valid && progress.last < 1 && (!halfway || progress.half));
+    if (cpu && !tiled) CHECK(progress.intermediate && progress.last < .9f);
+    CHECK(imaging_session_run(session, request, &result) == IMAGING_ERR_CANCELLED && !result);
+    imaging_request_reset_cancel(request);
+    progress = {request, 2};
+    imaging_result *reference = nullptr;
+    CHECK(imaging_session_run(session, request, &reference) == IMAGING_OK);
+    CHECK(progress.valid && progress.last == 1 && (!halfway || progress.half));
+    CHECK(imaging_request_set_progress_callback(request, nullptr, nullptr) == IMAGING_OK);
+    for (int i = 0; i < 3; ++i) {
+        if (i != 0) {
+            imaging_session_free(session);
+            if (i == 2) {
+                imaging_model_free(model);
+                CHECK(imaging_model_load(path, &model) == IMAGING_OK);
+            }
+            CHECK(imaging_session_create(model, options, &session) == IMAGING_OK);
+        }
+        CHECK(imaging_session_run(session, request, &result) == IMAGING_OK);
+        CHECK(compare(reference, result) == 0);
+        imaging_result_free(result);
+    }
+    imaging_result_free(reference);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    CHECK(argc >= 2 && argc <= 4);
+    std::unique_ptr<imaging_options, decltype(&imaging_options_free)> options(imaging_options_create(), imaging_options_free);
+    CHECK(options);
+    if (argc > 2) CHECK(imaging_options_set(options.get(), "backend", argv[2]) == IMAGING_OK);
+    if (argc > 3) CHECK(imaging_options_set(options.get(), "device", argv[3]) == IMAGING_OK);
+    imaging_model *model = nullptr;
+    CHECK(imaging_model_load(argv[1], &model) == IMAGING_OK);
+    imaging_session *session = nullptr;
+    CHECK(imaging_session_create(model, options.get(), &session) == IMAGING_OK);
+    auto verify = [&](imaging_request *request, bool tiled = false) {
+        bool cpu = argc < 3 || !std::strcmp(argv[2], "cpu");
+        return lifecycle(argv[1], options.get(), model, session, request, cpu, tiled);
+    };
+    bool segment = imaging_model_supports(model, "image.segment");
+    bool inpaint = imaging_model_supports(model, "image.inpaint");
+    bool embed = imaging_model_supports(model, "image.embed");
+    if (segment || inpaint || embed) {
+        auto task = segment ? "image.segment" : inpaint ? "image.inpaint" : "image.embed";
+        auto name = segment ? "mask" : inpaint ? "image" : "embedding";
+        std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        mask[26] = 255;
+        imaging_image img{pixels.data(), pixels.size(), 97, 23, 17, IMAGING_RGBA8};
+        imaging_image gray{mask.data(), mask.size(), 25, 23, 17, IMAGING_GRAY8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
+        imaging_result *r = nullptr;
+        if (!embed) CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+        if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
+        if (inpaint) CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        std::vector<uint8_t> saved;
+        for (int i = 0; i < 2; ++i) {
+            CHECK(imaging_session_run(session, req, &r) == IMAGING_OK);
+            CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), name));
+            imaging_output_info info;
+            CHECK(imaging_result_info(r, name, &info) == IMAGING_OK);
+            const uint8_t *data;
+            size_t bytes;
+            if (embed) {
+                CHECK(info.format == IMAGING_F32_VECTOR && info.width == 768 && info.height == 1);
+                const float *values;
+                size_t count;
+                CHECK(imaging_result_get_vector(r, name, &values, &count) == IMAGING_OK && count == 768);
+                data = reinterpret_cast<const uint8_t *>(values);
+                bytes = count * sizeof(float);
+            } else {
+                CHECK(info.width == 23 && info.height == 17 && info.format == (segment ? IMAGING_GRAY8 : IMAGING_RGB8));
+                imaging_image output;
+                CHECK(imaging_result_get_image(r, name, &output) == IMAGING_OK);
+                data = output.data;
+                bytes = output.size;
+                CHECK(bytes == 23 * 17 * (segment ? 1 : 3));
+                if (inpaint) {
+                    for (int p = 0; p < 23 * 17; ++p)
+                        if (p != 24) CHECK(!std::memcmp(data + p * 3, pixels.data() + p / 23 * 97 + p % 23 * 4, 3));
+                }
+            }
+            if (i) CHECK(std::equal(saved.begin(), saved.end(), data));
+            else saved.assign(data, data + bytes);
+            imaging_result_free(r);
+        }
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        return 0;
+    }
+    if (imaging_model_supports(model, "image.matte")) {
+        auto arch = imaging_model_architecture(model);
+        CHECK(!std::strcmp(arch, "ben2-base") || !std::strcmp(arch, "birefnet-lite") || !std::strcmp(arch, "birefnet"));
+        CHECK(!imaging_model_supports(model, "image.estimate"));
+        std::vector<uint8_t> pixels(97 * 17);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        imaging_image img{pixels.data(), pixels.size(), 97, 23, 17, IMAGING_RGBA8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_task("image.matte", &img, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_int(req, "input_size", 512) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *first, *next;
+        CHECK(imaging_session_run(session, req, &first) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &next) == IMAGING_OK);
+        CHECK(imaging_result_count(first) == 2);
+        imaging_output_info info;
+        CHECK(imaging_result_info(first, "mask", &info) == IMAGING_OK);
+        CHECK(info.format == IMAGING_GRAY8 && info.channels == 1 && info.width == 23 && info.height == 17);
+        CHECK(imaging_result_info(first, "image", &info) == IMAGING_OK);
+        CHECK(info.format == IMAGING_RGBA8 && info.channels == 4);
+        imaging_image output;
+        CHECK(imaging_result_get_image(first, "image", &output) == IMAGING_OK);
+        CHECK(output.format == IMAGING_RGBA8 && output.stride == 92 && output.size == 92 * 17);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        imaging_image a, b;
+        CHECK(imaging_result_get_image(first, "mask", &a) == IMAGING_OK);
+        CHECK(imaging_result_get_image(next, "mask", &b) == IMAGING_OK);
+        auto mask = a.data;
+        CHECK(std::equal(mask, mask + 23 * 17, b.data));
+        for (int i = 0; i < 23 * 17; ++i) {
+            CHECK(output.data[i * 4 + 3] == mask[i]);
+            CHECK(!std::memcmp(output.data + i * 4, pixels.data() + i / 23 * 97 + i % 23 * 4, 3));
+        }
+        imaging_result_free(first);
+        imaging_result_free(next);
+        return 0;
+    }
+    if (imaging_model_supports(model, "image.upscale")) {
+        CHECK(!imaging_model_supports(model, "image.estimate"));
+        std::vector<uint8_t> tiles(257 * 3, 128);
+        imaging_image tiled{tiles.data(), tiles.size(), 257, 257, 3, IMAGING_GRAY8};
+        imaging_request *q = nullptr;
+        CHECK(imaging_request_create_for_task("image.upscale", &tiled, &q) == IMAGING_OK);
+        CHECK(verify(q, true) == 0);
+        imaging_request_free(q);
+        std::vector<uint8_t> pixels(17 * 9, 128);
+        imaging_image input{pixels.data(), pixels.size(), 17, 13, 9, IMAGING_GRAY8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_task("image.estimate", &input, &req) == IMAGING_OK);
+        imaging_result *r = nullptr;
+        CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+        imaging_request_free(req);
+        CHECK(imaging_request_create_for_task("image.upscale", &input, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_int(req, "tokens", 6) == IMAGING_ERR_INVALID_ARGUMENT);
+        std::vector<uint8_t> saved;
+        for (int i = 0; i < 2; ++i) {
+            CHECK(imaging_session_run(session, req, &r) == IMAGING_OK);
+            CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), "image"));
+            imaging_output_info info;
+            CHECK(imaging_result_info(r, "image", &info) == IMAGING_OK);
+            CHECK(info.format == IMAGING_RGB8 && info.width == 52 && info.height == 36 && info.channels == 3);
+            imaging_depth_kind kind;
+            CHECK(imaging_result_depth_kind(r, &kind) == IMAGING_ERR_NOT_AVAILABLE);
+            imaging_map map;
+            CHECK(imaging_result_get_map(r, "depth", &map) == IMAGING_ERR_NOT_AVAILABLE);
+            imaging_image output;
+            CHECK(imaging_result_get_image(r, "image", &output) == IMAGING_OK);
+            CHECK(output.size == 52 * 36 * 3 && output.stride == 52 * 3);
+            CHECK(imaging_trim_pools(session) == IMAGING_OK);
+            if (i) CHECK(std::equal(saved.begin(), saved.end(), output.data));
+            else saved.assign(output.data, output.data + output.size);
+            imaging_result_free(r);
+        }
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        return 0;
+    }
+    CHECK(imaging_model_supports(model, "image.estimate"));
+    CHECK(!imaging_model_supports(model, "image.segment"));
+    bool v3 = !std::strcmp(imaging_model_architecture(model), "moge-3-vitl");
+    bool moge = v3 || !std::strcmp(imaging_model_architecture(model), "moge-2-vitl-normal");
+    CHECK(moge || !std::strcmp(imaging_model_architecture(model), "depth-anything-v2-vits"));
+    imaging_result *first = nullptr;
+    imaging_map initial{};
+    std::vector<float> saved;
+    size_t weights = imaging_session_weight_memory(session);
+    CHECK(weights > 0);
+    for (auto format : {IMAGING_RGB8, IMAGING_RGBA8, IMAGING_GRAY8, IMAGING_RGB8}) {
+        int width = format == IMAGING_RGB8 && first ? 24 : 33;
+        int channels = format == IMAGING_RGB8 ? 3 : format == IMAGING_RGBA8 ? 4 : 1;
+        size_t stride = width * channels + 7;
+        std::vector<uint8_t> pixels(stride * 24, 127);
+        if (channels == 4)
+            for (int y = 0; y < 24; ++y)
+                for (int x = 0; x < width; ++x) pixels[y * stride + x * 4 + 3] = 0;
+        imaging_image image{pixels.data(), pixels.size(), stride, width, 24, format};
+        imaging_request *request = nullptr;
+        CHECK(imaging_request_create_for_task("image.estimate", &image, &request) == IMAGING_OK);
+        CHECK(imaging_request_set_int(request, moge ? "tokens" : "input_size", moge ? 6 : 42) == IMAGING_OK);
+        imaging_result *result = nullptr;
+        if (!first) CHECK(verify(request) == 0);
+        CHECK(imaging_session_run(session, request, &result) == IMAGING_OK);
+        imaging_request_free(request);
+        CHECK(imaging_session_workspace_memory(session) > 0);
+        CHECK(imaging_session_memory(session) == weights + imaging_session_workspace_memory(session));
+        if (format == IMAGING_RGBA8) {
+            CHECK(imaging_trim_pools(session) == IMAGING_OK);
+            CHECK(imaging_session_memory(session) == weights);
+        }
+        imaging_depth_kind kind;
+        CHECK(imaging_result_depth_kind(result, &kind) == IMAGING_OK && kind == (moge ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE));
+        imaging_output_info info;
+        CHECK(imaging_result_info(result, "depth", &info) == IMAGING_OK);
+        CHECK(info.format == IMAGING_F32_MAP && info.channels == 1 && info.width == width && info.height == 24);
+        if (moge) {
+            CHECK(imaging_result_info(result, "intrinsics", &info) == IMAGING_OK);
+            CHECK(info.format == IMAGING_F32_MATRIX && info.width == 3 && info.height == 3);
+            CHECK(imaging_result_info(result, "mask", &info) == IMAGING_OK);
+            CHECK(info.format == IMAGING_GRAY8 && info.width == width && info.height == 24);
+            CHECK(imaging_result_count(result) == 5);
+        } else {
+            CHECK(imaging_result_count(result) == 1);
+            imaging_image mask;
+            imaging_matrix matrix;
+            CHECK(imaging_result_get_image(result, "mask", &mask) == IMAGING_ERR_NOT_AVAILABLE);
+            CHECK(imaging_result_get_matrix(result, "intrinsics", &matrix) == IMAGING_ERR_NOT_AVAILABLE);
+            CHECK(imaging_result_info(result, "normal", &info) == IMAGING_ERR_NOT_AVAILABLE);
+        }
+        CHECK(imaging_result_name(result, 5) == nullptr);
+        imaging_map map{};
+        CHECK(imaging_result_get_map(result, "missing", &map) == IMAGING_ERR_NOT_AVAILABLE);
+        CHECK(imaging_result_get_map(result, moge ? "normal" : "depth", &map) == IMAGING_OK);
+        CHECK(map.width == width && map.height == 24 && map.channels == (moge ? 3 : 1));
+        if (!first) {
+            initial = map;
+            saved.assign(map.data, map.data + width * 24 * map.channels);
+            first = result;
+        } else {
+            if (width == initial.width) CHECK(std::equal(saved.begin(), saved.end(), map.data));
+            imaging_result_free(result);
+        }
+    }
+    imaging_session_free(session);
+    imaging_model_free(model);
+    CHECK(std::equal(saved.begin(), saved.end(), initial.data));
+    imaging_result_free(first);
+}

@@ -1,0 +1,104 @@
+cmake_minimum_required(VERSION 3.20)
+project(imaging VERSION 1.0.0 LANGUAGES C CXX)
+option(IMAGING_BUILD_CLI "Build imaging-cli" ON)
+option(IMAGING_BUILD_TESTS "Build tests" OFF)
+set(IMAGING_GGML_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/ggml" CACHE PATH "ggml sources")
+set(GGML_BUILD_TESTS OFF)
+set(GGML_BUILD_EXAMPLES OFF)
+set(GGML_BUILD_TOOLS OFF)
+set(GGML_CCACHE OFF)
+if(WIN32 AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+endif()
+if(IMAGING_BUILD_SHARED AND NOT BUILD_SHARED_LIBS)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+add_subdirectory("${IMAGING_GGML_SOURCE_DIR}" ggml EXCLUDE_FROM_ALL)
+
+set(IMAGING_SOURCES
+    src/core/api.cpp
+    src/core/backend.cpp
+    src/io/image.cpp
+    src/models/sam/model.cpp
+    src/models/siglip/model.cpp
+    src/models/lama/model.cpp
+    src/models/moge/model.cpp
+    src/models/moge/geometry.cpp
+    src/models/moge/refiner.cpp
+    src/models/depth_anything/model.cpp
+    src/models/realesrgan/model.cpp
+    src/models/birefnet/model.cpp
+    src/models/ben2/model.cpp
+    src/models/ben2/foreground.cpp
+    src/io/lanczos.cpp
+)
+option(IMAGING_BUILD_SHARED "Build imaging as a shared library" ${BUILD_SHARED_LIBS})
+if(IMAGING_BUILD_SHARED)
+    add_library(imaging SHARED ${IMAGING_SOURCES})
+else()
+    add_library(imaging STATIC ${IMAGING_SOURCES})
+endif()
+target_compile_features(imaging PUBLIC cxx_std_17)
+target_include_directories(imaging PUBLIC include PRIVATE src)
+target_compile_definitions(imaging PRIVATE IMAGING_VERSION="${PROJECT_VERSION}")
+target_link_libraries(imaging PRIVATE ggml)
+if(IMAGING_BUILD_SHARED)
+    if(APPLE)
+        target_link_options(imaging PRIVATE "LINKER:-exported_symbol,_imaging_*")
+    elseif(UNIX)
+        target_link_options(imaging PRIVATE "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/imaging.map")
+        set_property(TARGET imaging APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/imaging.map")
+    elseif(WIN32)
+        target_compile_definitions(imaging PRIVATE IMAGING_EXPORTS)
+    endif()
+endif()
+
+if(IMAGING_BUILD_CLI)
+    find_package(PNG REQUIRED)
+    find_package(JPEG REQUIRED)
+    add_executable(imaging-cli tools/cli/main.cpp)
+    target_link_libraries(imaging-cli PRIVATE imaging PNG::PNG JPEG::JPEG)
+endif()
+if(IMAGING_BUILD_TESTS)
+    enable_testing()
+    add_executable(test-api tests/api.c)
+    target_link_libraries(test-api PRIVATE imaging)
+    add_test(NAME api COMMAND test-api)
+    add_executable(test-geometry tests/geometry.cpp src/models/moge/geometry.cpp)
+    target_compile_features(test-geometry PRIVATE cxx_std_17)
+    target_include_directories(test-geometry PRIVATE src include)
+    target_link_libraries(test-geometry PRIVATE ggml)
+    add_test(NAME geometry COMMAND test-geometry)
+    add_executable(test-foreground tests/foreground.cpp src/models/ben2/foreground.cpp src/io/lanczos.cpp)
+    target_compile_features(test-foreground PRIVATE cxx_std_17)
+    target_include_directories(test-foreground PRIVATE src include)
+    add_test(NAME foreground COMMAND test-foreground)
+    find_package(Threads REQUIRED)
+    add_executable(test-session tests/session.cpp)
+    target_link_libraries(test-session PRIVATE imaging Threads::Threads)
+    add_executable(test-trace tests/trace.cpp ${IMAGING_SOURCES})
+    target_compile_features(test-trace PRIVATE cxx_std_17)
+    target_compile_definitions(test-trace PRIVATE IMAGING_VERSION="${PROJECT_VERSION}")
+    target_include_directories(test-trace PRIVATE src include)
+    target_link_libraries(test-trace PRIVATE ggml)
+    if(IMAGING_BUILD_CLI AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME moge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
+            $<TARGET_FILE:imaging-cli> cpu 6 $<TARGET_FILE:test-session>)
+        add_test(NAME moge-3 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
+            $<TARGET_FILE:imaging-cli> cpu moge-3 $<TARGET_FILE:test-session>)
+        add_test(NAME depth-anything COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
+            $<TARGET_FILE:imaging-cli> cpu depth-anything $<TARGET_FILE:test-session>)
+        add_test(NAME realesrgan COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
+            $<TARGET_FILE:imaging-cli> cpu $<TARGET_FILE:test-session>)
+        add_test(NAME realesrgan-f16 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
+            $<TARGET_FILE:imaging-cli> cpu $<TARGET_FILE:test-session> --f16)
+        if(GGML_CUDA)
+            add_test(NAME realesrgan-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
+                $<TARGET_FILE:imaging-cli> cuda $<TARGET_FILE:test-session>)
+            add_test(NAME depth-anything-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
+                $<TARGET_FILE:imaging-cli> cuda depth-anything)
+            add_test(NAME moge-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py" $<TARGET_FILE:imaging-cli> cuda)
+        endif()
+    endif()
+endif()

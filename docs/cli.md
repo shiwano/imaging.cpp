@@ -1,0 +1,68 @@
+# Command-line interface
+
+[Build the CLI](building.md) and choose a [model](../README.md#supported-models). Run examples from the repository root.
+
+## Convert weights
+
+Place the original checkpoint under `models/`. Each model guide lists the expected files and SHA-256 checksums.
+Run the conversion once per variant and precision. The converters refuse to overwrite an existing file.
+
+```sh
+python scripts/convert/depth_anything.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
+```
+
+The default is F32. With `--f16`, linear and convolution weights use F16. Biases, normalization parameters, and positional embeddings stay in F32.
+The runtime reads tensor types from the GGUF file.
+
+## Run inference
+
+```sh
+build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.jpg -o output/relative
+```
+
+The CLI selects the task from the GGUF architecture. It accepts one PNG or JPEG, creates the output directory, and refuses to overwrite result files.
+
+| Option           | Default  | Description                                    |
+| ---------------- | -------- | ---------------------------------------------- |
+| `-m`, `--model`  | Required | GGUF file                                      |
+| `-i`, `--input`  | Required | Input image                                    |
+| `-o`, `--output` | Required | Output directory                               |
+| `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`    |
+| `--device`       | 0        | Backend device index                           |
+| `--threads`      | 4        | CPU thread count                               |
+| `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU      |
+| `--verbose`      | Off      | Write backend settings and ggml logs to stderr |
+| `--benchmark N`  | Off      | Measure N runs after one warm-up               |
+| `-h`, `--help`   |          | Show usage                                     |
+
+## Model options
+
+| Option                                                     | Models                                                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `--tokens N`                                               | [MoGe](models/moge.md)                                                                             |
+| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                   |
+| `--input-size N`                                           | [Depth Anything](models/depth_anything.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
+| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                             |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                               |
+| `--mask FILE`                                              | [LaMa](models/lama.md)                                                                             |
+
+Model guides describe accepted values, output filenames, and array layouts.
+
+## Benchmark
+
+```sh
+build/cuda/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.jpg -o output/benchmark --backend cuda --benchmark 10
+```
+
+The CLI times `imaging_session_run` and saves the final result. It reports minimum, mean, maximum, and median time in milliseconds, plus weight and workspace sizes in bytes.
+See [Testing](testing.md) for peak memory measurements.
+
+## Exit codes
+
+| Code | Meaning                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------ |
+| 0    | Success                                                                                    |
+| 1    | Load, file I/O, or inference failure, including requests rejected by `imaging_session_run` |
+| 2    | Argument error detected by the CLI before inference                                        |
+
+For example, `--refine-foreground` with BiRefNet returns 1 because the session rejects the request. The CLI rejects `--input-size 0` during argument parsing and returns 2.

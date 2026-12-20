@@ -1,0 +1,383 @@
+#include "internal.hpp"
+#include <ggml-cpu.h>
+#include <charconv>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+thread_local char error[512];
+imaging_log_callback logger = nullptr;
+
+void forward_log(ggml_log_level level, const char *message, void *data) {
+    if (logger) logger(int(level), message, data);
+}
+
+imaging_status fail(imaging_status status, const char *detail) {
+    std::snprintf(error, sizeof(error), "%s", detail);
+    return status;
+}
+
+template<class T, class F>
+imaging_status create(T **out, F initialize, imaging_status failure = IMAGING_ERR_RUNTIME) {
+    if (!out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing output pointer");
+    *out = nullptr;
+    try {
+        auto handle = std::make_unique<T>();
+        initialize(*handle);
+        *out = handle.release();
+        return IMAGING_OK;
+    } catch (const std::bad_alloc &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "allocation failed");
+    } catch (const Cancelled &) {
+        return fail(IMAGING_ERR_CANCELLED, "inference cancelled");
+    } catch (const std::invalid_argument &e) {
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, e.what());
+    } catch (const std::exception &e) {
+        return fail(failure, e.what());
+    } catch (...) {
+        return fail(failure, "unknown exception");
+    }
+}
+}
+
+void imaging_log_message(const char *text) {
+    ggml_log_callback callback;
+    void *data;
+    ggml_log_get(&callback, &data);
+    if (callback) callback(GGML_LOG_LEVEL_INFO, text, data);
+}
+
+void imaging_log_set(imaging_log_callback callback, void *data) {
+    logger = callback;
+    ggml_log_set(callback ? forward_log : nullptr, data);
+}
+
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed"};
+
+int imaging_model_supports(const imaging_model *m, const char *task) {
+    return m && task && !std::strcmp(task, task_names[int(task_for(m->family))]);
+}
+
+uint32_t imaging_abi_version() { return 0x10000; }
+const char *imaging_build_version() { return IMAGING_VERSION; }
+const char *imaging_last_error() { return error; }
+
+const char *imaging_status_string(imaging_status status) {
+    switch (status) {
+        case IMAGING_OK: return "ok";
+        case IMAGING_ERR_INVALID_ARGUMENT: return "invalid argument";
+        case IMAGING_ERR_LOAD_FAILED: return "load failed";
+        case IMAGING_ERR_NOT_AVAILABLE: return "not available";
+        case IMAGING_ERR_OUT_OF_MEMORY: return "out of memory";
+        case IMAGING_ERR_RUNTIME: return "runtime error";
+        case IMAGING_ERR_CANCELLED: return "cancelled";
+    }
+    return "unknown status";
+}
+
+ggml_tensor *Weights::tensor(const std::string &name, int x, int y, int z, int w, bool allow_f16) const {
+    auto *t = ggml_get_tensor(weights.get(), name.c_str());
+    if (!t || (t->type != GGML_TYPE_F32 && !(allow_f16 && t->type == GGML_TYPE_F16)) || t->ne[0] != x || t->ne[1] != y ||
+        t->ne[2] != z || t->ne[3] != w)
+        throw std::runtime_error("missing or incompatible tensor: " + name);
+    return t;
+}
+
+imaging_status imaging_model_load(const char *path, imaging_model **out) {
+    return create(out, [&](imaging_model &m) {
+        if (!path || !*path) throw std::invalid_argument("missing model path");
+        ggml_context *ctx = nullptr;
+        gguf_context_ptr file(gguf_init_from_file(path, {false, &ctx}));
+        if (!file) throw std::runtime_error("cannot read GGUF");
+        m.weights.reset(ctx);
+        auto id = gguf_find_key(file.get(), "general.architecture");
+        if (id < 0 || gguf_get_kv_type(file.get(), id) != GGUF_TYPE_STRING)
+            throw std::runtime_error("missing general.architecture");
+        m.architecture = gguf_get_val_str(file.get(), id);
+        const auto &arch = m.architecture;
+        if (arch == "sam-vit-base") {
+            m.family = Family::SAM;
+            sam::build(m, 64, 64, 2);
+        } else if (arch == "big-lama") {
+            m.family = Family::LaMa;
+            lama::build(m, 64, 64);
+        } else if (arch == "siglip-base-patch16-224") {
+            m.family = Family::SigLIP;
+            siglip::build(m, 224, 224);
+        } else if (arch == "moge-2-vitl-normal" || arch == "moge-3-vitl") {
+            m.family = Family::MoGe;
+            moge::build(m, 28, 28, 2, 2);
+            if (arch == "moge-3-vitl") moge::validate_refiner(m);
+        } else if (arch == "depth-anything-v2-vits") {
+            m.family = Family::DepthAnything;
+            depth_anything::build(m, 56, 56, 4, 4);
+        } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3") {
+            m.family = Family::RealESRGAN;
+            m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
+            realesrgan::build(m, 8, 8, m.layers);
+        } else if (arch == "birefnet-lite" || arch == "birefnet") {
+            m.family = Family::BiRefNet;
+            m.swin_dim = arch == "birefnet-lite" ? 96 : 192;
+            birefnet::build(m, 32, 32, 512, m.swin_dim);
+        } else if (arch == "ben2-base") {
+            m.family = Family::BEN2;
+            ben2::build(m, 32, 32, 512);
+        } else throw std::runtime_error("unsupported GGUF architecture");
+    }, IMAGING_ERR_LOAD_FAILED);
+}
+const char *imaging_model_architecture(const imaging_model *m) {
+    return m ? m->architecture.c_str() : nullptr;
+}
+void imaging_model_free(imaging_model *m) { delete m; }
+
+imaging_options *imaging_options_create() { return new (std::nothrow) imaging_options; }
+void imaging_options_free(imaging_options *options) { delete options; }
+
+imaging_status imaging_options_set(imaging_options *opts, const char *key, const char *value) {
+    if (!opts || !key || !value) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing option");
+    if (!std::strcmp(key, "backend")) {
+        static constexpr const char *names[][2] = {
+            {"cpu", "CPU"}, {"cuda", "CUDA"}, {"rocm", "ROCm"}, {"vulkan", "Vulkan"}, {"metal", "MTL"}
+        };
+        for (auto &pair : names) {
+            if (!std::strcmp(value, pair[0])) {
+                opts->backend = pair[1];
+                return IMAGING_OK;
+            }
+        }
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown backend");
+    }
+    if (!std::strcmp(key, "cpu_fallback")) {
+        if (!std::strcmp(value, "true")) opts->fallback = true;
+        else if (!std::strcmp(value, "false")) opts->fallback = false;
+        else return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected true or false");
+        return IMAGING_OK;
+    }
+    int n;
+    auto end = value + std::strlen(value);
+    auto result = std::from_chars(value, end, n);
+    if (result.ec != std::errc() || result.ptr != end || n < 0)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid option value");
+    if (!std::strcmp(key, "threads") && n > 0 && n <= GGML_MAX_N_THREADS) opts->threads = n;
+    else if (!std::strcmp(key, "device")) opts->device = n;
+    else return fail(IMAGING_ERR_INVALID_ARGUMENT, "unknown option or invalid thread count");
+    return IMAGING_OK;
+}
+
+imaging_status imaging_session_create(const imaging_model *m, const imaging_options *options, imaging_session **out) {
+    return create(out, [&](imaging_session &s) {
+        if (!m) throw std::invalid_argument("missing model");
+        s.model = m;
+        if (options) s.options = *options;
+        configure_backend(s);
+    });
+}
+void imaging_session_free(imaging_session *s) { delete s; }
+
+size_t imaging_session_weight_memory(const imaging_session *s) {
+    if (!s) return 0;
+    if (s->device_model) return ggml_backend_buffer_get_size(s->device_model->buffer.get());
+    return ggml_used_mem(s->model->weights.get());
+}
+size_t imaging_session_workspace_memory(const imaging_session *s) {
+    if (!s) return 0;
+    if (s->scheduler) return ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
+    return s->allocator ? ggml_gallocr_get_buffer_size(s->allocator.get(), 0) : 0;
+}
+size_t imaging_session_memory(const imaging_session *s) {
+    return imaging_session_weight_memory(s) + imaging_session_workspace_memory(s);
+}
+imaging_status imaging_trim_pools(imaging_session *s) {
+    if (!s) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing session");
+    if (!s->plan && !s->allocator && !s->scheduler) return IMAGING_OK;
+    ggml_backend_ptr fresh(ggml_backend_dev_init(ggml_backend_get_device(s->backend.get()), nullptr));
+    if (!fresh) return fail(IMAGING_ERR_NOT_AVAILABLE, "cannot reset backend pools");
+    if (!s->device_model) ggml_backend_cpu_set_n_threads(fresh.get(), s->options.threads);
+    s->scheduler.reset();
+    s->plan.reset();
+    s->allocator.reset();
+    s->cpu.reset();
+    s->backend = std::move(fresh);
+    return IMAGING_OK;
+}
+
+imaging_status imaging_device_memory(const imaging_session *s, size_t *available, size_t *total) {
+    if (!s || !available || !total) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing session or memory output");
+    ggml_backend_dev_memory(ggml_backend_get_device(s->backend.get()), available, total);
+    return *total ? IMAGING_OK : fail(IMAGING_ERR_NOT_AVAILABLE, "device memory unavailable");
+}
+
+imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out) {
+    return create(out, [&](imaging_request &request) {
+        size_t index = 0;
+        while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
+        if (!task || index == std::size(task_names)) throw std::invalid_argument("unknown task");
+        request.task = Task(index);
+        if (!image || !image->data || image->width < 1 || image->height < 1 ||
+            image->width > 16384 || image->height > 16384)
+            throw std::invalid_argument("invalid image dimensions");
+        size_t channels = image->format == IMAGING_RGB8 ? 3 : image->format == IMAGING_RGBA8 ? 4 :
+                          image->format == IMAGING_GRAY8 ? 1 : 0;
+        size_t row = channels * image->width;
+        if (!channels || image->stride < row || image->size < row ||
+            (image->size - row) / image->stride < size_t(image->height - 1))
+            throw std::invalid_argument("invalid image format, stride or size");
+        request.image = *image;
+    });
+}
+
+imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::Estimate && key && !std::strcmp(key, "refine_steps")) {
+        if (value < 0 || request->input_size)
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "refine_steps requires MoGe-3 and a nonnegative integer");
+        request->refine_steps = value;
+        return IMAGING_OK;
+    }
+    if (request && request->task == Task::Matte && key && !std::strcmp(key, "refine_foreground")) {
+        if (value != 0 && value != 1) return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected 0 or 1");
+        request->refine_foreground = value != 0;
+        return IMAGING_OK;
+    }
+    if (!request || (request->task != Task::Estimate && request->task != Task::Matte) || !key || value < 1)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid request parameter");
+    if (request->task == Task::Matte) {
+        if (std::strcmp(key, "input_size") || (value != 512 && value != 1024))
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.matte requires input_size 512 or 1024");
+        request->input_size = value;
+    } else if (!std::strcmp(key, "tokens") && value <= 3600 && !request->input_size) request->tokens = value;
+    else if (!std::strcmp(key, "input_size") && value <= 896 && value % 14 == 0 && !request->tokens && request->refine_steps < 0)
+        request->input_size = value;
+    else return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid or conflicting request parameter");
+    return IMAGING_OK;
+}
+
+imaging_status imaging_request_set_progress_callback(imaging_request *r, imaging_progress_callback callback, void *data) {
+    if (!r) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing request");
+    r->progress = callback;
+    r->progress_data = data;
+    return IMAGING_OK;
+}
+
+void imaging_request_cancel(imaging_request *r) {
+    if (r) r->cancelled.store(true, std::memory_order_relaxed);
+}
+
+void imaging_request_reset_cancel(imaging_request *r) {
+    if (r) r->cancelled.store(false, std::memory_order_relaxed);
+}
+
+imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int foreground) {
+    if (!r || r->task != Task::Segment || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
+        (foreground != 0 && foreground != 1) || r->points.size() >= 256)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM point or too many points");
+    try {
+        r->points.push_back({x, y, foreground});
+        return IMAGING_OK;
+    } catch (const std::bad_alloc &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "point allocation failed");
+    }
+}
+
+imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x1, int y1) {
+    if (!r || r->task != Task::Segment || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 ||
+        x1 > r->image.width || y1 > r->image.height)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM box");
+    r->box = {x0, y0, x1, y1};
+    return IMAGING_OK;
+}
+
+imaging_status imaging_request_set_mask(imaging_request *r, const imaging_image *mask) {
+    if (!r || r->task != Task::Inpaint || !mask || !mask->data || mask->format != IMAGING_GRAY8 ||
+        mask->width != r->image.width || mask->height != r->image.height || mask->stride < size_t(mask->width) ||
+        mask->size < size_t(mask->width) || (mask->size - mask->width) / mask->stride < size_t(mask->height - 1))
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a GRAY8 mask matching the image");
+    r->mask = *mask;
+    return IMAGING_OK;
+}
+
+void imaging_request_free(imaging_request *request) { delete request; }
+
+imaging_status imaging_session_run(imaging_session *s, const imaging_request *request, imaging_result **out) {
+    return create(out, [&](imaging_result &r) {
+        if (!s || !request) throw std::invalid_argument("missing session or request");
+        r.width = request->image.width;
+        r.height = request->image.height;
+        r.family = s->model->family;
+        request->report(0.f);
+        s->execute(*request, r);
+        request->report(1.f);
+    });
+}
+
+constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsics"};
+size_t imaging_result_count(const imaging_result *r) {
+    if (!r) return 0;
+    if (task_for(r->family) == Task::Matte) return 2;
+    return r->family == Family::MoGe ? std::size(names) : 1;
+}
+const char *imaging_result_name(const imaging_result *r, size_t index) {
+    if (index >= imaging_result_count(r)) return nullptr;
+    if (r->family == Family::SAM) return "mask";
+    if (r->family == Family::SigLIP) return "embedding";
+    if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
+    return (r->family == Family::RealESRGAN || r->family == Family::LaMa) ? "image" : names[index];
+}
+
+imaging_status imaging_result_depth_kind(const imaging_result *r, imaging_depth_kind *out) {
+    if (!r || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result or depth kind");
+    if (r->depth.empty()) return fail(IMAGING_ERR_NOT_AVAILABLE, "no depth output");
+    *out = r->family == Family::MoGe ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
+    return IMAGING_OK;
+}
+
+imaging_status imaging_result_info(const imaging_result *r, const char *name, imaging_output_info *out) {
+    if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or info");
+    for (size_t i = 0; i < imaging_result_count(r); ++i) {
+        if (std::strcmp(imaging_result_name(r, i), name)) continue;
+        if (task_for(r->family) == Task::Matte)
+            *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
+        else if (r->family == Family::SAM) *out = {IMAGING_GRAY8, r->width, r->height, 1};
+        else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
+        else if (r->family == Family::RealESRGAN || r->family == Family::LaMa) *out = {IMAGING_RGB8, r->width, r->height, 3};
+        else if (i == 4) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
+        else *out = {i == 3 ? IMAGING_GRAY8 : IMAGING_F32_MAP, r->width, r->height, i == 1 || i == 2 ? 3 : 1};
+        return IMAGING_OK;
+    }
+    return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown output");
+}
+
+imaging_status imaging_result_get_map(const imaging_result *r, const char *name, imaging_map *out) {
+    if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or map");
+    if (!r->depth.empty() && !std::strcmp(name, "depth")) *out = {r->depth.data(), r->width, r->height, 1};
+    else if (!r->normal.empty() && !std::strcmp(name, "normal")) *out = {r->normal.data(), r->width, r->height, 3};
+    else if (!r->points.empty() && !std::strcmp(name, "points")) *out = {r->points.data(), r->width, r->height, 3};
+    else return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown map");
+    return IMAGING_OK;
+}
+imaging_status imaging_result_get_vector(const imaging_result *r, const char *name, const float **data, size_t *count) {
+    if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing vector output");
+    if (r->embedding.empty() || std::strcmp(name, "embedding")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown vector");
+    *data = r->embedding.data();
+    *count = r->embedding.size();
+    return IMAGING_OK;
+}
+imaging_status imaging_result_get_image(const imaging_result *r, const char *name, imaging_image *out) {
+    if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or image");
+    if (!r->mask.empty() && !std::strcmp(name, "mask")) {
+        *out = {r->mask.data(), r->mask.size(), size_t(r->width), r->width, r->height, IMAGING_GRAY8};
+        return IMAGING_OK;
+    }
+    if (r->image.empty() || std::strcmp(name, "image")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown image");
+    bool rgba = task_for(r->family) == Task::Matte;
+    *out = {r->image.data(), r->image.size(), size_t(r->width) * (rgba ? 4 : 3), r->width, r->height,
+            rgba ? IMAGING_RGBA8 : IMAGING_RGB8};
+    return IMAGING_OK;
+}
+imaging_status imaging_result_get_matrix(const imaging_result *r, const char *name, imaging_matrix *out) {
+    if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or matrix");
+    if (r->family != Family::MoGe || std::strcmp(name, "intrinsics"))
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");
+    *out = {r->intrinsics.data(), 3, 3};
+    return IMAGING_OK;
+}
+void imaging_result_free(imaging_result *r) { delete r; }

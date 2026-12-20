@@ -1,0 +1,42 @@
+# BiRefNet_lite / BiRefNet
+
+Remove the background with BiRefNet_lite (Swin-T) or BiRefNet (Swin-L).
+
+## Quick start
+
+Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+
+```sh
+build/cpu/imaging-cli -m models/birefnet-lite-f32.gguf -i input.png -o output/birefnet
+```
+
+| Field             | Value                       |
+| ----------------- | --------------------------- |
+| Task              | `image.matte`               |
+| GGUF architecture | `birefnet-lite`, `birefnet` |
+| Weights           | MIT (both variants)         |
+
+## Options
+
+Use `birefnet-f32.gguf` for the standard variant. Both variants use a square internal resolution of 1024 by default.
+Set `--input-size 512` or use `imaging_request_set_int(request, "input_size", 512)` to reduce workspace. At 512, some subjects can disappear entirely.
+
+## Output
+
+- `image.png` retains the input RGB and adds the predicted alpha channel (RGBA8).
+- `mask.png` stores the same alpha channel (GRAY8).
+
+Both images match the input resolution. For foreground color refinement, use [BEN2](ben2.md).
+
+## Convert weights
+
+Save each `model.safetensors` under its matching directory, [models/BiRefNet_lite/](https://huggingface.co/ZhengPeng7/BiRefNet_lite/tree/2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc) or [models/BiRefNet/](https://huggingface.co/ZhengPeng7/BiRefNet/tree/ee8863f3d5a45cee9a24359528309b5b8b8ced06). Run the checksum and conversion lines for the variants you downloaded.
+
+```sh
+echo "4417d89795250e698c3cb0ae8df15743810065f646f48a694fdfa7ca052d0815  models/BiRefNet_lite/model.safetensors" | sha256sum -c -
+echo "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154  models/BiRefNet/model.safetensors" | sha256sum -c -
+python scripts/convert/birefnet.py "models/BiRefNet_lite/model.safetensors" "models/birefnet-lite-f32.gguf"
+python scripts/convert/birefnet.py "models/BiRefNet/model.safetensors" "models/birefnet-f32.gguf"
+```
+
+[Conversion options](../cli.md#convert-weights) · [C API](../api.md) · [All models](../../README.md#supported-models)

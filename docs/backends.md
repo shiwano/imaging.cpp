@@ -1,0 +1,146 @@
+# Backend results
+
+See [Building](building.md) for platform setup and [Testing](testing.md) for the comparison scripts. Measurements use F32 GGUF unless marked otherwise. Paired values are F32 / F16.
+
+## Shared library exports
+
+The [embedding build](building.md#shared-library-for-embedding) exported exactly the 38 public functions in `imaging.h` on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+
+## Session lifecycle
+
+[Session checks](testing.md#session-checks) covered all 11 checkpoints in F32 and F16. For each configuration, all result buffers matched byte for byte on reuse, after recreating the session, and after freeing and reloading both model and session. Each comparison kept the input, backend, device, precision, build, and thread count fixed.
+
+| Platform     | Backend | Device            | Passed |
+| ------------ | ------- | ----------------- | ------ |
+| Linux (WSL2) | CPU     | Ryzen AI MAX+ 395 | 22/22  |
+| Linux (WSL2) | CUDA    | RTX 5090          | 22/22  |
+| Windows      | CUDA    | RTX 5090          | 22/22  |
+| Windows      | ROCm    | Radeon 8060S      | 22/22  |
+| Windows      | Vulkan  | Radeon 8060S      | 22/22  |
+| Windows      | Vulkan  | RTX 5090          | 22/22  |
+
+## CUDA memory after unload
+
+[Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. One process loaded the original 10 checkpoints (excluding MoGe-3) in F16 then F32, twice per precision. No other inference engines were loaded. Initializing CUDA increased `nvidia-smi` usage by 495 MiB. The table shows `cuMemGetInfo` deltas from the initialized baseline. The same deltas held across all 40 unloads in the seven-architecture build with static ggml. In that build, `nvidia-smi` reported +1 to +4 MiB after unload.
+
+| Load order                                                                           | Cumulative delta after unload |
+| ------------------------------------------------------------------------------------ | ----------------------------: |
+| Depth Anything V2 Small, both precisions                                             |                        +2 MiB |
+| MoGe-2 F16                                                                           |                        +2 MiB |
+| MoGe-2 F32                                                                           |                        +4 MiB |
+| BEN2, BiRefNet Lite, BiRefNet, SigLIP, SAM, LaMa, Real-ESRGAN AnimeVideo and General |      +4 MiB after each unload |
+
+A separate MoGe-3 ViT-L run used the same procedure. After two F16 unloads the delta was +2 MiB. After two more F32 unloads it was +4 MiB. Both counters agreed.
+
+## Geometry and depth
+
+We decoded [02_Office.jpg](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/example_images/02_Office.jpg) to 900 × 598 RGB8 and compared the results with the upstream PyTorch implementations. MoGe used 1200 tokens and Depth Anything used `input_size=518`. CPU fallback was off.
+
+| backend        | device                 | MoGe-2 ViT-L normal                  | Depth Anything V2 Small |
+| -------------- | ---------------------- | ------------------------------------ | ----------------------- |
+| Linux cpu      | Ryzen AI MAX+ 395      | Intermediate tensors and all outputs | depth                   |
+| Linux cuda     | RTX 5090               | Intermediate tensors and all outputs | depth                   |
+| Windows rocm   | Radeon 8060S           | Intermediate tensors and all outputs | depth                   |
+| Windows vulkan | Radeon 8060S, RTX 5090 | Intermediate tensors and all outputs | depth                   |
+| macOS metal    | Untested               | Untested                             | Untested                |
+
+Windows comparisons used the C API. For each model and device, depth values matched before and after `imaging_trim_pools`.
+
+### MoGe-3 ViT-L
+
+The [MoGe-3 comparison](testing.md#moge-and-depth-anything) used the same 900 × 598 image, 1200 tokens and three refinement steps. The reference ran on an RTX 5090 with Python 3.12, PyTorch 2.13.0, Triton 3.7.1 and [FlexGEMM](https://github.com/JeffreyXiang/FlexGEMM/tree/b2fadb29d41846c7981ade6801ffc689fae119cf). Values are F32 / F16.
+
+| Platform | Backend | Device            | Mean relative depth error | Normal error (degrees) |
+| -------- | ------- | ----------------- | ------------------------: | ---------------------: |
+| Linux    | CPU     | Ryzen AI MAX+ 395 |         0.0374% / 0.0201% |        0.0083 / 0.0130 |
+| Linux    | CUDA    | RTX 5090          |         0.0212% / 0.0737% |        0.0142 / 0.0531 |
+| Windows  | ROCm    | Radeon 8060S      |         0.0373% / 0.2306% |               Untested |
+| Windows  | Vulkan  | Radeon 8060S      |         0.0762% / 0.1807% |               Untested |
+| Windows  | Vulkan  | RTX 5090          |         0.0484% / 0.0482% |               Untested |
+
+Linux comparisons covered all outputs. Windows comparisons covered depth only. Depth values matched byte for byte before and after `imaging_trim_pools` on Windows. These errors measure agreement with the reference on one image. Individual pixels can differ more, especially after log depth is quantized into voxel bins. For CUDA F16, the maximum absolute depth difference was 0.914 m and the mean was 0.00216 m.
+
+Median inference time on the same image, 10 threads, one warm-up and three measured runs per configuration. Peak GPU memory includes driver allocations and other processes.
+
+| Model  |        CPU ms |       CUDA ms | Peak GPU MiB |
+| ------ | ------------: | ------------: | -----------: |
+| MoGe-2 |   5960 / 5626 |   67.6 / 61.3 |  3191 / 2263 |
+| MoGe-3 | 15404 / 13123 | 359.8 / 372.1 |  3345 / 2375 |
+
+## Linux performance
+
+Release build, 10 threads. Pillow resized 02_Office.jpg to 256 × 170 with bicubic interpolation. MoGe used 1200 tokens, Depth Anything used 518 px, and BEN2 used 512 px. The Ryzen AI MAX+ 395 build enabled AVX2, AVX512, FMA, and F16C. CUDA ran on an RTX 5090. Times are medians after one warm-up, with three CPU runs and ten CUDA runs.
+
+| Model                |          CPU ms | CPU RSS MiB |       CUDA ms | CUDA weights + workspace MiB | Peak GPU MiB |
+| -------------------- | --------------: | ----------: | ------------: | ---------------------------: | -----------: |
+| MoGe-2               | 6452.6 / 5087.2 | 2415 / 2124 | 64.09 / 54.66 |                  2400 / 1432 |  3085 / 2153 |
+| Depth Anything V2    | 1179.0 / 1032.1 |   602 / 780 | 21.38 / 16.68 |                    590 / 321 |  1275 / 1900 |
+| BEN2                 | 3150.4 / 2752.8 |  1084 / 958 | 41.82 / 40.69 |                   1062 / 644 |  2415 / 2240 |
+| realesr-general-x4v3 |   849.0 / 637.4 |   130 / 176 | 15.57 / 14.45 |                     111 / 61 |    797 / 751 |
+| realesr-animevideov3 |   394.8 / 333.1 |   128 / 174 | 10.13 / 10.21 |                     109 / 60 |    795 / 747 |
+
+Sampling interval was 20 ms. RSS includes ggml temporary buffers. Device totals include Windows processes and driver allocations.
+
+MoGe `--trace` checks all output bytes across two consecutive runs of the same request and session. Changing the backend, device, build, or weight precision can change the result. The comparison scripts define tolerances. F16 uses the same tolerances on CPU and GPU.
+
+## image.matte
+
+### BEN2 Base
+
+Alpha mean absolute error (MAE) against the upstream PyTorch implementation, on a 0–255 scale. Default inference used 02_Office.jpg at 900 × 598 with CPU fallback off. RGB matched the input on every device.
+
+| backend        | device            |      512 |     1024 |
+| -------------- | ----------------- | -------: | -------: |
+| Linux cpu      | Ryzen AI MAX+ 395 | 0.000054 | 0.000024 |
+| Linux cuda     | RTX 5090          |   0.0552 |   0.0240 |
+| Windows rocm   | Radeon 8060S      | 0.000052 | 0.000043 |
+| Windows vulkan | Radeon 8060S      |   0.0372 |   0.0241 |
+| Windows vulkan | RTX 5090          |   0.0573 |   0.0468 |
+
+With `--refine-foreground` at 512 px, F16 alpha MAE was 0.0987 on Linux CUDA, 0.2257 on Windows ROCm, 0.2256 on Radeon Vulkan, and 0.0666 on RTX Vulkan. CUDA RGB MAE was 0.1483 before alpha premultiplication and 0.0358 after.
+
+### BiRefNet
+
+Same Linux benchmark settings as above, with 02_Office.jpg at 900 × 598 and an internal size of 1024. Alpha MAE uses the 0–255 PyTorch reference.
+
+| Model         |        CPU ms | CPU RSS MiB |         CUDA ms | CUDA weights + workspace MiB | Peak GPU MiB |     CPU alpha MAE |    CUDA alpha MAE |
+| ------------- | ------------: | ----------: | --------------: | ---------------------------: | -----------: | ----------------: | ----------------: |
+| BiRefNet_lite |   5144 / 4556 | 1128 / 1160 | 144.49 / 158.21 |                   1031 / 946 |  1777 / 1857 | 0.00005 / 0.00508 | 0.00567 / 0.00962 |
+| BiRefNet      | 12703 / 10582 | 1986 / 1619 | 217.67 / 209.50 |                  1820 / 1347 |  2565 / 2258 | 0.00004 / 0.00904 | 0.00865 / 0.02157 |
+
+At 512 px, both variants produced a fully transparent image for 02_Office.jpg, including in PyTorch. For 04_BunnyCake.jpg (547 × 800), both variants and precisions had alpha MAE below 0.007 on Linux CPU and CUDA.
+
+Both variants passed `test-session` in F32 and F16 on Windows with CPU fallback off. At 1024 px, BiRefNet_lite F32 alpha MAE was 0.00005 on ROCm (Radeon 8060S), 0.00650 on Vulkan (Radeon 8060S), and 0.00773 on Vulkan (RTX 5090).
+
+## image.upscale
+
+`tests/test_realesrgan.py --real` compares tiled 1052 × 1036 output from a 263 × 259 RGB8 input with an untiled PyTorch reference. The table shows maximum absolute error across channels (0–255). Windows used the C API and Linux used CLI PNG output.
+
+| backend        | device            | realesr-general-x4v3 | realesr-animevideov3 |
+| -------------- | ----------------- | -------------------- | -------------------- |
+| Linux cpu      | Ryzen AI MAX+ 395 | 1                    | 1                    |
+| Linux cuda     | RTX 5090          | 1                    | 1                    |
+| Windows rocm   | Radeon 8060S      | 1                    | 1                    |
+| Windows vulkan | Radeon 8060S      | 1                    | 1                    |
+| Windows vulkan | RTX 5090          | 3                    | 3                    |
+
+## image.segment / image.inpaint / image.embed
+
+`tests/compare_vision.py` used 02_Office.jpg in RGB8 with CPU fallback off. SAM used foreground and background points, with and without a box, against a single Transformers mask. LaMa used a 163 × 107 resize and compared masked RGB8 pixels against PyTorch. Every unmasked pixel matched the input. SigLIP used normalized Transformers embeddings.
+
+| Metric                       |               Linux CPU |              Linux CUDA |
+| ---------------------------- | ----------------------: | ----------------------: |
+| SAM disagreement with box    |       0.0006% / 0.0299% |       0.1067% / 0.2258% |
+| SAM disagreement without box |       0.0000% / 0.0006% |       0.0007% / 0.0013% |
+| big-lama MAE (0–255)         |       0.00028 / 0.12174 |       0.15307 / 0.55928 |
+| SigLIP cosine similarity     | 0.99999994 / 0.99999952 | 0.99999958 / 0.99999344 |
+
+Both precisions of all three models passed `test-session` on Linux CPU and CUDA, Windows ROCm (Radeon 8060S), and Windows Vulkan (Radeon 8060S and RTX 5090). Two runs per session produced identical output.
+
+RTX 5090, 256 × 170, median of three runs after one warm-up. SAM and big-lama used a centered rectangle spanning half the image width and height.
+
+| Model           | CUDA ms (F32 / F16) |
+| --------------- | ------------------: |
+| SAM ViT-B       |       54.61 / 57.52 |
+| big-lama        |       20.06 / 19.87 |
+| SigLIP Base 224 |        10.34 / 7.93 |

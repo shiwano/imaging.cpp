@@ -1,0 +1,124 @@
+import argparse
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+models = root.parent / "ggen/models"
+hf = models / "huggingface.co"
+sr = models / "github.com/xinntao/Real-ESRGAN/v0.2.5.0"
+cases = {
+    "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
+    "moge-3-vitl": hf / "microsoft/moge-3-vitl",
+    "depth-anything-v2-vits": hf / "depth-anything/Depth-Anything-V2-Small",
+    "birefnet-lite": hf / "ZhengPeng7/BiRefNet_lite",
+    "birefnet": hf / "ZhengPeng7/BiRefNet",
+    "sam-vit-base": hf / "facebook/sam-vit-base",
+    "big-lama": hf / "smartywu/big-lama",
+    "siglip-base-patch16-224": hf / "google/siglip-base-patch16-224",
+    "ben2-base": hf / "PramaLLC/BEN2",
+    "realesr-general-x4v3": sr,
+    "realesr-animevideov3": sr,
+}
+
+
+def measure(command, cuda):
+    with tempfile.TemporaryFile(mode="w+") as samples:
+        monitor = None
+        if cuda:
+            monitor = subprocess.Popen(
+                [
+                    "nvidia-smi",
+                    "-i",
+                    "0",
+                    "--query-gpu=memory.used",
+                    "--format=csv,noheader,nounits",
+                    "--loop-ms=20",
+                ],
+                stdout=samples,
+            )
+        try:
+            peak = 0
+            with subprocess.Popen(
+                command, stdout=subprocess.PIPE, text=True
+            ) as process:
+                status = Path(f"/proc/{process.pid}/status")
+                while process.poll() is None:
+                    try:
+                        for line in status.read_text().splitlines():
+                            if line.startswith("VmHWM:"):
+                                peak = max(peak, int(line.split()[1]))
+                    except (FileNotFoundError, ProcessLookupError):
+                        break
+                    time.sleep(0.02)
+                output, _ = process.communicate()
+                if process.returncode:
+                    raise subprocess.CalledProcessError(process.returncode, command)
+        finally:
+            if monitor:
+                monitor.terminate()
+                monitor.wait()
+        print(output.strip(), f"peak_rss_kib={peak}", end="")
+        if monitor:
+            samples.seek(0)
+            memory = [int(s) for s in samples if s.strip().isdigit()]
+            if monitor.returncode not in (-15, 0) or not memory:
+                raise RuntimeError("no nvidia-smi samples")
+            print(f" device_peak_mib={max(memory)}", end="")
+        print(flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--backend", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cli", type=Path)
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--threads", type=int, default=10)
+    parser.add_argument("--model", choices=cases, action="append")
+    args = parser.parse_args()
+    cli = args.cli or root / "build" / args.backend / "imaging-cli"
+    for name in args.model or cases:
+        for precision in ("f32", "f16"):
+            weights = cases[name] / f"{name}-{precision}.gguf"
+            with tempfile.TemporaryDirectory() as directory:
+                command = [
+                    cli,
+                    "-m",
+                    weights,
+                    "-i",
+                    args.image,
+                    "-o",
+                    directory,
+                    "--backend",
+                    args.backend,
+                    "--threads",
+                    str(args.threads),
+                    "--benchmark",
+                    str(args.runs),
+                ]
+                if name == "ben2-base":
+                    command += ["--input-size", "512"]
+                if name in ("sam-vit-base", "big-lama"):
+                    from PIL import Image, ImageDraw
+
+                    with Image.open(args.image) as image:
+                        w, h = image.size
+                    box = (w // 4, h // 4, w - w // 4, h - h // 4)
+                    if name == "sam-vit-base":
+                        command += ["--box", ",".join(map(str, box))]
+                    else:
+                        path = Path(directory) / "input-mask.png"
+                        mask = Image.new("L", (w, h))
+                        ImageDraw.Draw(mask).rectangle(
+                            (box[0], box[1], box[2] - 1, box[3] - 1), fill=255
+                        )
+                        mask.save(path)
+                        command += ["--mask", path]
+                print(weights.stem, end=" ", flush=True)
+                measure(command, args.backend == "cuda")
+
+
+if __name__ == "__main__":
+    main()

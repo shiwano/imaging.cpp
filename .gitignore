@@ -1,0 +1,14 @@
+/.direnv/
+/.envrc
+/result
+/result-*
+/build*/
+/compile_commands.json
+/models/
+/tests/reference/
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+__pycache__/

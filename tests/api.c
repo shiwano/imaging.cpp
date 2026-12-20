@@ -1,0 +1,98 @@
+#include "imaging.h"
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
+
+int main(void) {
+    CHECK(imaging_abi_version() == 0x10000);
+    CHECK(strlen(imaging_build_version()) > 0);
+    imaging_model *m = NULL;
+    CHECK(imaging_model_load(NULL, &m) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_model_load("missing.gguf", &m) == IMAGING_ERR_LOAD_FAILED);
+    CHECK(!m && *imaging_last_error());
+    imaging_options *opts = imaging_options_create();
+    CHECK(opts);
+    CHECK(imaging_options_set(opts, "backend", "cpu") == IMAGING_OK);
+    CHECK(imaging_options_set(opts, "backend", "unknown") == IMAGING_ERR_NOT_AVAILABLE);
+    CHECK(imaging_options_set(opts, "threads", "-1") == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_options_set(opts, "device", "0") == IMAGING_OK);
+    CHECK(imaging_options_set(opts, "cpu_fallback", "true") == IMAGING_OK);
+    CHECK(imaging_options_set(opts, "cpu_fallback", "1") == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_trim_pools(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_session *s = NULL;
+    CHECK(imaging_session_create(NULL, opts, &s) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request *req = NULL;
+    uint8_t pixels[15] = {0};
+    imaging_image image = {pixels, sizeof(pixels), 9, 2, 2, IMAGING_RGB8};
+    CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
+    imaging_request_free(req);
+    CHECK(imaging_request_set_progress_callback(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_result_get_matrix(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(!strcmp(imaging_status_string(IMAGING_ERR_CANCELLED), "cancelled"));
+    image.size--;
+    CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(!req);
+    image.stride = SIZE_MAX;
+    CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_image input = {pixels, sizeof(pixels), 8, 2, 2, IMAGING_RGBA8};
+    CHECK(imaging_request_create_for_task("image.estimate", &input, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    input.format = IMAGING_F32_MAP;
+    CHECK(imaging_request_create_for_task("image.estimate", &input, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    input.format = IMAGING_GRAY8;
+    CHECK(imaging_request_create_for_task("unknown", &input, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("image.estimate", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_foreground", 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "refine_steps", -1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "refine_steps", 0) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_steps", 3) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.estimate", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 513) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_steps", 0) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "tokens", 1200) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.matte", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_foreground", 1) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_foreground", 0) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "refine_foreground", 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "tokens", 100) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 512) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 1024) == IMAGING_OK);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.segment", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 0, 1, 1) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 1, 0, 0) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 2, 0, 0) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_add_point(req, 0, 0, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_box(req, 0, 0, 2, 2) == IMAGING_OK);
+    CHECK(imaging_request_set_box(req, 0, 1, 2, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_box(req, 0, 0, 3, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_mask(req, &input) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.inpaint", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_mask(req, &input) == IMAGING_OK);
+    imaging_image invalid = input;
+    invalid.size = 9;
+    CHECK(imaging_request_set_mask(req, &invalid) == IMAGING_ERR_INVALID_ARGUMENT);
+    invalid = input;
+    invalid.width = 1;
+    CHECK(imaging_request_set_mask(req, &invalid) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.embed", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 0, 0, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 224) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    imaging_result *r = NULL;
+    CHECK(imaging_result_get_vector(r, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_session_run(s, NULL, &r) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_result_get_map(r, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_result_free(r);
+    imaging_session_free(s);
+    imaging_options_free(opts);
+    imaging_model_free(m);
+    return 0;
+}

@@ -1,0 +1,205 @@
+#include "internal.hpp"
+#include <ggml-cpu.h>
+#include <cmath>
+#include <cstring>
+
+static std::shared_ptr<Weights> upload(imaging_session &s) {
+    std::lock_guard<std::mutex> lock(s.model->mutex);
+    auto &cached = s.model->devices[ggml_backend_get_device(s.backend.get())];
+    if (auto weights = cached.lock()) return weights;
+    auto weights = std::make_shared<Weights>();
+    auto src = s.model->weights.get();
+    auto &target = weights->weights;
+    size_t count = 0;
+    for (auto t = ggml_get_first_tensor(src); t; t = ggml_get_next_tensor(src, t)) ++count;
+    target.reset(ggml_init({count * ggml_tensor_overhead(), nullptr, true}));
+    if (!target) throw std::bad_alloc();
+    for (auto t = ggml_get_first_tensor(src); t; t = ggml_get_next_tensor(src, t)) {
+        if (!t->name[0] || (t->type != GGML_TYPE_F32 && t->type != GGML_TYPE_F16)) continue;
+        ggml_set_name(ggml_dup_tensor(target.get(), t), t->name);
+    }
+    weights->buffer.reset(ggml_backend_alloc_ctx_tensors(target.get(), s.backend.get()));
+    if (!weights->buffer) throw std::bad_alloc();
+    for (auto t = ggml_get_first_tensor(target.get()); t; t = ggml_get_next_tensor(target.get(), t)) {
+        auto original = ggml_get_tensor(src, t->name);
+        ggml_backend_tensor_set(t, original->data, 0, ggml_nbytes(t));
+    }
+    ggml_backend_buffer_set_usage(weights->buffer.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+    cached = weights;
+    return weights;
+}
+
+void configure_backend(imaging_session &s) {
+    auto &opts = s.options;
+    if (!std::strcmp(opts.backend, "CPU")) {
+        if (opts.device) throw std::invalid_argument("cpu device must be 0");
+        s.backend.reset(ggml_backend_cpu_init());
+        if (!s.backend) throw std::bad_alloc();
+        ggml_backend_cpu_set_n_threads(s.backend.get(), opts.threads);
+    } else {
+        auto reg = ggml_backend_reg_by_name(opts.backend);
+        if (!reg || size_t(opts.device) >= ggml_backend_reg_dev_count(reg))
+            throw std::runtime_error(std::string("unavailable backend or device: ") + opts.backend);
+        auto dev = ggml_backend_reg_dev_get(reg, opts.device);
+        s.backend.reset(ggml_backend_dev_init(dev, nullptr));
+        if (!s.backend) throw std::runtime_error("device initialization failed");
+        s.device_model = upload(s);
+    }
+}
+
+void imaging_session::prepare(int width, int height, int cols, int rows,
+                              decltype(&ggml_backend_supports_op) supports) {
+    if (plan && plan->width == width && plan->height == height && plan->w == cols && plan->h == rows)
+        return;
+
+    const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
+    std::unique_ptr<Graph> next;
+    switch (model->family) {
+        case Family::SAM: next = sam::build(weights, width, height, cols); break;
+        case Family::LaMa: next = lama::build(weights, width, height); break;
+        case Family::SigLIP: next = siglip::build(weights, width, height); break;
+        case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
+        case Family::DepthAnything: next = depth_anything::build(weights, width, height, cols, rows); break;
+        case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
+        case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->swin_dim); break;
+        case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
+    }
+    install(std::move(next), supports);
+}
+
+void imaging_session::install(std::unique_ptr<Graph> next, decltype(&ggml_backend_supports_op) supports) {
+    auto graph = next->graph;
+    bool mixed = false;
+    for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+        auto node = ggml_graph_node(graph, i);
+        if (supports(backend.get(), node)) continue;
+        if (!device_model || !options.fallback)
+            throw std::runtime_error(std::string("unsupported backend operation: ") + ggml_op_desc(node));
+        mixed = true;
+    }
+
+    scheduler.reset();
+    plan.reset();
+    if (mixed) {
+        allocator.reset();
+        if (!cpu) {
+            cpu.reset(ggml_backend_cpu_init());
+            if (!cpu) throw std::bad_alloc();
+            ggml_backend_cpu_set_n_threads(cpu.get(), options.threads);
+        }
+        ggml_backend_t backends[] = {backend.get(), cpu.get()};
+        ggml_backend_sched_ptr sched(ggml_backend_sched_new(backends, nullptr, 2, Graph::nodes, false, true));
+        if (!sched) throw std::bad_alloc();
+        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+            auto node = ggml_graph_node(graph, i);
+            if (node->view_src) continue;
+            auto target = backend.get();
+            if (!supports(target, node)) {
+                target = cpu.get();
+                if (!ggml_backend_supports_op(target, node))
+                    throw std::runtime_error(std::string("unsupported CPU operation: ") + ggml_op_desc(node));
+                imaging_log_message((std::string(ggml_op_desc(node)) + " -> CPU\n").c_str());
+            }
+            ggml_backend_sched_set_tensor_backend(sched.get(), node, target);
+        }
+        if (!ggml_backend_sched_alloc_graph(sched.get(), graph)) throw std::bad_alloc();
+        scheduler = std::move(sched);
+    } else {
+        if (!allocator) allocator.reset(ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend.get())));
+        if (!allocator || !ggml_gallocr_alloc_graph(allocator.get(), graph)) throw std::bad_alloc();
+    }
+    plan = std::move(next);
+}
+
+void imaging_session::execute(const imaging_request &request, imaging_result &result) {
+    if (request.task != task_for(model->family))
+        throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed) {
+        int prompts = 0;
+        if (request.task == Task::Segment) {
+            if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");
+            prompts = int(request.points.size()) + (request.box[2] ? 2 : 1);
+        }
+        if (request.task == Task::Inpaint && !request.mask.data) throw std::invalid_argument("LaMa requires a mask");
+        prepare(result.width, result.height, prompts, 0);
+        plan->configure(*model, request);
+        return compute(request, request.image, result);
+    }
+    if (request.task == Task::Matte) {
+        if (request.refine_foreground && model->family != Family::BEN2)
+            throw std::invalid_argument("refine_foreground requires BEN2");
+        result.refine_foreground = request.refine_foreground;
+        int size = request.input_size ? request.input_size : 1024;
+        prepare(result.width, result.height, size, size);
+        return compute(request, request.image, result);
+    }
+    if (request.task == Task::Upscale) return realesrgan::upscale(*this, request, result);
+    bool v3 = model->architecture == "moge-3-vitl";
+    if (!v3 && request.refine_steps >= 0) throw std::invalid_argument("refine_steps requires MoGe-3");
+    double aspect = double(result.width) / result.height;
+    int cols, rows;
+    if (model->family == Family::MoGe) {
+        if (request.input_size) throw std::invalid_argument("input_size is not supported by MoGe");
+        int tokens = request.tokens ? request.tokens : 1200;
+        cols = int(std::nearbyint(std::sqrt(tokens * aspect)));
+        rows = int(std::nearbyint(std::sqrt(tokens / aspect)));
+    } else {
+        if (request.tokens) throw std::invalid_argument("tokens is not supported by Depth Anything");
+        int side = request.input_size ? request.input_size / 14 : 37;
+        cols = int(std::nearbyint(side * std::max(1., aspect)));
+        rows = int(std::nearbyint(side * std::max(1., 1. / aspect)));
+    }
+    if (!cols || !rows || int64_t(cols) * rows > 4096) throw std::invalid_argument("unsupported token grid");
+    prepare(result.width, result.height, cols, rows);
+    if (v3) return moge::run(*this, request, result, request.refine_steps < 0 ? 3 : request.refine_steps);
+    compute(request, request.image, result);
+}
+
+namespace {
+struct GraphProgress {
+    const imaging_request &request;
+    size_t tile, total;
+    int nodes, completed = 0;
+
+    float fraction(float stage) const {
+        return (tile + stage) / total;
+    }
+
+    static bool abort(void *data) {
+        auto &p = *static_cast<GraphProgress *>(data);
+        auto &r = p.request;
+        if (r.cancelled.load(std::memory_order_relaxed)) return true;
+        if (r.progress && ++p.completed < p.nodes && p.completed % 16 == 0)
+            r.progress(p.fraction(.1f + .8f * p.completed / p.nodes), r.progress_data);
+        return r.cancelled.load(std::memory_order_relaxed);
+    }
+};
+
+struct AbortHook {
+    ggml_backend_t cpu;
+
+    AbortHook(ggml_backend_t cpu, GraphProgress &progress) : cpu(cpu) {
+        if (cpu) ggml_backend_cpu_set_abort_callback(cpu, GraphProgress::abort, &progress);
+    }
+    ~AbortHook() {
+        if (cpu) ggml_backend_cpu_set_abort_callback(cpu, nullptr, nullptr);
+    }
+};
+}
+
+void imaging_session::compute(const imaging_request &request, const imaging_image &image, imaging_result &result,
+                              size_t tile, size_t total) {
+    request.check_cancelled();
+    plan->populate(*model, image);
+    GraphProgress progress{request, tile, total, ggml_graph_n_nodes(plan->graph)};
+    request.report(progress.fraction(.1f));
+    {
+        AbortHook hook(device_model ? cpu.get() : backend.get(), progress);
+        auto status = scheduler ? ggml_backend_sched_graph_compute(scheduler.get(), plan->graph)
+                                : ggml_backend_graph_compute(backend.get(), plan->graph);
+        if (status == GGML_STATUS_ABORTED) throw Cancelled{};
+        if (status != GGML_STATUS_SUCCESS) throw std::runtime_error("graph execution failed");
+    }
+    request.report(progress.fraction(.9f));
+    plan->read(result);
+}

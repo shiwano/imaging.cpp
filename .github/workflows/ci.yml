@@ -1,0 +1,170 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  changes:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      gpu: ${{ steps.diff.outputs.gpu }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          gpu=true
+          if [ "$GITHUB_EVENT_NAME" = push ] &&
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[] | .filename, .previous_filename // empty') &&
+            [ "$(wc -l <<<"$files")" -lt 300 ] &&
+            ! grep -qE '^(src/|include/|external/ggml(/|$)|CMakeLists\.txt$|flake\.(nix|lock)$|\.gitmodules$|\.github/workflows/|tests/check_exports\.py$)' <<<"$files"; then
+            gpu=false
+          fi
+          echo "gpu=$gpu" >> "$GITHUB_OUTPUT"
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cc: gcc-13
+            cxx: g++-13
+            packages: gcc-13 g++-13
+          - os: ubuntu-24.04
+            cc: clang-18
+            cxx: clang++-18
+            packages: clang-18 libomp-18-dev
+          - os: windows-2022
+          - os: macos-15
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        uses: actions/setup-python@v6.3.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libjpeg-dev ninja-build ${{ matrix.packages }}
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.12.0+cpu numpy==2.5.0 pillow==12.3.0
+          echo "CC=${{ matrix.cc }}" >> "$GITHUB_ENV"
+          echo "CXX=${{ matrix.cxx }}" >> "$GITHUB_ENV"
+      - run: |
+          flags=(-DIMAGING_BUILD_CLI=OFF -DGGML_METAL=OFF -DGGML_OPENMP=OFF)
+          if [ "$RUNNER_OS" = Linux ]; then
+            flags=(-G Ninja)
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIMAGING_BUILD_TESTS=ON -DBUILD_SHARED_LIBS=OFF "${flags[@]}"
+          cmake --build build --config Release --parallel 2
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+  shared:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            library: libimaging.so
+          - os: ubuntu-24.04
+            library: libimaging.so
+            backend: vulkan
+          - os: windows-2022
+            library: bin/Release/imaging.dll
+          - os: macos-15
+            library: libimaging.dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v6.3.0
+        with:
+          python-version: "3.14"
+      - if: matrix.backend == 'vulkan'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev glslc glslang-tools spirv-headers
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $version = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
+          "$vs\VC\Tools\MSVC\$version\bin\Hostx64\x64" >> $env:GITHUB_PATH
+      - run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIMAGING_BUILD_CLI=OFF \
+            -DBUILD_SHARED_LIBS=OFF -DIMAGING_BUILD_SHARED=ON -DGGML_NATIVE=OFF \
+            -DGGML_METAL=OFF -DGGML_VULKAN=${{ matrix.backend == 'vulkan' && 'ON' || 'OFF' }}
+          cmake --build build --config Release --target imaging --parallel 2
+          python tests/check_exports.py build/${{ matrix.library }}
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31.11.5
+      - run: |
+          nix develop .#cpu --command bash -euc '
+            python -c "import numpy, PIL, safetensors, torch"
+            cmake -S . -B build/nix -G Ninja -DCMAKE_BUILD_TYPE=Release
+            cmake --build build/nix --target imaging-cli --parallel 2
+          '
+  gpu:
+    needs: changes
+    if: needs.changes.outputs.gpu == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - backend: cuda
+            flags: -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120
+          - backend: rocm
+            flags: -DGGML_HIP=ON -DGPU_TARGETS=gfx1151 -DCMAKE_HIP_ARCHITECTURES=gfx1151
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31.11.5
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ matrix.backend }}-${{ hashFiles('flake.lock') }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.backend }}-${{ hashFiles('flake.lock') }}-
+      - env:
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 3G
+        run: |
+          for language in C CXX CUDA HIP; do
+            export "CMAKE_${language}_COMPILER_LAUNCHER=ccache"
+          done
+          nix develop .#${{ matrix.backend }} --command bash -euc '
+            ccache --zero-stats
+            cmake -S . -B build/gpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DIMAGING_BUILD_CLI=OFF \
+              -DBUILD_SHARED_LIBS=OFF -DIMAGING_BUILD_SHARED=ON -DGGML_NATIVE=OFF ${{ matrix.flags }}
+            cmake --build build/gpu --target imaging --parallel 2
+            ccache --show-stats
+            python tests/check_exports.py build/gpu/libimaging.so
+          '

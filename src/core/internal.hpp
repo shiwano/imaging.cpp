@@ -1,0 +1,151 @@
+#pragma once
+#include "imaging.h"
+#include <ggml-cpp.h>
+#include <array>
+#include <atomic>
+#include <map>
+#include <mutex>
+#include <vector>
+#include <stdexcept>
+#include <string>
+
+enum class Family { MoGe, DepthAnything, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed };
+
+inline Task task_for(Family family) {
+    if (family == Family::RealESRGAN) return Task::Upscale;
+    if (family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
+    if (family == Family::SAM) return Task::Segment;
+    if (family == Family::LaMa) return Task::Inpaint;
+    if (family == Family::SigLIP) return Task::Embed;
+    return Task::Estimate;
+}
+
+struct Weights {
+    ggml_context_ptr weights;
+    ggml_backend_buffer_ptr buffer;
+    ggml_tensor *tensor(const std::string &name, int x, int y = 1, int z = 1, int w = 1, bool allow_f16 = false) const;
+    ggml_tensor *matrix(const std::string &name, int x, int y, int z = 1, int w = 1) const {
+        return tensor(name, x, y, z, w, true);
+    }
+};
+
+struct imaging_model : Weights {
+    Family family;
+    std::string architecture;
+    int layers = 0;
+    int swin_dim = 0;
+    mutable std::mutex mutex;
+    mutable std::map<ggml_backend_dev_t, std::weak_ptr<Weights>> devices;
+};
+
+struct imaging_options {
+    const char *backend = "CPU";
+    int device = 0;
+    int threads = 4;
+    bool fallback = false;
+};
+
+struct Cancelled {};
+
+struct imaging_request {
+    std::atomic<bool> cancelled{false};
+    imaging_progress_callback progress = nullptr;
+    void *progress_data = nullptr;
+
+    void check_cancelled() const {
+        if (cancelled.load(std::memory_order_relaxed)) throw Cancelled{};
+    }
+
+    void report(float fraction) const {
+        check_cancelled();
+        if (progress) progress(fraction, progress_data);
+        if (fraction < 1.f) check_cancelled();
+    }
+
+    struct Point { int x, y, label; };
+    std::vector<Point> points;
+    std::array<int, 4> box{};
+    imaging_image mask{};
+    imaging_image image{};
+    Task task = Task::Estimate;
+    int tokens = 0;
+    int refine_steps = -1;
+    int input_size = 0;
+    bool refine_foreground = false;
+};
+
+struct imaging_result {
+    bool refine_foreground = false;
+    int width, height;
+    std::vector<float> depth, normal, points, embedding;
+    std::vector<uint8_t> mask, image;
+    std::array<float, 9> intrinsics{};
+    Family family = Family::MoGe;
+};
+
+struct Graph {
+    static constexpr size_t nodes = 8192;
+    const Weights &model;
+    ggml_context_ptr context{ggml_init({nodes * ggml_tensor_overhead() + ggml_graph_overhead_custom(nodes, false),
+                                        nullptr, true})};
+    ggml_context *c = context.get();
+    ggml_cgraph *graph = ggml_new_graph_custom(c, nodes, false);
+    const int width, height, w, h;
+    Graph(const Weights &m, int width, int height, int cols, int rows)
+        : model(m), width(width), height(height), w(cols), h(rows) {}
+    virtual ~Graph() = default;
+    virtual void configure(const Weights &, const imaging_request &) {}
+    virtual void populate(const Weights &host, const imaging_image &image) = 0;
+    virtual void read(imaging_result &result) const = 0;
+};
+
+struct imaging_session {
+    const imaging_model *model;
+    imaging_options options;
+    ggml_backend_ptr backend, cpu;
+    std::shared_ptr<Weights> device_model;
+    ggml_gallocr_ptr allocator;
+    ggml_backend_sched_ptr scheduler;
+    std::unique_ptr<Graph> plan;
+    void prepare(int width, int height, int cols, int rows,
+                 decltype(&ggml_backend_supports_op) supports = ggml_backend_supports_op);
+    void install(std::unique_ptr<Graph> next,
+                 decltype(&ggml_backend_supports_op) supports = ggml_backend_supports_op);
+    void compute(const imaging_request &request, const imaging_image &image, imaging_result &result,
+                 size_t tile = 0, size_t total = 1);
+    void execute(const imaging_request &request, imaging_result &result);
+};
+
+namespace sam {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts);
+}
+namespace lama {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace siglip {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace birefnet {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, int dim);
+}
+namespace ben2 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
+}
+namespace realesrgan {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int layers);
+void upscale(imaging_session &, const imaging_request &, imaging_result &);
+}
+namespace moge {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows, bool refine = false);
+void validate_refiner(const Weights &);
+void run(imaging_session &, const imaging_request &, imaging_result &, int steps);
+void refine(imaging_session &, const imaging_request &, imaging_result &, int steps, int cols, int rows,
+            const std::vector<float> &features);
+void project(imaging_result &result, float scale);
+}
+namespace depth_anything {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows);
+}
+void imaging_log_message(const char *text);
+void configure_backend(imaging_session &session);

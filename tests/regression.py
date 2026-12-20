@@ -1,0 +1,41 @@
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+tests = Path(__file__).resolve().parent
+root = tests.parent
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--backend", default="cpu")
+    parser.add_argument("--cli", type=Path)
+    parser.add_argument("--f16", action="store_true")
+    parser.add_argument("--input-size", type=int, choices=(512, 1024))
+    args = parser.parse_args()
+    cli = args.cli or root / "build" / args.backend / "imaging-cli"
+    session = cli.with_name("test-session" + cli.suffix)
+    precision = ["--f16"] if args.f16 else []
+    standard = [args.image, "--cli", cli, "--backend", args.backend]
+    matte = [*standard, "--input-size", str(args.input_size or 512)]
+    birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
+    cases = [
+        ("compare_moge.py", [*standard, "--trace"]),
+        ("compare_moge.py", [*standard, "--depth-anything"]),
+        ("compare_ben2.py", matte),
+        ("compare_ben2.py", [*matte, "--refine-foreground"]),
+        ("compare_birefnet.py", birefnet),
+        ("compare_birefnet.py", [*birefnet, "--standard"]),
+        ("test_realesrgan.py", [cli, args.backend, session, "--real"]),
+        ("compare_vision.py", standard),
+    ]
+    for script, options in cases:
+        command = [sys.executable, tests / script, *options, *precision]
+        print(*command, flush=True)
+        subprocess.run(command, check=True)
+
+
+if __name__ == "__main__":
+    main()
