@@ -2,13 +2,13 @@
 
 imaging.cpp is a C++ library for running computer vision and image processing models locally with [ggml](https://github.com/ggml-org/ggml). The library supports CPU and GPU inference without a Python runtime.
 
-## Why imaging.cpp?
+## Motivation
 
-[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) brings many diffusion models together in one C++ library. I wanted something similar for non-diffusion models, but I couldn't find a single library for depth estimation, background removal, and upscaling.
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) brings many diffusion models together in one C++ library. I wanted something similar for non-diffusion models.
 
-I built imaging.cpp so I could use all three in the same application without managing separate Python environments.
+I built imaging.cpp so I could run a variety of computer vision and image processing models in the same application without managing separate Python environments.
 
-## How to use imaging.cpp
+## Getting started
 
 - **For automatic setup**, use [`ggen run`](https://github.com/shiwano/ggen#shell). It downloads the model weights and selects a backend for your hardware.
 - **To run locally with `imaging-cli`**, [build it from source](#building-from-source) and [choose a model](#supported-models).
@@ -37,10 +37,9 @@ All models support F32 and F16 GGUF weights. Each model guide includes F16 downl
 To build the library and CLI for CPU inference on Linux or macOS, run these commands from the repository root with Nix installed.
 
 ```sh
-git submodule update --init external/ggml
 nix develop .#cpu
-cmake -S . -B build/cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=OFF
-cmake --build build/cpu
+make init
+make
 ```
 
 ## Documentation
