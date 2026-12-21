@@ -4,10 +4,10 @@
 
 ## Quick start
 
-Save [anyline-f16.gguf](https://huggingface.co/shiwano/anyline-gguf/resolve/main/anyline-f16.gguf) under `models/` and run from the repository root.
+Save [anyline-f32.gguf](https://huggingface.co/shiwano/anyline-gguf/resolve/main/anyline-f32.gguf) under `models/` and run from the repository root.
 
 ```sh
-build/cpu/imaging-cli -m models/anyline-f16.gguf -i input.jpg -o output/anyline
+build/cpu/imaging-cli -m models/anyline-f32.gguf -i input.jpg -o output/anyline
 ```
 
 ## Output
@@ -21,7 +21,6 @@ build/cpu/imaging-cli -m models/anyline-f16.gguf -i input.jpg -o output/anyline
 Download [MTEED.pth](https://huggingface.co/TheMistoAI/MistoLine/resolve/1d9d0b3d48b295cf70d80a0f839a3055672f8393/Anyline/MTEED.pth) to `models/`.
 
 ```sh
-python scripts/convert/anyline.py models/MTEED.pth models/anyline-f16.gguf --f16
 python scripts/convert/anyline.py models/MTEED.pth models/anyline-f32.gguf
 ```
 

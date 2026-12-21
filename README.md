@@ -16,7 +16,7 @@ I built imaging.cpp so I could run a variety of computer vision and image proces
 
 ## Supported models
 
-All models support F32 and F16 GGUF weights. Each model guide includes F16 downloads, CLI examples, and conversion instructions.
+All models support F32 and F16 GGUF weights. Each model guide includes GGUF downloads, CLI examples, and conversion instructions.
 
 | Family                                             | Task                              | Variants                                                     | Output                                                     |
 | -------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
