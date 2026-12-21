@@ -96,6 +96,8 @@ int main(void) {
     CHECK(imaging_request_create_for_text("text.embed", "", 0, &req) == IMAGING_OK);
     imaging_request_free(req);
     imaging_result *r = NULL;
+    float scale, bias;
+    CHECK(imaging_result_get_logit_params(r, &scale, &bias) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_vector(r, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_run(s, NULL, &r) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_map(r, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);

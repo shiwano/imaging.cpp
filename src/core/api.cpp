@@ -385,6 +385,14 @@ imaging_status imaging_result_get_map(const imaging_result *r, const char *name,
     else return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown map");
     return IMAGING_OK;
 }
+imaging_status imaging_result_get_logit_params(const imaging_result *r, float *logit_scale, float *logit_bias) {
+    if (!r || !logit_scale || !logit_bias) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result or logit parameters");
+    if (!r->logit_params) return fail(IMAGING_ERR_NOT_AVAILABLE, "no logit parameters");
+    *logit_scale = r->logit_params->scale;
+    *logit_bias = r->logit_params->bias;
+    return IMAGING_OK;
+}
+
 imaging_status imaging_result_get_vector(const imaging_result *r, const char *name, const float **data, size_t *count) {
     if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing vector output");
     if (r->embedding.empty() || std::strcmp(name, "embedding")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown vector");

@@ -25,7 +25,7 @@ The GGUF contains both encoders and the tokenizer.
 
 Each command saves a normalized float32 vector of shape `(768,)` in `embedding.npy`. In the C API, use `imaging_result_get_vector(result, "embedding", &data, &count)`.
 
-The dot product gives cosine similarity. For zero-shot classification, read `siglip2.logit_scale` and `siglip2.logit_bias` from GGUF metadata and compute `sigmoid(exp(logit_scale) * dot + logit_bias)` per label.
+The dot product gives cosine similarity. For zero-shot classification, call `imaging_result_get_logit_params(result, &logit_scale, &logit_bias)` on either result. On `IMAGING_OK`, compute `sigmoid(exp(logit_scale) * dot + logit_bias)` per label. The getter returns `IMAGING_ERR_NOT_AVAILABLE` unless both `siglip2.logit_scale` and `siglip2.logit_bias` are finite float32 GGUF values.
 
 ## Convert weights
 

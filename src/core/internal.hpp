@@ -5,6 +5,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <vector>
 #include <stdexcept>
 #include <string>
@@ -88,9 +89,14 @@ struct imaging_request {
     bool refine_foreground = false;
 };
 
+struct LogitParams {
+    float scale, bias;
+};
+
 struct imaging_result {
     bool refine_foreground = false;
     int width, height;
+    std::optional<LogitParams> logit_params;
     std::vector<float> depth, confidence, normal, points, embedding;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};

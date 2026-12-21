@@ -41,6 +41,13 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             CHECK(imaging_result_get_map(b, name, &n) == IMAGING_OK);
             CHECK(!std::memcmp(m.data, n.data, size_t(x.width) * x.height * x.channels * sizeof(float)));
         } else if (x.format == IMAGING_F32_VECTOR) {
+            float scale, bias, other_scale, other_bias;
+            CHECK(imaging_result_get_logit_params(a, nullptr, &bias) == IMAGING_ERR_INVALID_ARGUMENT);
+            CHECK(imaging_result_get_logit_params(a, &scale, nullptr) == IMAGING_ERR_INVALID_ARGUMENT);
+            auto status = imaging_result_get_logit_params(a, &scale, &bias);
+            CHECK(status == IMAGING_OK || status == IMAGING_ERR_NOT_AVAILABLE);
+            CHECK(imaging_result_get_logit_params(b, &other_scale, &other_bias) == status);
+            if (status == IMAGING_OK) CHECK(scale == other_scale && bias == other_bias);
             const float *m, *n;
             size_t u, v;
             CHECK(imaging_result_get_vector(a, name, &m, &u) == IMAGING_OK);
@@ -53,6 +60,8 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             CHECK(m.rows == 3 && m.cols == 3 && n.rows == 3 && n.cols == 3);
             CHECK(!std::memcmp(m.data, n.data, 9 * sizeof(float)));
         } else {
+            float scale, bias;
+            CHECK(imaging_result_get_logit_params(a, &scale, &bias) == IMAGING_ERR_NOT_AVAILABLE);
             imaging_image m, n;
             CHECK(imaging_result_get_image(a, name, &m) == IMAGING_OK);
             CHECK(imaging_result_get_image(b, name, &n) == IMAGING_OK);

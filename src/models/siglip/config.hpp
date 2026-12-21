@@ -9,6 +9,7 @@ struct Tower {
 
 struct Config {
     Tower vision, text;
+    std::optional<LogitParams> logit_params;
     int size, patch;
     std::unordered_map<std::string, int> symbols;
     std::unordered_map<std::string, std::string> lower;

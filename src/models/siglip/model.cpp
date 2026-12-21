@@ -63,6 +63,7 @@ struct Siglip : imaging::Transformer {
     }
 
     void read(imaging_result &r) const override {
+        r.logit_params = cfg.logit_params;
         r.embedding.resize(cfg.vision.dim);
         ggml_backend_tensor_get(output, r.embedding.data(), 0, ggml_nbytes(output));
         double sum = 0;
@@ -94,6 +95,13 @@ void load(imaging_model &model, const gguf_context *file) {
     };
     model.siglip = std::make_shared<Config>();
     auto &cfg = *model.siglip;
+    auto scale = gguf_find_key(file, "siglip2.logit_scale");
+    auto bias = gguf_find_key(file, "siglip2.logit_bias");
+    if (scale >= 0 && bias >= 0 && gguf_get_kv_type(file, scale) == GGUF_TYPE_FLOAT32 &&
+        gguf_get_kv_type(file, bias) == GGUF_TYPE_FLOAT32) {
+        LogitParams params{gguf_get_val_f32(file, scale), gguf_get_val_f32(file, bias)};
+        if (std::isfinite(params.scale) && std::isfinite(params.bias)) cfg.logit_params = params;
+    }
     cfg.vision = tower("vision");
     cfg.text = tower("text");
     cfg.size = integer("image_size", 1024);

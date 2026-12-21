@@ -91,13 +91,14 @@ The CPU backend checks for cancellation between operations. GPU work already sub
 
 Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `imaging_result_info` for format and dimensions. Output pointers remain valid until `imaging_result_free`.
 
-| Accessor                    | Data                                             |
-| --------------------------- | ------------------------------------------------ |
-| `imaging_result_get_map`    | Float32 HWC depth, confidence, normals or points |
-| `imaging_result_depth_kind` | Metric Z or relative Z                           |
-| `imaging_result_get_image`  | RGB8 or RGBA8 image, or GRAY8 mask               |
-| `imaging_result_get_matrix` | Row-major 3 × 3 camera matrix named `intrinsics` |
-| `imaging_result_get_vector` | Float pointer and element count                  |
+| Accessor                          | Data                                             |
+| --------------------------------- | ------------------------------------------------ |
+| `imaging_result_get_map`          | Float32 HWC depth, confidence, normals or points |
+| `imaging_result_depth_kind`       | Metric Z or relative Z                           |
+| `imaging_result_get_image`        | RGB8 or RGBA8 image, or GRAY8 mask               |
+| `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
+| `imaging_result_get_vector`       | Float pointer and element count                  |
+| `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
 
 ## Memory and errors
 

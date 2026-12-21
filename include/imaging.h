@@ -112,6 +112,7 @@ IMAGING_API imaging_status imaging_result_info(const imaging_result *result, con
 IMAGING_API imaging_status imaging_result_depth_kind(const imaging_result *result, imaging_depth_kind *out);
 IMAGING_API imaging_status imaging_result_get_map(const imaging_result *result, const char *name, imaging_map *out);
 IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data, size_t *count);
+IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale, float *logit_bias);
 IMAGING_API imaging_status imaging_result_get_image(const imaging_result *result, const char *name, imaging_image *out);
 IMAGING_API imaging_status imaging_result_get_matrix(const imaging_result *result, const char *name, imaging_matrix *out);
 IMAGING_API void imaging_result_free(imaging_result *result);
