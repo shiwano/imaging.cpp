@@ -15,7 +15,7 @@ Run the command for the build you configured. CTest needs no downloaded checkpoi
 
 ## Session checks
 
-`test-session MODEL.gguf [backend [device]]` exercises the C API with real weights without Python or the CLI. It checks progress, cancellation, retry, and byte equality of every output across repeated runs, a fresh session, and a full model reload. Real-ESRGAN also checks cancellation between tiles. MoGe-3 checks cancellation between refinement steps. It exits with 0 on success.
+`test-session MODEL.gguf [backend [device]]` exercises the C API with real weights without Python or the CLI. It checks progress, cancellation, retry, and byte equality of every output across repeated runs, a fresh session, and a full model reload. Real-ESRGAN and Real-CUGAN also check cancellation between tiles. MoGe-3 checks cancellation between refinement steps. It exits with 0 on success.
 
 ```sh
 build/cpu/test-session models/depth-anything-3-small-f32.gguf cpu 0
@@ -45,6 +45,8 @@ Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [refere
 | Anyline GGUF                                    | `huggingface.co/shiwano/anyline-gguf/`                                      |
 | [NAFNet](models/nafnet.md) checkpoints          | `huggingface.co/nyanko7/nafnet-models/`                                     |
 | NAFNet GGUF                                     | `huggingface.co/shiwano/nafnet-gguf/`                                       |
+| [Real-CUGAN](models/real_cugan.md) checkpoints  | `github.com/bilibili/ailab/Real-CUGAN/updated_weights/`                     |
+| Real-CUGAN GGUF                                 | `huggingface.co/shiwano/real-cugan-gguf/`                                   |
 | [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
 | Real-ESRGAN GGUF                                | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
 | [SAM 2.1 Tiny](models/sam2_1.md) checkpoint     | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
@@ -132,6 +134,15 @@ Compare all four checkpoints with PyTorch on a 405 × 389 image.
 ```sh
 python tests/test_nafnet.py build/cpu/imaging-cli cpu build/cpu/test-session --real input.png
 python tests/test_nafnet.py build/cuda/imaging-cli cuda build/cuda/test-session --real input.png --f16
+```
+
+### Real-CUGAN
+
+Compare both conservative checkpoints with untiled PyTorch at 81 × 63 and 257 × 259. The larger case checks eight-pixel strips across both tile boundaries.
+
+```sh
+python tests/compare_real_cugan.py input.png --backend cpu
+python tests/compare_real_cugan.py input.png --backend cuda
 ```
 
 ### Real-ESRGAN

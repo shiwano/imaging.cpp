@@ -6,6 +6,7 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "real_cugan": ("bilibili/ailab", "2799af78ef105b414cc4b796c67c8511acdcdf6f"),
     "controlnet_aux": (
         "Fannovel16/comfyui_controlnet_aux",
         "31f5a0558a8453ba1305d5fc10b4f75ed8f82b7c",

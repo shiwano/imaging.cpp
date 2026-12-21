@@ -30,6 +30,7 @@ set(IMAGING_SOURCES
     src/models/rf_detr/model.cpp
     src/models/anyline/model.cpp
     src/models/nafnet/model.cpp
+    src/models/real_cugan/model.cpp
     src/models/realesrgan/model.cpp
     src/models/birefnet/model.cpp
     src/models/vitmatte/model.cpp

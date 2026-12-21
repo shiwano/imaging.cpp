@@ -26,6 +26,8 @@ cases = {
     "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
     "nafnet-gopro-width32": hf / "shiwano/nafnet-gguf",
     "nafnet-gopro-width64": hf / "shiwano/nafnet-gguf",
+    "real-cugan-x2-conservative": hf / "shiwano/real-cugan-gguf",
+    "real-cugan-x4-conservative": hf / "shiwano/real-cugan-gguf",
     "realesrgan-x2plus": sr,
     "realesrgan-x4plus": sr,
     "realesrgan-x4plus-anime-6b": sr,

@@ -308,8 +308,10 @@ int main(int argc, char **argv) {
     }
     if (imaging_model_supports(model, "image.upscale")) {
         CHECK(!imaging_model_supports(model, "image.estimate"));
-        int scale = !std::strcmp(imaging_model_architecture(model), "realesrgan-x2plus") ? 2 : 4;
-        int width = 1024 / scale + 1;
+        auto arch = imaging_model_architecture(model);
+        int scale = !std::strcmp(arch, "realesrgan-x2plus") || !std::strcmp(arch, "real-cugan-x2-conservative") ? 2 : 4;
+        bool cugan = !std::strncmp(arch, "real-cugan-", 11);
+        int width = cugan ? 257 : 1024 / scale + 1;
         std::vector<uint8_t> tiles(width * 3, 128);
         imaging_image tiled{tiles.data(), tiles.size(), size_t(width), width, 3, IMAGING_GRAY8};
         imaging_request *q = nullptr;
@@ -339,7 +341,7 @@ int main(int argc, char **argv) {
             imaging_image output;
             CHECK(imaging_result_get_image(r, "image", &output) == IMAGING_OK);
             CHECK(output.size == size_t(info.width * info.height * 3) && output.stride == size_t(info.width * 3));
-            if (scale == 2 && !i) {
+            if ((scale == 2 || cugan) && !i) {
                 std::vector<uint8_t> other(14 * 10, 64);
                 imaging_image even{other.data(), other.size(), 14, 14, 10, IMAGING_GRAY8};
                 imaging_request *changed = nullptr;
@@ -347,7 +349,7 @@ int main(int argc, char **argv) {
                 imaging_result *next = nullptr;
                 CHECK(imaging_session_run(session, changed, &next) == IMAGING_OK);
                 CHECK(imaging_result_info(next, "image", &info) == IMAGING_OK);
-                CHECK(info.width == 28 && info.height == 20);
+                CHECK(info.width == 14 * scale && info.height == 10 * scale);
                 imaging_result_free(next);
                 imaging_request_free(changed);
             } else {

@@ -78,14 +78,9 @@ struct NAFNet : Graph {
     }
 
     ggml_tensor *up(ggml_tensor *x, int i) {
-        int dim = x->ne[0] / 2, cols = x->ne[1], rows = x->ne[2];
+        int dim = x->ne[0] / 2;
         auto y = linear(x, "ups." + std::to_string(i) + ".0", 4 * dim, false);
-        // PixelShuffle maps (dx, dy, channel, pixel) to (channel, dx, x, dy, y).
-        y = ggml_reshape_4d(c, y, 2, 2, dim, cols * rows);
-        y = imaging::interleaved(c, y);
-        y = ggml_reshape_4d(c, y, 2 * dim, 2, cols, rows);
-        y = ggml_cont(c, ggml_permute(c, y, 0, 2, 1, 3));
-        return ggml_reshape_3d(c, y, dim, 2 * cols, 2 * rows);
+        return imaging::pixel_shuffle_2x(c, y);
     }
 
     NAFNet(const Weights &model, int width, int height, Family family, int channels)

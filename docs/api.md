@@ -67,7 +67,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
-| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image` (RGB8, 2× or 4× per axis)                 |
+| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
 | `image.embed`    | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 
@@ -83,7 +83,7 @@ Register a callback before the run with `imaging_request_set_progress_callback(r
 typedef void (*imaging_progress_callback)(float fraction, void *user_data);
 ```
 
-A run reports 0 at the start and 1 on success. Intermediate fractions indicate preprocessing, graph execution, and readback. Real-ESRGAN reports completed tiles. CPU graph progress estimates work from node counts. Fractions do not predict elapsed time.
+A run reports 0 at the start and 1 on success. Intermediate fractions indicate preprocessing, graph execution, and readback. Real-ESRGAN and Real-CUGAN report completed tiles. CPU graph progress estimates work from node counts. Fractions do not predict elapsed time.
 
 Callbacks run synchronously and may run on a CPU worker. Return promptly. Do not throw, reenter the session, or change the request from a callback except to cancel it.
 

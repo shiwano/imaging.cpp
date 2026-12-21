@@ -125,6 +125,10 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;
             m.channels = arch.find("width32") != std::string::npos ? 32 : 64;
             nafnet::build(m, 16, 16, m.family, m.channels);
+        } else if (arch == "real-cugan-x2-conservative" || arch == "real-cugan-x4-conservative") {
+            m.family = Family::RealCUGAN;
+            m.sr.scale = arch == "real-cugan-x2-conservative" ? 2 : 4;
+            real_cugan::build(m, 8, 8, m.sr.scale, -1);
         } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3" ||
                    arch == "realesrgan-x2plus" || arch == "realesrgan-x4plus" ||
                    arch == "realesrgan-x4plus-anime-6b") {

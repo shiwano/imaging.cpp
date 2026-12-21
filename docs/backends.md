@@ -108,6 +108,26 @@ Both variants passed `test-session` in F32 and F16 on Windows with CPU fallback 
 
 ## image.upscale
 
+### Real-CUGAN
+
+Linux CPU (Ryzen AI MAX+ 395) and CUDA (RTX 5090), F32 / F16. Both conservative checkpoints passed `test-session`. ROCm, Vulkan and Metal remain untested.
+
+`tests/compare_real_cugan.py` compared `08_CatGirl.png` resized to 81 × 63 and 257 × 259 with untiled PyTorch F32. Maximum RGB8 error was 1 across both sizes and precisions. The table shows MAE at 257 × 259 and the larger MAE of the horizontal and vertical eight-pixel seam strips.
+
+| Scale |                 CPU |            CPU seam |                CUDA |           CUDA seam |
+| ----- | ------------------: | ------------------: | ------------------: | ------------------: |
+| 2×    | 0.000023 / 0.035552 |        0 / 0.039173 | 0.015225 / 0.038916 | 0.016329 / 0.043275 |
+| 4×    | 0.000010 / 0.026542 | 0.000040 / 0.028515 | 0.012692 / 0.028717 | 0.013132 / 0.030237 |
+
+`tests/benchmark.py` on `02_Office.jpg` resized to 64 × 48, 10 threads, CPU fallback off, median of three runs after one warm-up. Memory covers session weights and workspace only.
+
+| Scale | Precision | CPU ms | CUDA ms | CPU weights MiB | CUDA weights MiB | Workspace MiB |
+| ----- | --------- | -----: | ------: | --------------: | ---------------: | ------------: |
+| 2×    | F32       |  238.5 |    2.27 |            4.92 |             4.90 |          32.2 |
+| 2×    | F16       |  326.3 |    2.51 |            2.48 |             2.46 |          20.3 |
+| 4×    | F32       |  348.1 |    2.98 |            5.39 |             5.37 |          63.8 |
+| 4×    | F16       |  483.0 |    3.27 |            2.71 |             2.69 |          34.9 |
+
 ### SRVGGNetCompact
 
 `tests/test_realesrgan.py --real` compares tiled 1052 × 1036 output from a 263 × 259 RGB8 input with an untiled PyTorch reference. The table shows maximum absolute error across channels (0–255). Windows used the C API and Linux used CLI PNG output.

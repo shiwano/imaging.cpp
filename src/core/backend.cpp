@@ -69,6 +69,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::NAFNetGoPro:
             next = nafnet::build(weights, width, height, model->family, model->channels);
             break;
+        case Family::RealCUGAN: next = real_cugan::build(weights, width, height, model->sr.scale, cols); break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->sr); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
         case Family::ViTMatte: next = vitmatte::build(weights, width, height, cols); break;
@@ -169,6 +170,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         prepare(result.width, result.height, 0, 0);
         return compute(request, request.image, result);
     }
+    if (model->family == Family::RealCUGAN) return real_cugan::upscale(*this, request, result);
     if (request.task == Task::Upscale) return realesrgan::upscale(*this, request, result);
     bool v3 = model->architecture == "moge-3-vitl";
     if (!v3 && request.refine_steps >= 0) throw std::invalid_argument("refine_steps requires MoGe-3");

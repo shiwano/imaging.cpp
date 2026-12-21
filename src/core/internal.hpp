@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline, RFDetr };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline, RFDetr };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect };
 
 inline Task task_for(Family family) {
@@ -18,7 +18,7 @@ inline Task task_for(Family family) {
     if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
-    if (family == Family::RealESRGAN) return Task::Upscale;
+    if (family == Family::RealESRGAN || family == Family::RealCUGAN) return Task::Upscale;
     if (family == Family::ViTMatte || family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
     if (family == Family::SAM) return Task::Segment;
     if (family == Family::LaMa) return Task::Inpaint;
@@ -176,6 +176,11 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height);
 namespace nafnet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels);
 }
+namespace real_cugan {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int scale, int pass);
+void upscale(imaging_session &, const imaging_request &, imaging_result &);
+}
+
 namespace realesrgan {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, Config config);
 void upscale(imaging_session &, const imaging_request &, imaging_result &);
