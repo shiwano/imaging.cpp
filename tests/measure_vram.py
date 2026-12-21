@@ -64,6 +64,8 @@ def measure(lib, path, used):
             b"image.estimate",
             b"image.matte",
             b"image.upscale",
+            b"image.denoise",
+            b"image.deblur",
             b"image.segment",
             b"image.inpaint",
             b"image.embed",

@@ -115,9 +115,12 @@ int main(int argc, char **argv) {
     bool segment = imaging_model_supports(model, "image.segment");
     bool inpaint = imaging_model_supports(model, "image.inpaint");
     bool embed = imaging_model_supports(model, "image.embed");
-    if (segment || inpaint || embed) {
-        auto task = segment ? "image.segment" : inpaint ? "image.inpaint" : "image.embed";
-        auto name = segment ? "mask" : inpaint ? "image" : "embedding";
+    bool denoise = imaging_model_supports(model, "image.denoise");
+    bool deblur = imaging_model_supports(model, "image.deblur");
+    if (segment || inpaint || embed || denoise || deblur) {
+        auto task = segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
+                    denoise ? "image.denoise" : "image.deblur";
+        auto name = segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
         mask[26] = 255;
@@ -126,7 +129,24 @@ int main(int argc, char **argv) {
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
-        if (!embed) CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+        if (denoise || deblur) {
+            bool sidd = std::strstr(imaging_model_architecture(model), "sidd") != nullptr;
+            CHECK(denoise == sidd && deblur != sidd);
+            imaging_request *wrong = nullptr;
+            CHECK(imaging_request_create_for_task(sidd ? "image.deblur" : "image.denoise", &img, &wrong) == IMAGING_OK);
+            CHECK(imaging_session_run(session, wrong, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            imaging_request_free(wrong);
+            if (argc > 2 && (!std::strcmp(argv[2], "cuda") || !std::strcmp(argv[2], "rocm"))) {
+                int width = std::strstr(imaging_model_architecture(model), "width32") ? 8191 : 4095;
+                std::vector<uint8_t> large(width * 4095);
+                imaging_image image{large.data(), large.size(), size_t(width), width, 4095, IMAGING_GRAY8};
+                imaging_request *oversized = nullptr;
+                CHECK(imaging_request_create_for_task(task, &image, &oversized) == IMAGING_OK);
+                CHECK(imaging_session_run(session, oversized, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+                imaging_request_free(oversized);
+            }
+        }
+        if (segment || inpaint) CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
         if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
         if (inpaint) CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
         CHECK(verify(req) == 0);

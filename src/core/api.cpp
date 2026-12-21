@@ -52,7 +52,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -114,6 +114,11 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
             m.family = Family::DepthAnything3;
             depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
+        } else if (arch == "nafnet-sidd-width32" || arch == "nafnet-gopro-width32" ||
+                   arch == "nafnet-sidd-width64" || arch == "nafnet-gopro-width64") {
+            m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;
+            m.channels = arch.find("width32") != std::string::npos ? 32 : 64;
+            nafnet::build(m, 16, 16, m.family, m.channels);
         } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3") {
             m.family = Family::RealESRGAN;
             m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
@@ -334,7 +339,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::SAM) return "mask";
     if (r->family == Family::SigLIP) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
-    return (r->family == Family::RealESRGAN || r->family == Family::LaMa) ? "image" : names[index];
+    return r->family == Family::MoGe ? names[index] : "image";
 }
 
 imaging_status imaging_result_depth_kind(const imaging_result *r, imaging_depth_kind *out) {
@@ -351,7 +356,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
-        else if (r->family == Family::RealESRGAN || r->family == Family::LaMa) *out = {IMAGING_RGB8, r->width, r->height, 3};
+        else if (!std::strcmp(name, "image")) *out = {IMAGING_RGB8, r->width, r->height, 3};
         else if (!std::strcmp(name, "intrinsics")) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
         else if (!std::strcmp(name, "mask")) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else {

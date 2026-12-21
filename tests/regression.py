@@ -28,6 +28,7 @@ def main():
         ("compare_birefnet.py", birefnet),
         ("compare_birefnet.py", [*birefnet, "--standard"]),
         ("compare_birefnet.py", [*birefnet, "--matting"]),
+        ("test_nafnet.py", [cli, args.backend, session, "--real", args.image]),
         ("test_realesrgan.py", [cli, args.backend, session, "--real"]),
         ("compare_vision.py", standard),
     ]

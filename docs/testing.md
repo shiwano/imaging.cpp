@@ -29,18 +29,20 @@ Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. 
 
 Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                               | Directory relative to `../ggen/models/`                                     |
-| ----------------------------------- | --------------------------------------------------------------------------- |
-| [MoGe-3](models/moge.md)            | `huggingface.co/microsoft/moge-3-vitl/`                                     |
-| [MoGe-2](models/moge.md)            | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
-| [BEN2](models/ben2.md)              | `huggingface.co/PramaLLC/BEN2/`                                             |
-| [BiRefNet](models/birefnet.md)      | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
-| BiRefNet-matting checkpoint         | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
-| BiRefNet-matting GGUF               | `huggingface.co/shiwano/birefnet-gguf/`                                     |
-| [Real-ESRGAN](models/realesrgan.md) | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                  |
-| [SAM](models/sam.md)                | `huggingface.co/facebook/sam-vit-base/`                                     |
-| [LaMa](models/lama.md)              | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
-| [SigLIP 2](models/siglip.md)        | `huggingface.co/google/siglip2-base-patch16-256/`                           |
+| Guide                                  | Directory relative to `../ggen/models/`                                     |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| [MoGe-3](models/moge.md)               | `huggingface.co/microsoft/moge-3-vitl/`                                     |
+| [MoGe-2](models/moge.md)               | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
+| [BEN2](models/ben2.md)                 | `huggingface.co/PramaLLC/BEN2/`                                             |
+| [BiRefNet](models/birefnet.md)         | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
+| BiRefNet-matting checkpoint            | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
+| BiRefNet-matting GGUF                  | `huggingface.co/shiwano/birefnet-gguf/`                                     |
+| [NAFNet](models/nafnet.md) checkpoints | `huggingface.co/nyanko7/nafnet-models/`                                     |
+| NAFNet GGUF                            | `huggingface.co/shiwano/nafnet-gguf/`                                       |
+| [Real-ESRGAN](models/realesrgan.md)    | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                  |
+| [SAM](models/sam.md)                   | `huggingface.co/facebook/sam-vit-base/`                                     |
+| [LaMa](models/lama.md)                 | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
+| [SigLIP 2](models/siglip.md)           | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
 ### MoGe
 
@@ -79,6 +81,15 @@ python tests/compare_ben2.py input.png --cli build/cuda/imaging-cli --backend cu
 python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
+```
+
+### NAFNet
+
+Compare all four checkpoints with PyTorch on a 405 × 389 image.
+
+```sh
+python tests/test_nafnet.py build/cpu/imaging-cli cpu build/cpu/test-session --real input.png
+python tests/test_nafnet.py build/cuda/imaging-cli cuda build/cuda/test-session --real input.png --f16
 ```
 
 ### Real-ESRGAN

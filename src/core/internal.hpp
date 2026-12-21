@@ -9,10 +9,12 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, BiRefNet, SAM, LaMa, SigLIP };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur };
 
 inline Task task_for(Family family) {
+    if (family == Family::NAFNetSIDD) return Task::Denoise;
+    if (family == Family::NAFNetGoPro) return Task::Deblur;
     if (family == Family::RealESRGAN) return Task::Upscale;
     if (family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
     if (family == Family::SAM) return Task::Segment;
@@ -43,6 +45,7 @@ struct imaging_model : Weights {
     std::string architecture;
     std::shared_ptr<siglip::Config> siglip;
     int layers = 0;
+    int channels = 0;
     mutable std::mutex mutex;
     mutable std::map<ggml_backend_dev_t, std::weak_ptr<Weights>> devices;
 };
@@ -142,6 +145,9 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, c
 }
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
+}
+namespace nafnet {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels);
 }
 namespace realesrgan {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int layers);

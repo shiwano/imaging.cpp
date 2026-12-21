@@ -20,6 +20,10 @@ cases = {
     "big-lama": hf / "smartywu/big-lama",
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
     "ben2-base": hf / "PramaLLC/BEN2",
+    "nafnet-sidd-width32": hf / "shiwano/nafnet-gguf",
+    "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
+    "nafnet-gopro-width32": hf / "shiwano/nafnet-gguf",
+    "nafnet-gopro-width64": hf / "shiwano/nafnet-gguf",
     "realesr-general-x4v3": sr,
     "realesr-animevideov3": sr,
 }

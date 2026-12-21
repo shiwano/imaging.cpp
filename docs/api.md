@@ -63,6 +63,8 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) | `image`, `mask`                                   |
 | `image.segment`  | [SAM](models/sam.md)                                   | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                 | `image`                                           |
+| `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                        | `image`                                           |
+| `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                       | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                    | `image`                                           |
 | `image.embed`    | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |

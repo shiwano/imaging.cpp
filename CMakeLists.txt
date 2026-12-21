@@ -27,6 +27,7 @@ set(IMAGING_SOURCES
     src/models/moge/geometry.cpp
     src/models/moge/refiner.cpp
     src/models/depth_anything3/model.cpp
+    src/models/nafnet/model.cpp
     src/models/realesrgan/model.cpp
     src/models/birefnet/model.cpp
     src/models/ben2/model.cpp
@@ -91,11 +92,15 @@ if(IMAGING_BUILD_TESTS)
             $<TARGET_FILE:imaging-cli> cpu 6 $<TARGET_FILE:test-session>)
         add_test(NAME moge-3 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
             $<TARGET_FILE:imaging-cli> cpu moge-3 $<TARGET_FILE:test-session>)
+        add_test(NAME nafnet COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nafnet.py"
+            $<TARGET_FILE:imaging-cli> cpu $<TARGET_FILE:test-session>)
         add_test(NAME realesrgan COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
             $<TARGET_FILE:imaging-cli> cpu $<TARGET_FILE:test-session>)
         add_test(NAME realesrgan-f16 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
             $<TARGET_FILE:imaging-cli> cpu $<TARGET_FILE:test-session> --f16)
         if(GGML_CUDA)
+            add_test(NAME nafnet-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_nafnet.py"
+                $<TARGET_FILE:imaging-cli> cuda $<TARGET_FILE:test-session> --f16)
             add_test(NAME realesrgan-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_realesrgan.py"
                 $<TARGET_FILE:imaging-cli> cuda $<TARGET_FILE:test-session>)
             add_test(NAME moge-cuda COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py" $<TARGET_FILE:imaging-cli> cuda)

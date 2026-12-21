@@ -2,6 +2,7 @@
 #include <ggml-cpu.h>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 static std::shared_ptr<Weights> upload(imaging_session &s) {
     std::lock_guard<std::mutex> lock(s.model->mutex);
@@ -61,6 +62,10 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
         case Family::DepthAnything3:
             next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
+            break;
+        case Family::NAFNetSIDD:
+        case Family::NAFNetGoPro:
+            next = nafnet::build(weights, width, height, model->family, model->channels);
             break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
@@ -133,6 +138,16 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         result.refine_foreground = request.refine_foreground;
         int size = request.input_size ? request.input_size : 1024;
         prepare(result.width, result.height, size, size);
+        return compute(request, request.image, result);
+    }
+    if (request.task == Task::Denoise || request.task == Task::Deblur) {
+        if (!std::strcmp(options.backend, "CUDA") || !std::strcmp(options.backend, "ROCm")) {
+            // ggml's depthwise kernel indexes the expanded, padded activation with a signed int.
+            int64_t pixels = int64_t((result.width + 15) & ~15) * ((result.height + 15) & ~15);
+            if (pixels * 2 * model->channels > std::numeric_limits<int>::max())
+                throw std::invalid_argument("image too large for NAFNet depthwise convolution");
+        }
+        prepare(result.width, result.height, 0, 0);
         return compute(request, request.image, result);
     }
     if (request.task == Task::Upscale) return realesrgan::upscale(*this, request, result);
