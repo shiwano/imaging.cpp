@@ -11,14 +11,14 @@ ctest --test-dir build/cpu --output-on-failure
 ctest --test-dir build/cuda --output-on-failure
 ```
 
-Run the command for the build you configured. CTest needs no downloaded checkpoints. On Linux with the CLI enabled, it compares synthetic MoGe, Depth Anything, and Real-ESRGAN weights against PyTorch. CUDA builds also exercise the GPU.
+Run the command for the build you configured. CTest needs no downloaded checkpoints. On Linux with the CLI enabled, it compares synthetic MoGe and Real-ESRGAN weights against PyTorch. CUDA builds also exercise the GPU.
 
 ## Session checks
 
 `test-session MODEL.gguf [backend [device]]` exercises the C API with real weights without Python or the CLI. It checks progress, cancellation, retry, and byte equality of every output across repeated runs, a fresh session, and a full model reload. Real-ESRGAN also checks cancellation between tiles. MoGe-3 checks cancellation between refinement steps. It exits with 0 on success.
 
 ```sh
-build/cpu/test-session models/depth-anything-v2-vits-f32.gguf cpu 0
+build/cpu/test-session models/depth-anything-3-small-f32.gguf cpu 0
 ```
 
 See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-silicon) instructions for platform-specific commands.
@@ -29,23 +29,21 @@ Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. 
 
 Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                                          | Directory relative to `../ggen/models/`                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [MoGe-3](models/moge.md)                       | `huggingface.co/microsoft/moge-3-vitl/`                                              |
-| [MoGe-2](models/moge.md)                       | `huggingface.co/microsoft/moge-2-vitl-normal/`                                       |
-| [Depth Anything V2](models/depth_anything2.md) | `huggingface.co/depth-anything/Depth-Anything-V2-Small/`                             |
-| [BEN2](models/ben2.md)                         | `huggingface.co/PramaLLC/BEN2/`                                                      |
-| [BiRefNet](models/birefnet.md)                 | `huggingface.co/ZhengPeng7/BiRefNet/` and `huggingface.co/ZhengPeng7/BiRefNet_lite/` |
-| [Real-ESRGAN](models/realesrgan.md)            | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
-| [SAM](models/sam.md)                           | `huggingface.co/facebook/sam-vit-base/`                                              |
-| [LaMa](models/lama.md)                         | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
-| [SigLIP 2](models/siglip.md)                   | `huggingface.co/google/siglip2-base-patch16-256/`                                    |
+| Guide                               | Directory relative to `../ggen/models/`                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| [MoGe-3](models/moge.md)            | `huggingface.co/microsoft/moge-3-vitl/`                                              |
+| [MoGe-2](models/moge.md)            | `huggingface.co/microsoft/moge-2-vitl-normal/`                                       |
+| [BEN2](models/ben2.md)              | `huggingface.co/PramaLLC/BEN2/`                                                      |
+| [BiRefNet](models/birefnet.md)      | `huggingface.co/ZhengPeng7/BiRefNet/` and `huggingface.co/ZhengPeng7/BiRefNet_lite/` |
+| [Real-ESRGAN](models/realesrgan.md) | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
+| [SAM](models/sam.md)                | `huggingface.co/facebook/sam-vit-base/`                                              |
+| [LaMa](models/lama.md)              | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
+| [SigLIP 2](models/siglip.md)        | `huggingface.co/google/siglip2-base-patch16-256/`                                    |
 
-### MoGe and Depth Anything
+### MoGe
 
 ```sh
 python tests/compare_moge.py input.png --cli build/cpu/imaging-cli --tokens 1200 --trace
-python tests/compare_moge.py input.png --cli build/cuda/imaging-cli --backend cuda --depth-anything2
 ```
 
 `--trace` compares preprocessing, encoder, and head outputs. It requires `test-trace` alongside the CLI. The comparison saves reference outputs, SHA-256 hashes, and settings under `tests/reference/`.
@@ -117,7 +115,7 @@ See [backend results](backends.md) for measurements and comparison settings.
 Use a [shared library](building.md#shared-library-for-embedding) built with CUDA. Pass one or more GGUF paths in load order.
 
 ```sh
-python tests/measure_vram.py build/shared/libimaging.so models/depth-anything-v2-vits-f32.gguf models/moge-2-vitl-normal-f32.gguf
+python tests/measure_vram.py build/shared/libimaging.so models/depth-anything-3-small-f32.gguf models/moge-2-vitl-normal-f32.gguf
 ```
 
 The script retains the primary CUDA context on device 0 and takes a baseline before creating a session. It loads each GGUF twice in the same process, runs one 263 × 173 RGB8 input per load, then frees all imaging handles. It synchronizes the device before reading `cuMemGetInfo`. The script also samples `nvidia-smi` on GPU 0. Run it with the default CUDA device ordering and no other GPU workloads.

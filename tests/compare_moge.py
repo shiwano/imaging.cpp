@@ -12,7 +12,7 @@ import torch
 from PIL import Image
 from references import sha256, upstream
 
-sys.path[:0] = [str(upstream / name) for name in ("moge", "da", "utils3d", "flex")]
+sys.path[:0] = [str(upstream / name) for name in ("moge", "utils3d", "flex")]
 
 root = Path(__file__).resolve().parents[1]
 models = root.parent / "ggen/models/huggingface.co"
@@ -120,11 +120,8 @@ def main():
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--tokens", type=int, default=1200)
     parser.add_argument("--trace", action="store_true")
-    family = parser.add_mutually_exclusive_group()
-    family.add_argument("--depth-anything2", action="store_true")
-    family.add_argument("--moge-3", action="store_true")
+    parser.add_argument("--moge-3", action="store_true")
     parser.add_argument("--refine-steps", type=int)
-    parser.add_argument("--input-size", type=int, default=518)
     parser.add_argument("--f16", action="store_true")
     args = parser.parse_args()
     if args.moge_3:
@@ -137,42 +134,22 @@ def main():
     elif args.refine_steps is not None:
         parser.error("--refine-steps requires --moge-3")
     precision = "f16" if args.f16 else "f32"
-    if args.depth_anything2:
-        directory = models / "depth-anything/Depth-Anything-V2-Small"
-        checkpoint = directory / "depth_anything_v2_vits.pth"
-        gguf = directory / f"depth-anything-v2-vits-{precision}.gguf"
-        parameters = ["--input-size", str(args.input_size)]
-        if args.trace:
-            parser.error("--trace requires MoGe")
-    else:
-        arch = "moge-3-vitl" if args.moge_3 else "moge-2-vitl-normal"
-        directory = models / "microsoft" / arch
-        checkpoint = directory / "model.pt"
-        gguf = directory / f"{arch}-{precision}.gguf"
-        parameters = ["--tokens", str(args.tokens)]
-        if args.moge_3:
-            parameters.extend(["--refine-steps", str(args.refine_steps)])
+    arch = "moge-3-vitl" if args.moge_3 else "moge-2-vitl-normal"
+    directory = models / "microsoft" / arch
+    checkpoint = directory / "model.pt"
+    gguf = directory / f"{arch}-{precision}.gguf"
+    parameters = ["--tokens", str(args.tokens)]
+    if args.moge_3:
+        parameters.extend(["--refine-steps", str(args.refine_steps)])
     for file in (checkpoint, gguf, args.cli):
         if not file.is_file():
             parser.error(f"missing file: {file}")
     image = Image.open(args.image).convert("RGB")
     torch.set_num_threads(6)
     stages = {}
-    if args.depth_anything2:
-        from depth_anything_v2.dpt import DepthAnythingV2
-
-        model = DepthAnythingV2(
-            encoder="vits", features=64, out_channels=[48, 96, 192, 384]
-        ).eval()
-        model.load_state_dict(
-            torch.load(checkpoint, weights_only=True, map_location="cpu")
-        )
-        depth = model.infer_image(np.array(image)[:, :, ::-1].copy(), args.input_size)
-        reference = {"depth": depth[:, :, None]}
-    else:
-        reference = moge_reference(
-            image, checkpoint, args.tokens, stages, args.refine_steps
-        )
+    reference = moge_reference(
+        image, checkpoint, args.tokens, stages, args.refine_steps
+    )
 
     meta = dict(
         image=sha256(args.image),
@@ -218,13 +195,6 @@ def main():
             ],
             check=True,
         )
-        if args.depth_anything2:
-            check(
-                "relative depth L2",
-                relative_l2(np.load(path / "depth.npy"), reference["depth"]),
-                0.0002 if cpu else 0.005,
-            )
-            return
         compare_maps(path, reference, cpu)
         if args.trace:
             executable = args.cli.resolve().with_name("test-trace" + args.cli.suffix)

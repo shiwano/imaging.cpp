@@ -8,7 +8,7 @@ The [embedding build](building.md#shared-library-for-embedding) exported exactly
 
 ## Session lifecycle
 
-[Session checks](testing.md#session-checks) covered all 11 checkpoints in F32 and F16. For each configuration, all result buffers matched byte for byte on reuse, after recreating the session, and after freeing and reloading both model and session. Each comparison kept the input, backend, device, precision, build, and thread count fixed.
+[Session checks](testing.md#session-checks) covered 11 checkpoints in F32 and F16. For each configuration, all result buffers matched byte for byte on reuse, after recreating the session, and after freeing and reloading both model and session. Each comparison kept the input, backend, device, precision, build, and thread count fixed.
 
 | Platform     | Backend | Device            | Passed |
 | ------------ | ------- | ----------------- | ------ |
@@ -21,7 +21,7 @@ The [embedding build](building.md#shared-library-for-embedding) exported exactly
 
 ## CUDA memory after unload
 
-[Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. One process loaded the original 10 checkpoints (excluding MoGe-3) in F16 then F32, twice per precision. No other inference engines were loaded. Initializing CUDA increased `nvidia-smi` usage by 495 MiB. The table shows `cuMemGetInfo` deltas from the initialized baseline. The same deltas held across all 40 unloads in the seven-architecture build with static ggml. In that build, `nvidia-smi` reported +1 to +4 MiB after unload.
+[Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. These measurements predate the removal of Depth Anything V2. One process loaded 10 checkpoints in F16 then F32, twice per precision. No other inference engines were loaded. Initializing CUDA increased `nvidia-smi` usage by 495 MiB. The table shows `cuMemGetInfo` deltas from the initialized baseline. The same deltas held across all 40 unloads in the seven-architecture build with static ggml. In that build, `nvidia-smi` reported +1 to +4 MiB after unload.
 
 | Load order                                                                   | Cumulative delta after unload |
 | ---------------------------------------------------------------------------- | ----------------------------: |
@@ -34,21 +34,21 @@ A separate MoGe-3 ViT-L run used the same procedure. After two F16 unloads the d
 
 ## Geometry and depth
 
-We decoded [02_Office.jpg](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/example_images/02_Office.jpg) to 900 × 598 RGB8 and compared the results with the upstream PyTorch implementations. MoGe used 1200 tokens and Depth Anything used `input_size=518`. CPU fallback was off.
+We decoded [02_Office.jpg](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/example_images/02_Office.jpg) to 900 × 598 RGB8 and compared MoGe-2 with the upstream PyTorch implementation at 1200 tokens. CPU fallback was off.
 
-| backend        | device                 | MoGe-2 ViT-L normal                  | Depth Anything V2 Small |
-| -------------- | ---------------------- | ------------------------------------ | ----------------------- |
-| Linux cpu      | Ryzen AI MAX+ 395      | Intermediate tensors and all outputs | depth                   |
-| Linux cuda     | RTX 5090               | Intermediate tensors and all outputs | depth                   |
-| Windows rocm   | Radeon 8060S           | Intermediate tensors and all outputs | depth                   |
-| Windows vulkan | Radeon 8060S, RTX 5090 | Intermediate tensors and all outputs | depth                   |
-| macOS metal    | Untested               | Untested                             | Untested                |
+| backend        | device                 | MoGe-2 ViT-L normal                  |
+| -------------- | ---------------------- | ------------------------------------ |
+| Linux cpu      | Ryzen AI MAX+ 395      | Intermediate tensors and all outputs |
+| Linux cuda     | RTX 5090               | Intermediate tensors and all outputs |
+| Windows rocm   | Radeon 8060S           | Intermediate tensors and all outputs |
+| Windows vulkan | Radeon 8060S, RTX 5090 | Intermediate tensors and all outputs |
+| macOS metal    | Untested               | Untested                             |
 
-Windows comparisons used the C API. For each model and device, depth values matched before and after `imaging_trim_pools`.
+Windows comparisons used the C API. For each device, depth values matched before and after `imaging_trim_pools`.
 
 ### MoGe-3 ViT-L
 
-The [MoGe-3 comparison](testing.md#moge-and-depth-anything) used the same 900 × 598 image, 1200 tokens and three refinement steps. The reference ran on an RTX 5090 with Python 3.12, PyTorch 2.13.0, Triton 3.7.1 and [FlexGEMM](https://github.com/JeffreyXiang/FlexGEMM/tree/b2fadb29d41846c7981ade6801ffc689fae119cf). Values are F32 / F16.
+The [MoGe-3 comparison](testing.md#moge) used the same 900 × 598 image, 1200 tokens and three refinement steps. The reference ran on an RTX 5090 with Python 3.12, PyTorch 2.13.0, Triton 3.7.1 and [FlexGEMM](https://github.com/JeffreyXiang/FlexGEMM/tree/b2fadb29d41846c7981ade6801ffc689fae119cf). Values are F32 / F16.
 
 | Platform | Backend | Device            | Mean relative depth error | Normal error (degrees) |
 | -------- | ------- | ----------------- | ------------------------: | ---------------------: |
@@ -69,12 +69,11 @@ Median inference time on the same image, 10 threads, one warm-up and three measu
 
 ## Linux performance
 
-Release build, 10 threads. Pillow resized 02_Office.jpg to 256 × 170 with bicubic interpolation. MoGe used 1200 tokens, Depth Anything used 518 px, and BEN2 used 512 px. The Ryzen AI MAX+ 395 build enabled AVX2, AVX512, FMA, and F16C. CUDA ran on an RTX 5090. Times are medians after one warm-up, with three CPU runs and ten CUDA runs.
+Release build, 10 threads. Pillow resized 02_Office.jpg to 256 × 170 with bicubic interpolation. MoGe used 1200 tokens and BEN2 used 512 px. The Ryzen AI MAX+ 395 build enabled AVX2, AVX512, FMA, and F16C. CUDA ran on an RTX 5090. Times are medians after one warm-up, with three CPU runs and ten CUDA runs.
 
 | Model                |          CPU ms | CPU RSS MiB |       CUDA ms | CUDA weights + workspace MiB | Peak GPU MiB |
 | -------------------- | --------------: | ----------: | ------------: | ---------------------------: | -----------: |
 | MoGe-2               | 6452.6 / 5087.2 | 2415 / 2124 | 64.09 / 54.66 |                  2400 / 1432 |  3085 / 2153 |
-| Depth Anything V2    | 1179.0 / 1032.1 |   602 / 780 | 21.38 / 16.68 |                    590 / 321 |  1275 / 1900 |
 | BEN2                 | 3150.4 / 2752.8 |  1084 / 958 | 41.82 / 40.69 |                   1062 / 644 |  2415 / 2240 |
 | realesr-general-x4v3 |   849.0 / 637.4 |   130 / 176 | 15.57 / 14.45 |                     111 / 61 |    797 / 751 |
 | realesr-animevideov3 |   394.8 / 333.1 |   128 / 174 | 10.13 / 10.21 |                     109 / 60 |    795 / 747 |

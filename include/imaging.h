@@ -41,7 +41,7 @@ typedef enum imaging_format {
 
 typedef enum imaging_depth_kind {
     IMAGING_DEPTH_METRIC_Z = 1,
-    IMAGING_DEPTH_RELATIVE_INVERSE,
+    IMAGING_DEPTH_RELATIVE_INVERSE, /* Legacy value, no supported model returns it. */
     IMAGING_DEPTH_RELATIVE_Z
 } imaging_depth_kind;
 

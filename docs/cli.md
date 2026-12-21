@@ -4,12 +4,12 @@
 
 ## Download weights
 
-For the inference example, save [`depth-anything-v2-vits-f16.gguf`](https://huggingface.co/shiwano/depth-anything-gguf/resolve/main/depth-anything-v2-vits-f16.gguf) under `models/`.
+For the inference example, save [`depth-anything-3-small-f16.gguf`](https://huggingface.co/shiwano/depth-anything-gguf/resolve/main/depth-anything-3-small-f16.gguf) under `models/`.
 
 ## Run inference
 
 ```sh
-build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.jpg -o output/relative
+build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
 The CLI selects the task from the GGUF architecture. It accepts one PNG, JPEG, or UTF-8 text string, creates the output directory, and refuses to overwrite result files.
@@ -30,24 +30,24 @@ The CLI selects the task from the GGUF architecture. It accepts one PNG, JPEG, o
 
 ## Model options
 
-| Option                                                     | Models                                                                                                                                                |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--tokens N`                                               | [MoGe](models/moge.md)                                                                                                                                |
-| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                                                                      |
-| `--input-size N`                                           | [Depth Anything V2](models/depth_anything2.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
-| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                |
-| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                                                                                  |
-| `--mask FILE`                                              | [LaMa](models/lama.md)                                                                                                                                |
+| Option                                                     | Models                                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--tokens N`                                               | [MoGe](models/moge.md)                                                                                |
+| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                      |
+| `--input-size N`                                           | [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
+| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                                  |
+| `--mask FILE`                                              | [LaMa](models/lama.md)                                                                                |
 
 Model guides describe accepted values, output filenames, and array layouts.
 
 ## Convert weights
 
-Place the original checkpoint under `models/`. Each model guide lists the expected files and SHA-256 checksums.
+Place the original checkpoint under `models/`. Each model guide lists the expected files.
 Run the conversion once per variant and precision. The converters refuse to overwrite an existing file.
 
 ```sh
-python scripts/convert/depth_anything2.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
+python scripts/convert/depth_anything3.py models/DA3-SMALL/model.safetensors models/depth-anything-3-small-f16.gguf --f16
 ```
 
 The default is F32. With `--f16`, linear and convolution weights use F16. Biases, normalization parameters, and positional embeddings stay in F32.
@@ -56,7 +56,7 @@ The runtime reads tensor types from the GGUF file.
 ## Benchmark
 
 ```sh
-build/cuda/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.jpg -o output/benchmark --backend cuda --benchmark 10
+build/cuda/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/benchmark --backend cuda --benchmark 10
 ```
 
 The CLI times `imaging_session_run` and saves the final result. It reports minimum, mean, maximum, and median time in milliseconds, plus weight and workspace sizes in bytes.

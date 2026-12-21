@@ -114,9 +114,6 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
             m.family = Family::DepthAnything3;
             depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
-        } else if (arch == "depth-anything-v2-vits") {
-            m.family = Family::DepthAnything2;
-            depth_anything2::build(m, 56, 56, 4, 4);
         } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3") {
             m.family = Family::RealESRGAN;
             m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
@@ -344,8 +341,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
 imaging_status imaging_result_depth_kind(const imaging_result *r, imaging_depth_kind *out) {
     if (!r || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result or depth kind");
     if (r->depth.empty()) return fail(IMAGING_ERR_NOT_AVAILABLE, "no depth output");
-    if (r->family == Family::DepthAnything3) *out = IMAGING_DEPTH_RELATIVE_Z;
-    else *out = r->family == Family::MoGe ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
+    *out = r->family == Family::MoGe ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_Z;
     return IMAGING_OK;
 }
 

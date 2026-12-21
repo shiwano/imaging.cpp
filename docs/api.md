@@ -4,7 +4,7 @@ Include [imaging.h](../include/imaging.h) and link the `imaging` CMake target. T
 
 ## Run a request
 
-This example reads relative inverse depth at the top-left pixel with [Depth Anything V2 Small](models/depth_anything2.md). It uses the default CPU session.
+This example reads relative Z depth at the top-left pixel with [Depth Anything 3 Small](models/depth_anything3.md). It uses the default CPU session.
 
 ```c
 #include "imaging.h"
@@ -59,7 +59,6 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | Task             | Models                                                 | Result names                                      |
 | ---------------- | ------------------------------------------------------ | ------------------------------------------------- |
 | `image.estimate` | [MoGe](models/moge.md)                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
-| `image.estimate` | [Depth Anything V2](models/depth_anything2.md)         | `depth`                                           |
 | `image.estimate` | [Depth Anything 3](models/depth_anything3.md)          | `depth`, `confidence`, `points`, `intrinsics`     |
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) | `image`, `mask`                                   |
 | `image.segment`  | [SAM](models/sam.md)                                   | `mask`                                            |
@@ -91,7 +90,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | Accessor                    | Data                                             |
 | --------------------------- | ------------------------------------------------ |
 | `imaging_result_get_map`    | Float32 HWC depth, confidence, normals or points |
-| `imaging_result_depth_kind` | Metric Z, relative Z or relative inverse depth   |
+| `imaging_result_depth_kind` | Metric Z or relative Z                           |
 | `imaging_result_get_image`  | RGB8 or RGBA8 image, or GRAY8 mask               |
 | `imaging_result_get_matrix` | Row-major 3 × 3 camera matrix named `intrinsics` |
 | `imaging_result_get_vector` | Float pointer and element count                  |

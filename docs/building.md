@@ -14,7 +14,7 @@ cmake --build build/cpu
 ctest --test-dir build/cpu --output-on-failure
 ```
 
-Run [the Depth Anything example](models/depth_anything2.md#quick-start) or link the [C API](api.md) into your application.
+Run [the Depth Anything 3 example](models/depth_anything3.md#run) or link the [C API](api.md) into your application.
 
 ## GPU backends
 
@@ -61,12 +61,12 @@ The export check compares every public function in [imaging.h](../include/imagin
 
 ## Windows
 
-Open PowerShell from a Visual Studio x64 Native Tools Command Prompt with CMake and Ninja available. These examples build the library and tests without the CLI. Run the setup block in each shell. The session checks use F32 GGUF files from the [MoGe](models/moge.md) and [Depth Anything V2](models/depth_anything2.md) guides.
+Open PowerShell from a Visual Studio x64 Native Tools Command Prompt with CMake and Ninja available. These examples build the library and tests without the CLI. Run the setup block in each shell. The session checks use F32 GGUF files from the [MoGe](models/moge.md) and [Depth Anything 3](models/depth_anything3.md) guides.
 
 ```powershell
 $models = "models"
 $moge = "$models/moge-2-vitl-normal-f32.gguf"
-$da = "$models/depth-anything-v2-vits-f32.gguf"
+$da = "$models/depth-anything-3-small-f32.gguf"
 $base = @("-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DIMAGING_BUILD_TESTS=ON", "-DIMAGING_BUILD_CLI=OFF", "-DBUILD_SHARED_LIBS=ON")
 ```
 
@@ -113,5 +113,5 @@ cmake -S . -B build/metal -G Ninja -DCMAKE_BUILD_TYPE=Release -DIMAGING_BUILD_TE
 cmake --build build/metal
 ctest --test-dir build/metal --output-on-failure
 build/metal/test-session "models/moge-2-vitl-normal-f32.gguf" metal 0
-build/metal/test-session "models/depth-anything-v2-vits-f32.gguf" metal 0
+build/metal/test-session "models/depth-anything-3-small-f32.gguf" metal 0
 ```

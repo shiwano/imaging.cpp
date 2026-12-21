@@ -15,10 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.convert.moge import load_checkpoint, write_gguf
 
 
-def reference(image, tokens, small=False):
+def reference(image, tokens):
     state = {}
-    base = "pretrained." if small else "encoder.backbone."
-    dim, interval = (384, 3) if small else (1024, 6)
+    base = "encoder.backbone."
+    dim, interval = 1024, 6
 
     def param(name, *shape, constant=None):
         value = (
@@ -60,17 +60,10 @@ def reference(image, tokens, small=False):
     aspect = width / height
     h, w = round((tokens / aspect) ** 0.5), round((tokens * aspect) ** 0.5)
     x = torch.from_numpy(image).float().permute(2, 0, 1)[None] / 255
-    if small:
-        h, w = tokens // 14, round(tokens / 14 * aspect)
-        x = F.interpolate(x, (h * 14, w * 14), mode="bicubic")
-        x = (x - torch.tensor([0.485, 0.456, 0.406])[:, None, None]) / torch.tensor(
-            [0.229, 0.224, 0.225]
-        )[:, None, None]
-    else:
-        x = F.interpolate(x, (h * 14, w * 14), mode="bilinear", antialias=True)
-        x = (x - param("encoder.image_mean", 1, 3, 1, 1, constant=0.45)) / param(
-            "encoder.image_std", 1, 3, 1, 1, constant=0.22
-        )
+    x = F.interpolate(x, (h * 14, w * 14), mode="bilinear", antialias=True)
+    x = (x - param("encoder.image_mean", 1, 3, 1, 1, constant=0.45)) / param(
+        "encoder.image_std", 1, 3, 1, 1, constant=0.22
+    )
     x = F.conv2d(
         x,
         param(base + "patch_embed.proj.weight", dim, 3, 14, 14),
@@ -105,8 +98,6 @@ def reference(image, tokens, small=False):
     features = [
         level[:, 1:].transpose(1, 2).reshape(1, dim, h, w) for level in features
     ]
-    if small:
-        return state, {"depth": dpt(features, param, height, width)}
     projected = [
         conv(level, f"encoder.output_projections.{i}", dim)
         for i, level in enumerate(features)
@@ -169,94 +160,6 @@ def reference(image, tokens, small=False):
     }
 
 
-def dpt(features, param, height, width):
-    def conv(x, name, channels, kernel=1, stride=1, bias=True):
-        weight = param(name + ".weight", channels, x.shape[1], kernel, kernel)
-        b = param(name + ".bias", channels, constant=0.1) if bias else None
-        return F.conv2d(x, weight, b, stride=stride, padding=kernel // 2)
-
-    def residual(x, name):
-        y = conv(F.relu(x), name + ".conv1", 64, 3)
-        return x + conv(F.relu(y), name + ".conv2", 64, 3)
-
-    def resize(x, size):
-        return F.interpolate(x, size=size, mode="bilinear", align_corners=True)
-
-    levels = []
-    base = "depth_head.scratch."
-    for i, level in enumerate(features):
-        channels = 48 << i
-        x = conv(level, f"depth_head.projects.{i}", channels)
-        key = f"depth_head.resize_layers.{i}"
-        if i < 2:
-            k = 4 >> i
-            x = F.conv_transpose2d(
-                x,
-                param(key + ".weight", channels, channels, k, k),
-                param(key + ".bias", channels, constant=0.1),
-                stride=k,
-            )
-        elif i == 3:
-            x = conv(x, key, channels, 3, 2)
-        levels.append(conv(x, base + f"layer{i + 1}_rn", 64, 3, bias=False))
-    x = levels[-1]
-    for i in reversed(range(4)):
-        name = base + f"refinenet{i + 1}"
-        if i < 3:
-            x = x + residual(levels[i], name + ".resConfUnit1")
-        x = residual(x, name + ".resConfUnit2")
-        size = levels[i - 1].shape[-2:] if i else tuple(2 * n for n in x.shape[-2:])
-        x = conv(resize(x, size), name + ".out_conv", 64)
-    x = resize(
-        conv(x, base + "output_conv1", 32, 3),
-        tuple(14 * n for n in features[0].shape[-2:]),
-    )
-    x = F.relu(conv(x, base + "output_conv2.0", 32, 3))
-    x = F.relu(conv(x, base + "output_conv2.2", 1))
-    return resize(x, (height, width))[0].permute(1, 2, 0).numpy()
-
-
-def test_depth_anything2(cli, backend, image, session_test):
-    state, expected = reference(image, 42, small=True)
-    with tempfile.TemporaryDirectory() as root:
-        path = Path(root)
-        checkpoint = path / "fixture.pth"
-        model = path / "fixture.gguf"
-        torch.save(state, checkpoint)
-        converter = (
-            Path(__file__).resolve().parents[1] / "scripts/convert/depth_anything2.py"
-        )
-        subprocess.run([sys.executable, converter, checkpoint, model], check=True)
-        if session_test:
-            subprocess.run([session_test, model], check=True)
-        Image.fromarray(image).save(path / "in.png")
-        output = path / "result"
-        args = [
-            cli,
-            "-m",
-            model,
-            "-i",
-            path / "in.png",
-            "-o",
-            output,
-            "--backend",
-            backend,
-            "--input-size",
-            "42",
-        ]
-        subprocess.run(args, check=True)
-        assert {p.name for p in output.iterdir()} == {"depth.npy", "depth.png"}
-        np.testing.assert_allclose(
-            np.load(output / "depth.npy"),
-            expected["depth"],
-            atol=0.001 if backend == "cuda" else 1e-5,
-        )
-        assert (
-            subprocess.run(args + ["--tokens", "10"], capture_output=True).returncode
-            == 2
-        )
-
-
 def add_refiner(config, state):
     channels = [32, 64, 128, 256, 512]
     config.pop("remap_output")
@@ -306,9 +209,6 @@ def main(cli, backend="cpu", tokens="6", session_test=None):
     image = np.random.default_rng(123).integers(
         0, 256, size=(37, 53, 3), dtype=np.uint8
     )
-    if tokens == "depth-anything2":
-        test_depth_anything2(cli, backend, image, session_test)
-        return
     v3 = tokens == "moge-3"
     if v3:
         tokens = "6"

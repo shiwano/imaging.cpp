@@ -62,7 +62,6 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::DepthAnything3:
             next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
             break;
-        case Family::DepthAnything2: next = depth_anything2::build(weights, width, height, cols, rows); break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->swin_dim); break;
         case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
@@ -139,23 +138,18 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::Upscale) return realesrgan::upscale(*this, request, result);
     bool v3 = model->architecture == "moge-3-vitl";
     if (!v3 && request.refine_steps >= 0) throw std::invalid_argument("refine_steps requires MoGe-3");
-    double aspect = double(result.width) / result.height;
     int cols, rows;
     if (model->family == Family::MoGe) {
         if (request.input_size) throw std::invalid_argument("input_size is not supported by MoGe");
         int tokens = request.tokens ? request.tokens : 1200;
+        double aspect = double(result.width) / result.height;
         cols = int(std::nearbyint(std::sqrt(tokens * aspect)));
         rows = int(std::nearbyint(std::sqrt(tokens / aspect)));
-    } else if (model->family == Family::DepthAnything3) {
+    } else {
         if (request.tokens) throw std::invalid_argument("tokens is not supported by Depth Anything 3");
         double scale = double(request.input_size ? request.input_size : 504) / std::max(result.width, result.height);
         cols = (int(std::nearbyint(result.width * scale)) + 7) / 14;
         rows = (int(std::nearbyint(result.height * scale)) + 7) / 14;
-    } else {
-        if (request.tokens) throw std::invalid_argument("tokens is not supported by Depth Anything");
-        int side = request.input_size ? request.input_size / 14 : 37;
-        cols = int(std::nearbyint(side * std::max(1., aspect)));
-        rows = int(std::nearbyint(side * std::max(1., 1. / aspect)));
     }
     if (!cols || !rows || int64_t(cols) * rows > 4096) throw std::invalid_argument("unsupported token grid");
     prepare(result.width, result.height, cols, rows);

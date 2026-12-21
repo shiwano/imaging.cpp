@@ -159,13 +159,11 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         if (mask) write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
         return;
     }
-    for (auto name : {"depth.npy", "depth.png"}) require_new(name);
+    for (auto name : {"depth.npy", "depth.png", "points.npy", "intrinsics.json"}) require_new(name);
     imaging_depth_kind kind{};
     check(imaging_result_depth_kind(result, &kind));
     bool da3 = kind == IMAGING_DEPTH_RELATIVE_Z;
     if (da3) require_new("confidence.npy");
-    if (mask || da3)
-        for (auto name : {"points.npy", "intrinsics.json"}) require_new(name);
     if (mask)
         for (auto name : {"normal.npy", "mask.png", "normal.png"}) require_new(name);
 
@@ -182,20 +180,18 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
     }
     if (da3) get("confidence");
-    if (mask || da3) {
-        get("points");
-        imaging_matrix intrinsics{};
-        check(imaging_result_get_matrix(result, "intrinsics", &intrinsics));
-        auto k = intrinsics.data;
-        ofstream file;
-        file.exceptions(ios::badbit | ios::failbit);
-        file.open(dir / "intrinsics.json");
-        file << setprecision(9) << "[";
-        for (int i = 0; i < 9; i += 3)
-            file << (i ? ",[" : "[") << k[i] << "," << k[i + 1] << "," << k[i + 2] << "]";
-        file << "]\n";
-        file.close();
-    }
+    get("points");
+    imaging_matrix intrinsics{};
+    check(imaging_result_get_matrix(result, "intrinsics", &intrinsics));
+    auto k = intrinsics.data;
+    ofstream file;
+    file.exceptions(ios::badbit | ios::failbit);
+    file.open(dir / "intrinsics.json");
+    file << setprecision(9) << "[";
+    for (int i = 0; i < 9; i += 3)
+        file << (i ? ",[" : "[") << k[i] << "," << k[i + 1] << "," << k[i + 2] << "]";
+    file << "]\n";
+    file.close();
     size_t count = size_t(image.w) * image.h;
     vector<uint8_t> gray(count), rgb(mask ? count * 3 : 0);
     float lo = INFINITY, hi = -INFINITY;

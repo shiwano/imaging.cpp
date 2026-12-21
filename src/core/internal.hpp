@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything2, DepthAnything3, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed };
 
 inline Task task_for(Family family) {
@@ -158,9 +158,6 @@ void project(imaging_result &result, float scale);
 }
 namespace depth_anything3 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows, bool base);
-}
-namespace depth_anything2 {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows);
 }
 void imaging_log_message(const char *text);
 void configure_backend(imaging_session &session);

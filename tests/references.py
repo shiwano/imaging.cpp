@@ -7,10 +7,6 @@ from urllib.request import urlopen
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
     "moge": ("microsoft/MoGe", "7ff472ddecc2f05fa2efc5396337b3e0de5f7247"),
-    "da": (
-        "DepthAnything/Depth-Anything-V2",
-        "a561b849ebae10a6f5ef49e26c83cbbcd36c71bf",
-    ),
     "da3": (
         "ByteDance-Seed/Depth-Anything-3",
         "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4",

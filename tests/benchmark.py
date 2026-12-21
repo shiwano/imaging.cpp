@@ -11,7 +11,8 @@ sr = models / "github.com/xinntao/Real-ESRGAN/v0.2.5.0"
 cases = {
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
     "moge-3-vitl": hf / "microsoft/moge-3-vitl",
-    "depth-anything-v2-vits": hf / "depth-anything/Depth-Anything-V2-Small",
+    "depth-anything-3-small": hf / "shiwano/depth-anything-gguf",
+    "depth-anything-3-base": hf / "shiwano/depth-anything-gguf",
     "birefnet-lite": hf / "ZhengPeng7/BiRefNet_lite",
     "birefnet": hf / "ZhengPeng7/BiRefNet",
     "sam-vit-base": hf / "facebook/sam-vit-base",

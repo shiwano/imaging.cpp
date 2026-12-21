@@ -14,7 +14,6 @@
   "extraPaths": [
     ".python-packages",
     "tests/upstream/moge",
-    "tests/upstream/da",
     "tests/upstream/da3/src"
   ]
 }
