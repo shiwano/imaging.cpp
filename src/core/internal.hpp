@@ -41,11 +41,17 @@ struct Weights {
     }
 };
 
+namespace realesrgan {
+struct Config {
+    int scale, layers, blocks;
+};
+}
+
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
     std::shared_ptr<siglip::Config> siglip;
-    int layers = 0;
+    realesrgan::Config sr{};
     int channels = 0;
     mutable std::mutex mutex;
     mutable std::map<ggml_backend_dev_t, std::weak_ptr<Weights>> devices;
@@ -160,7 +166,7 @@ namespace nafnet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels);
 }
 namespace realesrgan {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int layers);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, Config config);
 void upscale(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace moge {

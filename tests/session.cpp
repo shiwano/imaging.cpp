@@ -257,8 +257,10 @@ int main(int argc, char **argv) {
     }
     if (imaging_model_supports(model, "image.upscale")) {
         CHECK(!imaging_model_supports(model, "image.estimate"));
-        std::vector<uint8_t> tiles(257 * 3, 128);
-        imaging_image tiled{tiles.data(), tiles.size(), 257, 257, 3, IMAGING_GRAY8};
+        int scale = !std::strcmp(imaging_model_architecture(model), "realesrgan-x2plus") ? 2 : 4;
+        int width = 1024 / scale + 1;
+        std::vector<uint8_t> tiles(width * 3, 128);
+        imaging_image tiled{tiles.data(), tiles.size(), size_t(width), width, 3, IMAGING_GRAY8};
         imaging_request *q = nullptr;
         CHECK(imaging_request_create_for_task("image.upscale", &tiled, &q) == IMAGING_OK);
         CHECK(verify(q, true) == 0);
@@ -278,15 +280,28 @@ int main(int argc, char **argv) {
             CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), "image"));
             imaging_output_info info;
             CHECK(imaging_result_info(r, "image", &info) == IMAGING_OK);
-            CHECK(info.format == IMAGING_RGB8 && info.width == 52 && info.height == 36 && info.channels == 3);
+            CHECK(info.format == IMAGING_RGB8 && info.width == 13 * scale && info.height == 9 * scale && info.channels == 3);
             imaging_depth_kind kind;
             CHECK(imaging_result_depth_kind(r, &kind) == IMAGING_ERR_NOT_AVAILABLE);
             imaging_map map;
             CHECK(imaging_result_get_map(r, "depth", &map) == IMAGING_ERR_NOT_AVAILABLE);
             imaging_image output;
             CHECK(imaging_result_get_image(r, "image", &output) == IMAGING_OK);
-            CHECK(output.size == 52 * 36 * 3 && output.stride == 52 * 3);
-            CHECK(imaging_trim_pools(session) == IMAGING_OK);
+            CHECK(output.size == size_t(info.width * info.height * 3) && output.stride == size_t(info.width * 3));
+            if (scale == 2 && !i) {
+                std::vector<uint8_t> other(14 * 10, 64);
+                imaging_image even{other.data(), other.size(), 14, 14, 10, IMAGING_GRAY8};
+                imaging_request *changed = nullptr;
+                CHECK(imaging_request_create_for_task("image.upscale", &even, &changed) == IMAGING_OK);
+                imaging_result *next = nullptr;
+                CHECK(imaging_session_run(session, changed, &next) == IMAGING_OK);
+                CHECK(imaging_result_info(next, "image", &info) == IMAGING_OK);
+                CHECK(info.width == 28 && info.height == 20);
+                imaging_result_free(next);
+                imaging_request_free(changed);
+            } else {
+                CHECK(imaging_trim_pools(session) == IMAGING_OK);
+            }
             if (i) CHECK(std::equal(saved.begin(), saved.end(), output.data));
             else saved.assign(output.data, output.data + output.size);
             imaging_result_free(r);

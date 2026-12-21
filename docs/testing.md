@@ -29,24 +29,25 @@ Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. 
 
 Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                                       | Directory relative to `../ggen/models/`                                     |
-| ------------------------------------------- | --------------------------------------------------------------------------- |
-| [MoGe-3](models/moge.md)                    | `huggingface.co/microsoft/moge-3-vitl/`                                     |
-| [MoGe-2](models/moge.md)                    | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
-| [ViTMatte-S](models/vitmatte.md) checkpoint | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
-| ViTMatte-S GGUF                             | `huggingface.co/shiwano/vitmatte-gguf/`                                     |
-| [BEN2](models/ben2.md)                      | `huggingface.co/PramaLLC/BEN2/`                                             |
-| [BiRefNet](models/birefnet.md)              | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
-| BiRefNet-matting checkpoint                 | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
-| BiRefNet-matting GGUF                       | `huggingface.co/shiwano/birefnet-gguf/`                                     |
-| [NAFNet](models/nafnet.md) checkpoints      | `huggingface.co/nyanko7/nafnet-models/`                                     |
-| NAFNet GGUF                                 | `huggingface.co/shiwano/nafnet-gguf/`                                       |
-| [Real-ESRGAN](models/realesrgan.md)         | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                  |
-| SAM 2.1 Hiera Tiny checkpoint               | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
-| SAM 2.1 Hiera Tiny GGUF                     | `huggingface.co/shiwano/sam-gguf/`                                          |
-| [SAM](models/sam.md)                        | `huggingface.co/facebook/sam-vit-base/`                                     |
-| [LaMa](models/lama.md)                      | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
-| [SigLIP 2](models/siglip.md)                | `huggingface.co/google/siglip2-base-patch16-256/`                           |
+| Guide                                           | Directory relative to `../ggen/models/`                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| [MoGe-3](models/moge.md)                        | `huggingface.co/microsoft/moge-3-vitl/`                                     |
+| [MoGe-2](models/moge.md)                        | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
+| [ViTMatte-S](models/vitmatte.md) checkpoint     | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
+| ViTMatte-S GGUF                                 | `huggingface.co/shiwano/vitmatte-gguf/`                                     |
+| [BEN2](models/ben2.md)                          | `huggingface.co/PramaLLC/BEN2/`                                             |
+| [BiRefNet](models/birefnet.md)                  | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
+| BiRefNet-matting checkpoint                     | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
+| BiRefNet-matting GGUF                           | `huggingface.co/shiwano/birefnet-gguf/`                                     |
+| [NAFNet](models/nafnet.md) checkpoints          | `huggingface.co/nyanko7/nafnet-models/`                                     |
+| NAFNet GGUF                                     | `huggingface.co/shiwano/nafnet-gguf/`                                       |
+| [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
+| Real-ESRGAN GGUF                                | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
+| SAM 2.1 Hiera Tiny checkpoint                   | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
+| SAM 2.1 Hiera Tiny GGUF                         | `huggingface.co/shiwano/sam-gguf/`                                          |
+| [SAM](models/sam.md)                            | `huggingface.co/facebook/sam-vit-base/`                                     |
+| [LaMa](models/lama.md)                          | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
+| [SigLIP 2](models/siglip.md)                    | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
 ### MoGe
 
@@ -107,10 +108,11 @@ python tests/test_nafnet.py build/cuda/imaging-cli cuda build/cuda/test-session 
 
 ### Real-ESRGAN
 
-Compare tiled inference with untiled PyTorch output.
+Compare all five checkpoints against untiled PyTorch output. The test checks RGB8 dimensions, tile seams and image edges.
 
 ```sh
 python tests/test_realesrgan.py build/cpu/imaging-cli cpu build/cpu/test-session --real
+python tests/test_realesrgan.py build/cuda/imaging-cli cuda build/cuda/test-session --real --f16
 ```
 
 ### SAM, LaMa, and SigLIP 2

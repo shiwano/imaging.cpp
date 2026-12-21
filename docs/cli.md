@@ -12,7 +12,7 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. It accepts one PNG, JPEG, or UTF-8 text string, creates the output directory, and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md), the checkpoint also selects the scale (2× or 4×). It accepts one PNG, JPEG, or UTF-8 text string, creates the output directory, and refuses to overwrite result files.
 
 | Option           | Default  | Description                                    |
 | ---------------- | -------- | ---------------------------------------------- |

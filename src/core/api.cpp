@@ -119,10 +119,16 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;
             m.channels = arch.find("width32") != std::string::npos ? 32 : 64;
             nafnet::build(m, 16, 16, m.family, m.channels);
-        } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3") {
+        } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3" ||
+                   arch == "realesrgan-x2plus" || arch == "realesrgan-x4plus" ||
+                   arch == "realesrgan-x4plus-anime-6b") {
             m.family = Family::RealESRGAN;
-            m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
-            realesrgan::build(m, 8, 8, m.layers);
+            if (arch == "realesr-general-x4v3") m.sr = {4, 34, 0};
+            else if (arch == "realesr-animevideov3") m.sr = {4, 18, 0};
+            else if (arch == "realesrgan-x2plus") m.sr = {2, 0, 23};
+            else if (arch == "realesrgan-x4plus") m.sr = {4, 0, 23};
+            else m.sr = {4, 0, 6};
+            realesrgan::build(m, 8, 8, m.sr);
         } else if (arch == "birefnet-lite" || arch == "birefnet" || arch == "birefnet-matting") {
             m.family = Family::BiRefNet;
             birefnet::build(m, 32, 32, 512, arch);

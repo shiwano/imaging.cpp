@@ -7,7 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
-sr = models / "github.com/xinntao/Real-ESRGAN/v0.2.5.0"
+sr = hf / "shiwano/realesrgan-gguf"
 cases = {
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
     "moge-3-vitl": hf / "microsoft/moge-3-vitl",
@@ -26,6 +26,9 @@ cases = {
     "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
     "nafnet-gopro-width32": hf / "shiwano/nafnet-gguf",
     "nafnet-gopro-width64": hf / "shiwano/nafnet-gguf",
+    "realesrgan-x2plus": sr,
+    "realesrgan-x4plus": sr,
+    "realesrgan-x4plus-anime-6b": sr,
     "realesr-general-x4v3": sr,
     "realesr-animevideov3": sr,
 }

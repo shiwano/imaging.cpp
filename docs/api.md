@@ -65,7 +65,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
-| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image`                                           |
+| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image` (RGB8, 2× or 4× per axis)                 |
 | `image.embed`    | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
 

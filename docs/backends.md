@@ -106,6 +106,8 @@ Both variants passed `test-session` in F32 and F16 on Windows with CPU fallback 
 
 ## image.upscale
 
+### SRVGGNetCompact
+
 `tests/test_realesrgan.py --real` compares tiled 1052 × 1036 output from a 263 × 259 RGB8 input with an untiled PyTorch reference. The table shows maximum absolute error across channels (0–255). Windows used the C API and Linux used CLI PNG output.
 
 | backend        | device            | realesr-general-x4v3 | realesr-animevideov3 |
@@ -115,6 +117,24 @@ Both variants passed `test-session` in F32 and F16 on Windows with CPU fallback 
 | Windows rocm   | Radeon 8060S      | 1                    | 1                    |
 | Windows vulkan | Radeon 8060S      | 1                    | 1                    |
 | Windows vulkan | RTX 5090          | 3                    | 3                    |
+
+### RRDBNet
+
+Linux CPU (Ryzen AI MAX+ 395) and CUDA (RTX 5090), F32 / F16. `tests/test_realesrgan.py --real` compares RGB8 with untiled PyTorch, including a one-input-pixel strip on each side of the seams and along each image edge. The largest CUDA F16 strip MAE was 0.0770 for x2plus, 0.0402 for x4plus and 0.0627 for x4plus_anime_6B. Both precisions passed `test-session`. ROCm, Vulkan and Metal remain untested.
+
+| Checkpoint      | CPU input |          CPU MAE | CUDA input |        CUDA MAE | CUDA max |
+| --------------- | --------- | ---------------: | ---------- | --------------: | -------: |
+| x2plus          | 519 × 9   |  0.0003 / 0.0334 | 519 × 515  | 0.0280 / 0.0279 |    1 / 1 |
+| x4plus          | 9 × 259   |  0.0005 / 0.0391 | 263 × 259  | 0.0343 / 0.0315 |    1 / 1 |
+| x4plus_anime_6B | 9 × 259   | 0.00002 / 0.0552 | 263 × 259  | 0.0277 / 0.0433 |    1 / 1 |
+
+`tests/benchmark.py` on `02_Office.jpg` resized to 64 × 48, 10 threads, CPU fallback off, median of three runs after one warm-up. Memory covers session weights and workspace only.
+
+| Checkpoint      |      CPU ms |     CUDA ms | CPU weights MiB | CUDA weights MiB | Workspace MiB |
+| --------------- | ----------: | ----------: | --------------: | ---------------: | ------------: |
+| x2plus          |  939 / 1336 | 29.3 / 32.4 |     64.0 / 32.1 |      63.7 / 31.9 |   30.8 / 17.3 |
+| x4plus          | 3864 / 5600 | 28.9 / 35.1 |     63.9 / 32.1 |      63.7 / 31.9 |  123.0 / 69.0 |
+| x4plus_anime_6B | 1223 / 1764 |  9.3 / 11.0 |      17.1 / 8.6 |       17.0 / 8.5 |  123.0 / 69.0 |
 
 ## image.segment / image.inpaint / image.embed / text.embed
 

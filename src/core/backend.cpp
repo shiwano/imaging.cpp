@@ -67,7 +67,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::NAFNetGoPro:
             next = nafnet::build(weights, width, height, model->family, model->channels);
             break;
-        case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
+        case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->sr); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
         case Family::ViTMatte: next = vitmatte::build(weights, width, height, cols); break;
         case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
