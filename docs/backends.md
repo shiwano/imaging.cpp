@@ -23,12 +23,12 @@ The [embedding build](building.md#shared-library-for-embedding) exported exactly
 
 [Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. One process loaded the original 10 checkpoints (excluding MoGe-3) in F16 then F32, twice per precision. No other inference engines were loaded. Initializing CUDA increased `nvidia-smi` usage by 495 MiB. The table shows `cuMemGetInfo` deltas from the initialized baseline. The same deltas held across all 40 unloads in the seven-architecture build with static ggml. In that build, `nvidia-smi` reported +1 to +4 MiB after unload.
 
-| Load order                                                                           | Cumulative delta after unload |
-| ------------------------------------------------------------------------------------ | ----------------------------: |
-| Depth Anything V2 Small, both precisions                                             |                        +2 MiB |
-| MoGe-2 F16                                                                           |                        +2 MiB |
-| MoGe-2 F32                                                                           |                        +4 MiB |
-| BEN2, BiRefNet Lite, BiRefNet, SigLIP, SAM, LaMa, Real-ESRGAN AnimeVideo and General |      +4 MiB after each unload |
+| Load order                                                                   | Cumulative delta after unload |
+| ---------------------------------------------------------------------------- | ----------------------------: |
+| Depth Anything V2 Small, both precisions                                     |                        +2 MiB |
+| MoGe-2 F16                                                                   |                        +2 MiB |
+| MoGe-2 F32                                                                   |                        +4 MiB |
+| BEN2, BiRefNet Lite, BiRefNet, SAM, LaMa, Real-ESRGAN AnimeVideo and General |      +4 MiB after each unload |
 
 A separate MoGe-3 ViT-L run used the same procedure. After two F16 unloads the delta was +2 MiB. After two more F32 unloads it was +4 MiB. Both counters agreed.
 
@@ -124,23 +124,23 @@ Both variants passed `test-session` in F32 and F16 on Windows with CPU fallback 
 | Windows vulkan | Radeon 8060S      | 1                    | 1                    |
 | Windows vulkan | RTX 5090          | 3                    | 3                    |
 
-## image.segment / image.inpaint / image.embed
+## image.segment / image.inpaint / image.embed / text.embed
 
-`tests/compare_vision.py` used 02_Office.jpg in RGB8 with CPU fallback off. SAM used foreground and background points, with and without a box, against a single Transformers mask. LaMa used a 163 × 107 resize and compared masked RGB8 pixels against PyTorch. Every unmasked pixel matched the input. SigLIP used normalized Transformers embeddings.
+`tests/compare_vision.py` used 02_Office.jpg in RGB8 with CPU fallback off. SAM used foreground and background points, with and without a box, against a single Transformers mask. LaMa used a 163 × 107 resize and compared masked RGB8 pixels against PyTorch. Every unmasked pixel matched the input. SigLIP 2 Base 256 used normalized Transformers embeddings. All six token sequences matched. Text scores are the minimum across those inputs.
 
 | Metric                       |               Linux CPU |              Linux CUDA |
 | ---------------------------- | ----------------------: | ----------------------: |
 | SAM disagreement with box    |       0.0006% / 0.0299% |       0.1067% / 0.2258% |
 | SAM disagreement without box |       0.0000% / 0.0006% |       0.0007% / 0.0013% |
 | big-lama MAE (0–255)         |       0.00028 / 0.12174 |       0.15307 / 0.55928 |
-| SigLIP cosine similarity     | 0.99999994 / 0.99999952 | 0.99999958 / 0.99999344 |
+| SigLIP 2 image cosine        | 1.00000000 / 0.99999970 | 0.99999958 / 0.99998999 |
+| SigLIP 2 text cosine         | 0.99999982 / 0.99999976 | 0.99999976 / 0.99999893 |
 
-Both precisions of all three models passed `test-session` on Linux CPU and CUDA, Windows ROCm (Radeon 8060S), and Windows Vulkan (Radeon 8060S and RTX 5090). Two runs per session produced identical output.
+Both precisions of all three models passed `test-session` on Linux CPU and CUDA. SAM and LaMa also passed on Windows ROCm (Radeon 8060S), and Windows Vulkan (Radeon 8060S and RTX 5090). Two runs per session produced identical output.
 
 RTX 5090, 256 × 170, median of three runs after one warm-up. SAM and big-lama used a centered rectangle spanning half the image width and height.
 
-| Model           | CUDA ms (F32 / F16) |
-| --------------- | ------------------: |
-| SAM ViT-B       |       54.61 / 57.52 |
-| big-lama        |       20.06 / 19.87 |
-| SigLIP Base 224 |        10.34 / 7.93 |
+| Model     | CUDA ms (F32 / F16) |
+| --------- | ------------------: |
+| SAM ViT-B |       54.61 / 57.52 |
+| big-lama  |       20.06 / 19.87 |

@@ -28,7 +28,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes F16 downl
 | [SAM](docs/models/sam.md)                           | Segmentation with points or a box | ViT-B                             | Binary mask                                                |
 | [LaMa](docs/models/lama.md)                         | Inpainting                        | big-lama                          | RGB image                                                  |
 | [Real-ESRGAN](docs/models/realesrgan.md)            | Super-resolution                  | General x4v3, AnimeVideo v3       | RGB image at 4× the input resolution                       |
-| [SigLIP](docs/models/siglip.md)                     | Image embedding                   | Base, 16×16 patches, 224 px       | 768-dimensional vector                                     |
+| [SigLIP 2](docs/models/siglip.md)                   | Image and text embedding          | Base, 16×16 patches, 256 px       | 768-dimensional vector                                     |
 
 **Which model would you like to see next?** Open a GitHub issue with a link to the model and a brief description of your use case. Pull requests are welcome too.
 

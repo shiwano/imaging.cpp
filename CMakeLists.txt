@@ -21,6 +21,7 @@ set(IMAGING_SOURCES
     src/io/image.cpp
     src/models/sam/model.cpp
     src/models/siglip/model.cpp
+    src/models/siglip/tokenizer.cpp
     src/models/lama/model.cpp
     src/models/moge/model.cpp
     src/models/moge/geometry.cpp
@@ -58,6 +59,9 @@ if(IMAGING_BUILD_CLI)
     find_package(PNG REQUIRED)
     find_package(JPEG REQUIRED)
     add_executable(imaging-cli tools/cli/main.cpp)
+    if(MINGW)
+        target_link_options(imaging-cli PRIVATE -municode)
+    endif()
     target_link_libraries(imaging-cli PRIVATE imaging PNG::PNG JPEG::JPEG)
 endif()
 if(IMAGING_BUILD_TESTS)

@@ -19,11 +19,12 @@ struct Transformer : Graph {
         return ggml_add(c, y, model.tensor(name + ".bias", x->ne[0]));
     }
 
-    T patch16(T rgb, const string &name) {
-        auto weight = model.matrix(name + ".weight", 16, 16, 3, 768);
-        auto col = ggml_im2col(c, weight, rgb, 16, 16, 0, 0, 1, 1, true, weight->type);
-        auto x = ggml_mul_mat(c, ggml_reshape_2d(c, weight, 768, 768), ggml_reshape_2d(c, col, 768, ggml_nrows(col)));
-        return ggml_add(c, x, model.tensor(name + ".bias", 768));
+    T patch_embedding(T rgb, const string &name, int patch, int dim) {
+        int channels = patch * patch * 3;
+        auto weight = model.matrix(name + ".weight", patch, patch, 3, dim);
+        auto col = ggml_im2col(c, weight, rgb, patch, patch, 0, 0, 1, 1, true, weight->type);
+        auto x = ggml_mul_mat(c, ggml_reshape_2d(c, weight, channels, dim), ggml_reshape_2d(c, col, channels, ggml_nrows(col)));
+        return ggml_add(c, x, model.tensor(name + ".bias", dim));
     }
 
     T attention(T query, T key, T value, const string &name, int dim, int heads) {

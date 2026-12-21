@@ -57,7 +57,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     switch (model->family) {
         case Family::SAM: next = sam::build(weights, width, height, cols); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
-        case Family::SigLIP: next = siglip::build(weights, width, height); break;
+        case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
         case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
         case Family::DepthAnything3:
             next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
@@ -115,9 +115,9 @@ void imaging_session::install(std::unique_ptr<Graph> next, decltype(&ggml_backen
 }
 
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
-    if (request.task != task_for(model->family))
+    if (!supports_task(model->family, request.task))
         throw std::invalid_argument("task incompatible with model");
-    if (request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed) {
+    if (request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed || request.task == Task::TextEmbed) {
         int prompts = 0;
         if (request.task == Task::Segment) {
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");

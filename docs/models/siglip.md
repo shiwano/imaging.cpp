@@ -1,36 +1,38 @@
-# SigLIP Base 224
+# SigLIP 2 Base 256
 
-Encode an image as a unit vector for cosine similarity.
+Encode images and text as unit vectors for cosine similarity.
 
 ## Quick start
 
-Save [`siglip-base-patch16-224-f16.gguf`](https://huggingface.co/shiwano/siglip-gguf/resolve/main/siglip-base-patch16-224-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+Save [`siglip2-base-patch16-256-f16.gguf`](https://huggingface.co/shiwano/siglip-gguf/resolve/main/siglip2-base-patch16-256-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/siglip-base-patch16-224-f16.gguf -i input.png -o output/siglip
+build/cpu/imaging-cli -m models/siglip2-base-patch16-256-f16.gguf -i input.png -o output/image
+build/cpu/imaging-cli -m models/siglip2-base-patch16-256-f16.gguf --text "A photo of a cat." -o output/text
 ```
 
-| Field             | Value                     |
-| ----------------- | ------------------------- |
-| Task              | `image.embed`             |
-| GGUF architecture | `siglip-base-patch16-224` |
-| Weights           | Apache-2.0                |
+| Field             | Value                       |
+| ----------------- | --------------------------- |
+| Tasks             | `image.embed`, `text.embed` |
+| GGUF architecture | `siglip2`                   |
+| Weights           | Apache-2.0                  |
 
 ## Input and output
 
-The vision encoder takes a 224 × 224 bicubic resize of the entire image.
-The CLI saves the L2-normalized `pooler_output` to `embedding.npy` as float32 with shape `(768,)`.
-The dot product of two such vectors gives their cosine similarity.
+The GGUF contains both encoders and the tokenizer.
 
-In the C API, call `imaging_result_get_vector(result, "embedding", &data, &count)`. The result owns the 768 floats.
+`image.embed` resizes the entire image to 256 × 256 with bilinear filtering. `text.embed` lowercases UTF-8 input and encodes up to 63 Gemma BPE tokens followed by EOS and right padding to length 64.
+
+Each command saves a normalized float32 vector of shape `(768,)` in `embedding.npy`. In the C API, use `imaging_result_get_vector(result, "embedding", &data, &count)`.
+
+The dot product gives cosine similarity. For zero-shot classification, read `siglip2.logit_scale` and `siglip2.logit_bias` from GGUF metadata and compute `sigmoid(exp(logit_scale) * dot + logit_bias)` per label.
 
 ## Convert weights
 
-Save [model.safetensors](https://huggingface.co/google/siglip-base-patch16-224/tree/7fd15f0689c79d79e38b1c2e2e2370a7bf2761ed) under `models/siglip-base-patch16-224/`. The converter extracts the vision encoder and pooling head.
+Save `model.safetensors`, `config.json`, and `tokenizer.json` from [google/siglip2-base-patch16-256](https://huggingface.co/google/siglip2-base-patch16-256/tree/3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab) under `models/siglip2-base-patch16-256/`.
 
 ```sh
-echo "2c63cb7d1f2e95ba501893cbb8faeb4ea9a3af295498d35097126228659c2af8  models/siglip-base-patch16-224/model.safetensors" | sha256sum -c -
-python scripts/convert/siglip.py "models/siglip-base-patch16-224/model.safetensors" "models/siglip-base-patch16-224-f32.gguf"
+python scripts/convert/siglip.py models/siglip2-base-patch16-256/model.safetensors models/siglip2-base-patch16-256-f16.gguf --f16
 ```
 
 [Conversion options](../cli.md#convert-weights) · [C API](../api.md) · [All models](../../README.md#supported-models)

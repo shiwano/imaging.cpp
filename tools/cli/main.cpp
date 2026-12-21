@@ -11,6 +11,7 @@
 #include <iostream>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -237,8 +238,15 @@ array<int, N> coordinates(const string &value) {
 }
 }
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t **argv) try {
+    auto argument = [&](int i) { return fs::path(argv[i]).string(); };
+#else
 int main(int argc, char **argv) try {
+    auto argument = [&](int i) { return string(argv[i]); };
+#endif
     string model, input, output, mask_path;
+    optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
     bool has_box = false;
@@ -246,9 +254,9 @@ int main(int argc, char **argv) try {
     string backend = "cpu", device = "0", threads = "4";
     int tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
     for (int i = 1; i < argc; ++i) {
-        string key = argv[i];
+        string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf -i image -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -264,7 +272,12 @@ int main(int argc, char **argv) try {
             continue;
         }
         if (++i == argc) throw invalid_argument("missing value for " + key);
-        string value = argv[i];
+        if (key == "--text") {
+            auto utf8 = fs::path(argv[i]).u8string();
+            text.emplace(utf8.begin(), utf8.end());
+            continue;
+        }
+        string value = argument(i);
         if (key == "-m" || key == "--model") model = value;
         else if (key == "-i" || key == "--input") input = value;
         else if (key == "-o" || key == "--output") output = value;
@@ -285,7 +298,8 @@ int main(int argc, char **argv) try {
         else if (key == "--device") device = value;
         else throw invalid_argument("unknown option: " + key);
     }
-    if (model.empty() || input.empty() || output.empty()) throw invalid_argument("required: -m, -i, -o");
+    if (model.empty() || input.empty() != text.has_value() || output.empty())
+        throw invalid_argument("required: -m, either -i or --text, and -o");
     unique_ptr<imaging_options, decltype(&imaging_options_free)> opts(imaging_options_create(), imaging_options_free);
     if (!opts) throw bad_alloc();
     if (imaging_options_set(opts.get(), "backend", backend.c_str()) ||
@@ -300,17 +314,22 @@ int main(int argc, char **argv) try {
     imaging_model *m = nullptr;
     check(imaging_model_load(model.c_str(), &m));
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
-    auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
-                imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
-                imaging_model_supports(m, "image.embed") ? "image.embed" :
-                imaging_model_supports(m, "image.matte") ? "image.matte" :
-                imaging_model_supports(m, "image.upscale") ? "image.upscale" : "image.estimate";
-    auto img = read_image(input, imaging_model_supports(m, "image.matte"));
-    auto stride = img.data.size() / img.h;
-    imaging_image rgb{img.data.data(), img.data.size(), stride, img.w, img.h,
-                      stride == size_t(img.w) * 4 ? IMAGING_RGBA8 : IMAGING_RGB8};
     imaging_request *req = nullptr;
-    check(imaging_request_create_for_task(task, &rgb, &req));
+    Image img{};
+    if (text) {
+        check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
+    } else {
+        auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
+                    imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
+                    imaging_model_supports(m, "image.embed") ? "image.embed" :
+                    imaging_model_supports(m, "image.matte") ? "image.matte" :
+                    imaging_model_supports(m, "image.upscale") ? "image.upscale" : "image.estimate";
+        img = read_image(input, imaging_model_supports(m, "image.matte"));
+        auto stride = img.data.size() / img.h;
+        imaging_image rgb{img.data.data(), img.data.size(), stride, img.w, img.h,
+                          stride == size_t(img.w) * 4 ? IMAGING_RGBA8 : IMAGING_RGB8};
+        check(imaging_request_create_for_task(task, &rgb, &req));
+    }
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
     if (imaging_model_supports(m, "image.segment") && !has_box && points.empty())
         throw invalid_argument("SAM requires a point or box");

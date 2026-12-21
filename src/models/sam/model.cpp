@@ -50,7 +50,7 @@ struct SAM : imaging::Transformer {
 
     T encode() {
         auto pos = model.tensor("pos_embed", 768, 64, 64);
-        auto x = ggml_add(c, patch16(rgb, "patch_embed.projection"), ggml_reshape_2d(c, pos, 768, 4096));
+        auto x = ggml_add(c, patch_embedding(rgb, "patch_embed.projection", 16, 768), ggml_reshape_2d(c, pos, 768, 4096));
         for (int i = 0; i < 12; ++i) {
             string p = "layers." + to_string(i);
             bool global = i % 3 == 2;

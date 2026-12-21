@@ -16,7 +16,7 @@ cases = {
     "birefnet": hf / "ZhengPeng7/BiRefNet",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
-    "siglip-base-patch16-224": hf / "google/siglip-base-patch16-224",
+    "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
     "ben2-base": hf / "PramaLLC/BEN2",
     "realesr-general-x4v3": sr,
     "realesr-animevideov3": sr,

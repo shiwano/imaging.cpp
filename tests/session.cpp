@@ -130,6 +130,13 @@ int main(int argc, char **argv) {
         if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
         if (inpaint) CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
         CHECK(verify(req) == 0);
+        if (embed) {
+            CHECK(imaging_model_supports(model, "text.embed"));
+            imaging_request *text;
+            CHECK(imaging_request_create_for_text("text.embed", "Cat", 3, &text) == IMAGING_OK);
+            CHECK(verify(text) == 0);
+            imaging_request_free(text);
+        }
         std::vector<uint8_t> saved;
         for (int i = 0; i < 2; ++i) {
             CHECK(imaging_session_run(session, req, &r) == IMAGING_OK);
@@ -139,10 +146,10 @@ int main(int argc, char **argv) {
             const uint8_t *data;
             size_t bytes;
             if (embed) {
-                CHECK(info.format == IMAGING_F32_VECTOR && info.width == 768 && info.height == 1);
+                CHECK(info.format == IMAGING_F32_VECTOR && info.width > 0 && info.height == 1);
                 const float *values;
                 size_t count;
-                CHECK(imaging_result_get_vector(r, name, &values, &count) == IMAGING_OK && count == 768);
+                CHECK(imaging_result_get_vector(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(float);
             } else {

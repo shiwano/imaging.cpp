@@ -35,7 +35,7 @@ Except for MoGe-3, use Python 3.14 and the [reference dependencies](../tests/req
 | [Real-ESRGAN](models/realesrgan.md)            | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
 | [SAM](models/sam.md)                           | `huggingface.co/facebook/sam-vit-base/`                                              |
 | [LaMa](models/lama.md)                         | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
-| [SigLIP](models/siglip.md)                     | `huggingface.co/google/siglip-base-patch16-224/`                                     |
+| [SigLIP 2](models/siglip.md)                   | `huggingface.co/google/siglip2-base-patch16-256/`                                    |
 
 ### MoGe and Depth Anything
 
@@ -102,9 +102,9 @@ Compare tiled inference with untiled PyTorch output.
 python tests/test_realesrgan.py build/cpu/imaging-cli cpu build/cpu/test-session --real
 ```
 
-### SAM, LaMa, and SigLIP
+### SAM, LaMa, and SigLIP 2
 
-Place the matching `config.json` beside each SAM and SigLIP checkpoint. The LaMa comparison uses the original checkpoint and PyTorch's `torch.fft`.
+Place `config.json` beside each SAM and SigLIP 2 checkpoint. For SigLIP 2, keep `tokenizer.json` and `tokenizer_config.json` beside the checkpoint and `test-trace` beside the CLI. The LaMa comparison uses the original checkpoint and PyTorch's `torch.fft`.
 
 ```sh
 python tests/compare_vision.py input.png --cli build/cpu/imaging-cli

@@ -52,10 +52,13 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
-    return m && task && !std::strcmp(task, task_names[int(task_for(m->family))]);
+    if (!m || !task) return 0;
+    for (size_t i = 0; i < std::size(task_names); ++i)
+        if (!std::strcmp(task, task_names[i])) return supports_task(m->family, Task(i));
+    return 0;
 }
 
 uint32_t imaging_abi_version() { return 0x10000; }
@@ -101,9 +104,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
-        } else if (arch == "siglip-base-patch16-224") {
+        } else if (arch == "siglip2") {
             m.family = Family::SigLIP;
-            siglip::build(m, 224, 224);
+            siglip::load(m, file.get());
         } else if (arch == "moge-2-vitl-normal" || arch == "moge-3-vitl") {
             m.family = Family::MoGe;
             moge::build(m, 28, 28, 2, 2);
@@ -210,11 +213,20 @@ imaging_status imaging_device_memory(const imaging_session *s, size_t *available
     return *total ? IMAGING_OK : fail(IMAGING_ERR_NOT_AVAILABLE, "device memory unavailable");
 }
 
+imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out) {
+    return create(out, [&](imaging_request &request) {
+        if (!task || std::strcmp(task, "text.embed") || !text || size > request.text.max_size())
+            throw std::invalid_argument("expected text.embed and UTF-8 text");
+        request.task = Task::TextEmbed;
+        request.text.assign(text, size);
+    });
+}
+
 imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out) {
     return create(out, [&](imaging_request &request) {
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
-        if (!task || index == std::size(task_names)) throw std::invalid_argument("unknown task");
+        if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed) throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 ||
             image->width > 16384 || image->height > 16384)

@@ -12,12 +12,13 @@ For the inference example, save [`depth-anything-v2-vits-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.jpg -o output/relative
 ```
 
-The CLI selects the task from the GGUF architecture. It accepts one PNG or JPEG, creates the output directory, and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. It accepts one PNG, JPEG, or UTF-8 text string, creates the output directory, and refuses to overwrite result files.
 
 | Option           | Default  | Description                                    |
 | ---------------- | -------- | ---------------------------------------------- |
 | `-m`, `--model`  | Required | GGUF file                                      |
-| `-i`, `--input`  | Required | Input image                                    |
+| `-i`, `--input`  |          | Input image, required unless using `--text`    |
+| `--text`         |          | Text for [SigLIP 2](models/siglip.md)          |
 | `-o`, `--output` | Required | Output directory                               |
 | `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`    |
 | `--device`       | 0        | Backend device index                           |

@@ -49,7 +49,12 @@ def sam(image, directory, run):
             **kwargs,
         ).pred_masks[0]
         full = F.interpolate(logits, (1024, 1024), mode="bilinear", align_corners=False)
-        expected = F.interpolate(full[:, :, :b, :a], (h, w), mode="bilinear", align_corners=False)[0, 0].numpy() > 0
+        expected = (
+            F.interpolate(
+                full[:, :, :b, :a], (h, w), mode="bilinear", align_corners=False
+            )[0, 0].numpy()
+            > 0
+        )
         actual = np.array(Image.open(run(image, *options) / "mask.png"))
         assert actual.shape == expected.shape and np.isin(actual, [0, 255]).all()
         diff = np.mean(expected != (actual > 0))
@@ -57,18 +62,52 @@ def sam(image, directory, run):
         assert diff < 0.01
 
 
-def siglip(image, directory, run):
+def siglip(image, directory, run, trace, gguf):
     transformers = importlib.import_module("transformers")
+    model = transformers.SiglipModel.from_pretrained(
+        directory, local_files_only=True
+    ).eval()
+    tokenizer = transformers.AutoTokenizer.from_pretrained(
+        directory, local_files_only=True
+    )
+    lowercase = importlib.import_module("tokenizers.normalizers").Lowercase()
+    texts = [
+        "",
+        "A PHOTO of a Cat.",
+        "白い猫と Café ÉTÉ ΟΣ İ",
+        "  a  b\n\t<pad>",
+        "猫\U0010ffff",
+        " cat" * 70,
+    ]
+    ids = tokenizer(
+        [lowercase.normalize_str(s) for s in texts],
+        padding="max_length",
+        max_length=64,
+        truncation=True,
+        return_tensors="pt",
+    ).input_ids
+    output = subprocess.check_output([trace, gguf, "--tokenize", *texts], text=True)
+    np.testing.assert_array_equal(
+        np.fromstring(output, sep=" ", dtype=int).reshape(-1, 64), ids.numpy()
+    )
 
-    config = transformers.SiglipConfig.from_pretrained(directory, local_files_only=True).vision_config
-    model = transformers.SiglipVisionModel.from_pretrained(directory, config=config, local_files_only=True).eval()
-    x = pixels(image.resize((224, 224), Image.Resampling.BICUBIC)) * 2 - 1
-    expected = F.normalize(model(x).pooler_output)[0].numpy()
+    size = model.config.vision_config.image_size
+    x = pixels(image.resize((size, size), Image.Resampling.BILINEAR)) * 2 - 1
+    expected = model(input_ids=ids, pixel_values=x)
     actual = np.load(run(image) / "embedding.npy")
-    assert actual.shape == (768,) and abs(np.linalg.norm(actual) - 1) < 1e-5
-    cosine = expected @ actual
-    print(f"SigLIP cosine={cosine:.8f}", flush=True)
-    assert cosine > 0.999
+    vectors = np.stack(
+        [np.load(run(None, "--text", s) / "embedding.npy") for s in texts]
+    )
+    assert (
+        actual.shape == expected.image_embeds[0].shape
+        and vectors.shape == expected.text_embeds.shape
+    )
+    assert abs(np.linalg.norm(actual) - 1) < 1e-5
+    np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-5)
+    vision = expected.image_embeds[0].numpy() @ actual
+    text = (expected.text_embeds.numpy() * vectors).sum(axis=1).min()
+    print(f"SigLIP 2 image cosine={vision:.8f} min text cosine={text:.8f}", flush=True)
+    assert vision > 0.999 and text > 0.999
 
 
 def lama(image, directory, run):
@@ -78,7 +117,15 @@ def lama(image, directory, run):
         return state["generator.model." + name]
 
     def activate(x, name):
-        return F.relu(F.batch_norm(x, *[get(name + "." + k) for k in ("running_mean", "running_var", "weight", "bias")]))
+        return F.relu(
+            F.batch_norm(
+                x,
+                *[
+                    get(name + "." + k)
+                    for k in ("running_mean", "running_var", "weight", "bias")
+                ],
+            )
+        )
 
     def conv(x, name, stride=1):
         weight = get(name + ".weight")
@@ -91,7 +138,9 @@ def lama(image, directory, run):
         y = torch.view_as_real(freq).permute(0, 1, 4, 2, 3).flatten(1, 2)
         y = activate(conv(y, name + ".fu.conv_layer"), name + ".fu.bn")
         y = y.unflatten(1, (-1, 2))
-        y = torch.fft.irfft2(torch.complex(y[:, :, 0], y[:, :, 1]), s=x.shape[2:], norm="ortho")
+        y = torch.fft.irfft2(
+            torch.complex(y[:, :, 0], y[:, :, 1]), s=x.shape[2:], norm="ortho"
+        )
         return conv(skip + y, name + ".conv2")
 
     image = image.resize((163, 107))
@@ -117,7 +166,14 @@ def lama(image, directory, run):
         local, glob = local + left, glob + right
     x = torch.cat([local, glob], 1)
     for i in (24, 27, 30):
-        x = F.conv_transpose2d(x, get(f"{i}.weight"), get(f"{i}.bias"), stride=2, padding=1, output_padding=1)
+        x = F.conv_transpose2d(
+            x,
+            get(f"{i}.weight"),
+            get(f"{i}.bias"),
+            stride=2,
+            padding=1,
+            output_padding=1,
+        )
         x = activate(x, str(i + 1))
     y = torch.sigmoid(conv(x, "34") + get("34.bias")[:, None, None])
     expected = (y[0, :, :107, :163].permute(1, 2, 0).numpy() * 255).round()
@@ -140,7 +196,7 @@ def main():
     parser.add_argument("--f16", action="store_true")
     cases = {
         "lama": (lama, "smartywu/big-lama"),
-        "siglip": (siglip, "google/siglip-base-patch16-224"),
+        "siglip": (siglip, "google/siglip2-base-patch16-256"),
         "sam": (sam, "facebook/sam-vit-base"),
     }
     parser.add_argument("--model", choices=cases)
@@ -156,12 +212,35 @@ def main():
             path = Path(temp) / "input.png"
 
             def run(im, *options):
-                im.save(path)
+                if im is not None:
+                    im.save(path)
+                    options = ("-i", path, *options)
                 output = Path(tempfile.mkdtemp(dir=temp))
-                subprocess.run([args.cli, "--backend", args.backend, "-m", model, "-i", path, "-o", output, *options], check=True)
+                subprocess.run(
+                    [
+                        args.cli,
+                        "--backend",
+                        args.backend,
+                        "-m",
+                        model,
+                        "-o",
+                        output,
+                        *options,
+                    ],
+                    check=True,
+                )
                 return output
 
-            compare(image, directory, run)
+            if key == "siglip":
+                siglip(
+                    image,
+                    directory,
+                    run,
+                    args.cli.with_name("test-trace" + args.cli.suffix),
+                    model,
+                )
+            else:
+                compare(image, directory, run)
 
 
 if __name__ == "__main__":

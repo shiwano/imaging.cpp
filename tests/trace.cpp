@@ -14,6 +14,17 @@ void require(bool test, const char *message) {
 }
 
 int main(int argc, char **argv) try {
+    if (argc >= 4 && !std::strcmp(argv[2], "--tokenize")) {
+        imaging_model *m;
+        check(imaging_model_load(argv[1], &m));
+        std::unique_ptr<imaging_model> model(m);
+        require(bool(m->siglip), "expected SigLIP 2");
+        for (int i = 3; i < argc; ++i) {
+            for (int id : siglip::tokenize(*m->siglip, argv[i])) std::cout << id << ' ';
+            std::cout << '\n';
+        }
+        return 0;
+    }
     if (argc != 7 && argc != 8) throw std::invalid_argument("model backend width height tokens rgb-file [device]");
     int width = std::stoi(argv[3]), height = std::stoi(argv[4]);
     std::vector<uint8_t> pixels(size_t(width) * height * 3);

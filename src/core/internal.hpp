@@ -10,7 +10,7 @@
 #include <string>
 
 enum class Family { MoGe, DepthAnything2, DepthAnything3, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed };
 
 inline Task task_for(Family family) {
     if (family == Family::RealESRGAN) return Task::Upscale;
@@ -19,6 +19,14 @@ inline Task task_for(Family family) {
     if (family == Family::LaMa) return Task::Inpaint;
     if (family == Family::SigLIP) return Task::Embed;
     return Task::Estimate;
+}
+
+inline bool supports_task(Family family, Task task) {
+    return task == task_for(family) || (family == Family::SigLIP && task == Task::TextEmbed);
+}
+
+namespace siglip {
+struct Config;
 }
 
 struct Weights {
@@ -33,6 +41,7 @@ struct Weights {
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
+    std::shared_ptr<siglip::Config> siglip;
     int layers = 0;
     int swin_dim = 0;
     mutable std::mutex mutex;
@@ -66,6 +75,7 @@ struct imaging_request {
     struct Point { int x, y, label; };
     std::vector<Point> points;
     std::array<int, 4> box{};
+    std::string text;
     imaging_image mask{};
     imaging_image image{};
     Task task = Task::Estimate;
@@ -124,7 +134,9 @@ namespace lama {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace siglip {
-std::unique_ptr<Graph> build(const Weights &, int width, int height);
+void load(imaging_model &, const gguf_context *);
+std::array<int32_t, 64> tokenize(const Config &, const std::string &);
+std::unique_ptr<Graph> build(const Weights &, const Config &, int width, int height);
 }
 namespace birefnet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, int dim);

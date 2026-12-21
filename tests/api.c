@@ -86,6 +86,11 @@ int main(void) {
     CHECK(imaging_request_add_point(req, 0, 0, 1) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 224) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("text.embed", &input, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_text("image.embed", "a", 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_text("text.embed", NULL, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_text("text.embed", "", 0, &req) == IMAGING_OK);
+    imaging_request_free(req);
     imaging_result *r = NULL;
     CHECK(imaging_result_get_vector(r, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_run(s, NULL, &r) == IMAGING_ERR_INVALID_ARGUMENT);

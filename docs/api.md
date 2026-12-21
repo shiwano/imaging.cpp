@@ -52,6 +52,8 @@ Create options with `imaging_options_create`, call `imaging_options_set(options,
 Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
 Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
 
+For `text.embed`, call `imaging_request_create_for_text("text.embed", text, size, &request)`. The request copies `size` bytes of UTF-8. An empty string is valid.
+
 Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
 
 | Task             | Models                                                 | Result names                                      |
@@ -63,7 +65,8 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.segment`  | [SAM](models/sam.md)                                   | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                 | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                    | `image`                                           |
-| `image.embed`    | [SigLIP](models/siglip.md)                             | `embedding`                                       |
+| `image.embed`    | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |
+| `text.embed`     | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |
 
 ## Progress and cancellation
 
