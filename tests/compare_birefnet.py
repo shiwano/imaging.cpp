@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[1]
 
 
 @torch.inference_mode()
-def reference(source, checkpoint, rgb, size):
+def reference(source, checkpoint, rgb, size, matting):
     sys.path.insert(0, str(source.parent))
     model = importlib.import_module(source.name + ".birefnet").BiRefNet().eval()
     model.load_state_dict(load_file(checkpoint))
@@ -25,8 +25,10 @@ def reference(source, checkpoint, rgb, size):
     x = (x - torch.tensor([0.485, 0.456, 0.406])[:, None, None]) / torch.tensor(
         [0.229, 0.224, 0.225]
     )[:, None, None]
-    mask = model(x[None])[-1].sigmoid()[0, 0].mul(255).byte().numpy()
-    return np.asarray(Image.fromarray(mask).resize(rgb.size))
+    mask = model(x[None])[-1].sigmoid()[0, 0].mul(255)
+    if matting:
+        mask = mask.round()
+    return np.asarray(Image.fromarray(mask.byte().numpy()).resize(rgb.size))
 
 
 def main():
@@ -34,20 +36,28 @@ def main():
     parser.add_argument("image", type=Path)
     parser.add_argument("--cli", type=Path, default=root / "build/cpu/imaging-cli")
     parser.add_argument("--backend", default="cpu")
-    parser.add_argument("--standard", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--standard", action="store_true")
+    variant.add_argument("--matting", action="store_true")
     parser.add_argument("--f16", action="store_true")
     parser.add_argument("--input-size", type=int, choices=(512, 1024), default=1024)
     args = parser.parse_args()
-    name = "BiRefNet" if args.standard else "BiRefNet_lite"
-    arch = "birefnet" if args.standard else "birefnet-lite"
+    if args.matting:
+        name, arch = "BiRefNet-matting", "birefnet-matting"
+    elif args.standard:
+        name, arch = "BiRefNet", "birefnet"
+    else:
+        name, arch = "BiRefNet_lite", "birefnet-lite"
     precision = "f16" if args.f16 else "f32"
-    directory = root.parent / "ggen/models/huggingface.co/ZhengPeng7" / name
+    hf = root.parent / "ggen/models/huggingface.co"
+    source_dir = hf / "ZhengPeng7" / name
+    directory = hf / "shiwano/birefnet-gguf" if args.matting else source_dir
     gguf = directory / f"{arch}-{precision}.gguf"
-    checkpoint = directory / "model.safetensors"
+    checkpoint = source_dir / "model.safetensors"
     torch.set_num_threads(10)
     rgb = Image.open(args.image).convert("RGB")
     source = matte_source(f"ZhengPeng7/{name}")
-    expected = reference(source, checkpoint, rgb, args.input_size)
+    expected = reference(source, checkpoint, rgb, args.input_size, args.matting)
     meta = dict(
         source=sha256(source / "birefnet.py"),
         checkpoint=sha256(checkpoint),

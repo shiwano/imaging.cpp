@@ -23,7 +23,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes F16 downl
 | [MoGe](docs/models/moge.md)                        | 3D geometry estimation            | MoGe-2 ViT-L Normal, MoGe-3 ViT-L | Metric depth, normals, 3D points, mask, camera intrinsics  |
 | [Depth Anything 3](docs/models/depth_anything3.md) | 3D geometry estimation            | Small, Base                       | Relative Z depth, confidence, 3D points, camera intrinsics |
 | [BEN2](docs/models/ben2.md)                        | Background removal                | Base                              | RGBA image and alpha mask                                  |
-| [BiRefNet](docs/models/birefnet.md)                | Background removal                | Standard, Lite                    | RGBA image and alpha mask                                  |
+| [BiRefNet](docs/models/birefnet.md)                | Background removal                | Standard, Lite, Matting           | RGBA image and alpha mask                                  |
 | [SAM](docs/models/sam.md)                          | Segmentation with points or a box | ViT-B                             | Binary mask                                                |
 | [LaMa](docs/models/lama.md)                        | Inpainting                        | big-lama                          | RGB image                                                  |
 | [Real-ESRGAN](docs/models/realesrgan.md)           | Super-resolution                  | General x4v3, AnimeVideo v3       | RGB image at 4× the input resolution                       |

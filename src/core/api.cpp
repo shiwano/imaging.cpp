@@ -118,10 +118,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             m.family = Family::RealESRGAN;
             m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
             realesrgan::build(m, 8, 8, m.layers);
-        } else if (arch == "birefnet-lite" || arch == "birefnet") {
+        } else if (arch == "birefnet-lite" || arch == "birefnet" || arch == "birefnet-matting") {
             m.family = Family::BiRefNet;
-            m.swin_dim = arch == "birefnet-lite" ? 96 : 192;
-            birefnet::build(m, 32, 32, 512, m.swin_dim);
+            birefnet::build(m, 32, 32, 512, arch);
         } else if (arch == "ben2-base") {
             m.family = Family::BEN2;
             ben2::build(m, 32, 32, 512);

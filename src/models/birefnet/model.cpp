@@ -9,6 +9,7 @@ using std::to_string;
 
 struct BiRefNet : imaging::SwinGraph {
     T rgb, prediction;
+    const bool round_alpha;
     std::vector<uint8_t> original;
 
     T resize(T x, int n) {
@@ -119,8 +120,9 @@ struct BiRefNet : imaging::SwinGraph {
         return conv(conv(p, prefix + ".conv1", 64), prefix + ".conv_out", out);
     }
 
-    BiRefNet(const Weights &model, int width, int height, int size, int dim)
-        : SwinGraph(model, width, height, size, size) {
+    BiRefNet(const Weights &model, int width, int height, int size, const string &arch)
+        : SwinGraph(model, width, height, size, size), round_alpha(arch == "birefnet-matting") {
+        int dim = arch == "birefnet-lite" ? 96 : 192;
         rgb = input(GGML_TYPE_F32, 3, size, size);
         auto backbone = [&](T x) { return encode(x, "bb", dim, dim == 96 ? 7 : 12, dim == 96 ? 6 : 18); };
         auto features = backbone(rgb), small = backbone(resize(rgb, size / 2));
@@ -169,7 +171,8 @@ struct BiRefNet : imaging::SwinGraph {
         std::vector<uint8_t> mask(raw.size());
         for (size_t i = 0; i < raw.size(); ++i) {
             if (!std::isfinite(raw[i])) throw std::runtime_error("non-finite BiRefNet output");
-            mask[i] = uint8_t(raw[i] * 255);
+            float alpha = raw[i] * 255;
+            mask[i] = uint8_t(round_alpha ? std::nearbyint(alpha) : alpha);
         }
         r.mask = imaging::bicubic_mask(mask, w, width, height);
         r.image.resize(4 * r.mask.size());
@@ -181,7 +184,7 @@ struct BiRefNet : imaging::SwinGraph {
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, int size, int dim) {
-    return std::make_unique<BiRefNet>(model, width, height, size, dim);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, int size, const string &arch) {
+    return std::make_unique<BiRefNet>(model, width, height, size, arch);
 }
 }

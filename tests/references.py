@@ -32,6 +32,13 @@ matte = {
             "BiRefNet_config.py": config_hash,
         },
     ),
+    "ZhengPeng7/BiRefNet-matting": (
+        "8f8a4ff740900da6d8115ebff754bb4daae2e4cd",
+        {
+            "birefnet.py": "2a45b4e0ece72d7c4212bca1a988e7d7e52bfe9f98ec59c58b8809c8a8b7a831",
+            "BiRefNet_config.py": config_hash,
+        },
+    ),
     "ZhengPeng7/BiRefNet_lite": (
         "2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc",
         {

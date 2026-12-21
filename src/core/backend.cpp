@@ -63,7 +63,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
             next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
             break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
-        case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->swin_dim); break;
+        case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
         case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
     }
     install(std::move(next), supports);

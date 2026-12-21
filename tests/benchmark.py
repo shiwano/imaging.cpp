@@ -14,6 +14,7 @@ cases = {
     "depth-anything-3-small": hf / "shiwano/depth-anything-gguf",
     "depth-anything-3-base": hf / "shiwano/depth-anything-gguf",
     "birefnet-lite": hf / "ZhengPeng7/BiRefNet_lite",
+    "birefnet-matting": hf / "shiwano/birefnet-gguf",
     "birefnet": hf / "ZhengPeng7/BiRefNet",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",

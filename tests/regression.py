@@ -27,6 +27,7 @@ def main():
         ("compare_ben2.py", [*matte, "--refine-foreground"]),
         ("compare_birefnet.py", birefnet),
         ("compare_birefnet.py", [*birefnet, "--standard"]),
+        ("compare_birefnet.py", [*birefnet, "--matting"]),
         ("test_realesrgan.py", [cli, args.backend, session, "--real"]),
         ("compare_vision.py", standard),
     ]

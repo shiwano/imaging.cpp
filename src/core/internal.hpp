@@ -43,7 +43,6 @@ struct imaging_model : Weights {
     std::string architecture;
     std::shared_ptr<siglip::Config> siglip;
     int layers = 0;
-    int swin_dim = 0;
     mutable std::mutex mutex;
     mutable std::map<ggml_backend_dev_t, std::weak_ptr<Weights>> devices;
 };
@@ -139,7 +138,7 @@ std::array<int32_t, 64> tokenize(const Config &, const std::string &);
 std::unique_ptr<Graph> build(const Weights &, const Config &, int width, int height);
 }
 namespace birefnet {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, int dim);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, const std::string &arch);
 }
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);

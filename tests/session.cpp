@@ -175,7 +175,8 @@ int main(int argc, char **argv) {
     }
     if (imaging_model_supports(model, "image.matte")) {
         auto arch = imaging_model_architecture(model);
-        CHECK(!std::strcmp(arch, "ben2-base") || !std::strcmp(arch, "birefnet-lite") || !std::strcmp(arch, "birefnet"));
+        CHECK(!std::strcmp(arch, "ben2-base") || !std::strcmp(arch, "birefnet-lite") ||
+              !std::strcmp(arch, "birefnet") || !std::strcmp(arch, "birefnet-matting"));
         CHECK(!imaging_model_supports(model, "image.estimate"));
         std::vector<uint8_t> pixels(97 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);

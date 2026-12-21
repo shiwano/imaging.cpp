@@ -27,18 +27,20 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. The command reuses matching checkouts and verifies the SHA-256 of BEN2 and BiRefNet sources. Comparison outputs go to `tests/reference/`.
 
-Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
+Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                               | Directory relative to `../ggen/models/`                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------ |
-| [MoGe-3](models/moge.md)            | `huggingface.co/microsoft/moge-3-vitl/`                                              |
-| [MoGe-2](models/moge.md)            | `huggingface.co/microsoft/moge-2-vitl-normal/`                                       |
-| [BEN2](models/ben2.md)              | `huggingface.co/PramaLLC/BEN2/`                                                      |
-| [BiRefNet](models/birefnet.md)      | `huggingface.co/ZhengPeng7/BiRefNet/` and `huggingface.co/ZhengPeng7/BiRefNet_lite/` |
-| [Real-ESRGAN](models/realesrgan.md) | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
-| [SAM](models/sam.md)                | `huggingface.co/facebook/sam-vit-base/`                                              |
-| [LaMa](models/lama.md)              | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
-| [SigLIP 2](models/siglip.md)        | `huggingface.co/google/siglip2-base-patch16-256/`                                    |
+| Guide                               | Directory relative to `../ggen/models/`                                     |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| [MoGe-3](models/moge.md)            | `huggingface.co/microsoft/moge-3-vitl/`                                     |
+| [MoGe-2](models/moge.md)            | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
+| [BEN2](models/ben2.md)              | `huggingface.co/PramaLLC/BEN2/`                                             |
+| [BiRefNet](models/birefnet.md)      | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
+| BiRefNet-matting checkpoint         | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
+| BiRefNet-matting GGUF               | `huggingface.co/shiwano/birefnet-gguf/`                                     |
+| [Real-ESRGAN](models/realesrgan.md) | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                  |
+| [SAM](models/sam.md)                | `huggingface.co/facebook/sam-vit-base/`                                     |
+| [LaMa](models/lama.md)              | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
+| [SigLIP 2](models/siglip.md)        | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
 ### MoGe
 
@@ -76,6 +78,7 @@ python tests/compare_ben2.py input.png --cli build/cuda/imaging-cli --backend cu
 ```sh
 python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
+python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
 ```
 
 ### Real-ESRGAN
@@ -97,7 +100,7 @@ python tests/compare_vision.py input.png --cli build/cuda/imaging-cli --backend 
 
 ## Regression suite and benchmarks
 
-Prepare all checkpoints and reference code above. The suite checks BEN2 with and without foreground refinement at 512 px, both BiRefNet variants at 1024 px, and Real-ESRGAN tile boundaries with a fixed random seed.
+Prepare all checkpoints and reference code above. The suite checks BEN2 with and without foreground refinement at 512 px, all three BiRefNet variants at 1024 px, and Real-ESRGAN tile boundaries with a fixed random seed.
 
 ```sh
 image=tests/upstream/moge/example_images/02_Office.jpg
