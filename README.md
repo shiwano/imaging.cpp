@@ -53,6 +53,8 @@ make
 
 ## License
 
-[Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+Copyright 2026 The imaging.cpp contributors
+
+[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Model weights are distributed separately. See the [model guides](#supported-models) for individual weight licenses.

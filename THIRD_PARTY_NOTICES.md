@@ -16,6 +16,8 @@
 | src/models/sam, scripts/convert/sam2.py                                                                         | [SAM 2](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4)                                       | 2b90b9f5ceec907a1c18123530e92e794ad901a4 | [Apache-2.0](licenses/SAM2.txt)              |
 | src/models/lama, scripts/convert/lama.py, tests/compare_vision.py                                               | [LaMa](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7)                                                | 786f5936b27fb3dacd2b1ad799e4de968ea697e7 | [Apache-2.0](licenses/LaMa.txt)              |
 
+- **DINOv2**. Copyright (c) Meta Platforms, Inc. and affiliates.
+- **Depth Anything 3**. Copyright (c) 2025 ByteDance Ltd. and/or its affiliates.
 - **SAM 2**. Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved. Adapted for still-image inference in ggml.
 - **ViTMatte and ViTDet**. Copyright 2023 HUST-VL, Meta AI and The HuggingFace Inc. team. All rights reserved. Adapted for ggml inference and GGUF conversion.
 - **SAM**. Copyright 2023 The Meta AI Authors and The HuggingFace Team. All rights reserved.

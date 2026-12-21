@@ -9,7 +9,7 @@ Paths below are relative to the repository root. Check the task and applicable p
 
 ## Identify what changes
 
-Pin the reference implementation and checkpoint revisions separately. Check whether the upstream code license is compatible with the project. Separately verify that the weight license permits conversion and any intended redistribution. Preserve attribution, identify modifications, and update `THIRD_PARTY_NOTICES.md`, `licenses/`, and `NOTICE` as applicable.
+Pin the reference implementation and checkpoint revisions separately. Check whether the upstream code license is compatible with the project. Separately verify that the weight license permits conversion and any intended redistribution. Preserve attribution, identify modifications, and update `THIRD_PARTY_NOTICES.md` and `licenses/` as applicable.
 
 Compare tensor names and shapes, operators, preprocessing, postprocessing, and input and output contracts with the closest supported model. Preserve existing defaults.
 
