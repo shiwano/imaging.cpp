@@ -1,6 +1,6 @@
 # ViTMatte-S
 
-Extract a selected subject with a trimap or a binary mask from [SAM](sam.md).
+Extract a selected subject with a trimap or a binary mask from [SAM ViT-B](sam.md) or [SAM 2.1 Hiera Tiny](sam2_1.md).
 
 ## Quick start
 
@@ -17,21 +17,21 @@ For an existing trimap, omit `--trimap-radius`.
 build/cpu/imaging-cli -m models/vitmatte-small-composition-1k-f16.gguf -i input.png --mask trimap.png -o output/matte
 ```
 
-| Field | Value |
-| --- | --- |
-| Task | `image.matte` |
+| Field             | Value                           |
+| ----------------- | ------------------------------- |
+| Task              | `image.matte`                   |
 | GGUF architecture | `vitmatte-small-composition-1k` |
-| Weights | Apache-2.0 |
+| Weights           | Apache-2.0                      |
 
 ## Inputs
 
 Supply a grayscale PNG matching the original image dimensions. A trimap uses 0 for background, 128 for unknown and 255 for foreground. Only unknown pixels receive predicted alpha.
 
-| CLI | C API |
-| --- | --- |
-| `--mask FILE` | `imaging_request_set_mask(request, &gray8)` |
+| CLI                 | C API                                                  |
+| ------------------- | ------------------------------------------------------ |
+| `--mask FILE`       | `imaging_request_set_mask(request, &gray8)`            |
 | `--trimap-radius N` | `imaging_request_set_int(request, "trimap_radius", N)` |
-| `--input-size N` | `imaging_request_set_int(request, "input_size", N)` |
+| `--input-size N`    | `imaging_request_set_int(request, "input_size", N)`    |
 
 With a radius of 1–16384 original pixels, the mask must contain only 0 and 255. Each square neighborhood extends N pixels in each direction, clipped to the image. All-white neighborhoods become foreground, all-black neighborhoods become background, and mixed neighborhoods become unknown. Increase the radius if the mask misses fine hair. A wide band may include nearby subjects.
 

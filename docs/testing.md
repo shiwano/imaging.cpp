@@ -33,8 +33,8 @@ Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [refere
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
 | [RF-DETR Nano](models/rf_detr.md) checkpoint    | `huggingface.co/Roboflow/rf-detr-nano/`                                     |
 | RF-DETR Nano GGUF                               | `huggingface.co/shiwano/rf-detr-gguf/`                                      |
-| [MoGe-3](models/moge.md)                        | `huggingface.co/microsoft/moge-3-vitl/`                                     |
-| [MoGe-2](models/moge.md)                        | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
+| [MoGe-3](models/moge3.md)                       | `huggingface.co/microsoft/moge-3-vitl/`                                     |
+| [MoGe-2](models/moge2.md)                       | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
 | [ViTMatte-S](models/vitmatte.md) checkpoint     | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
 | ViTMatte-S GGUF                                 | `huggingface.co/shiwano/vitmatte-gguf/`                                     |
 | [BEN2](models/ben2.md)                          | `huggingface.co/PramaLLC/BEN2/`                                             |
@@ -47,13 +47,13 @@ Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [refere
 | NAFNet GGUF                                     | `huggingface.co/shiwano/nafnet-gguf/`                                       |
 | [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
 | Real-ESRGAN GGUF                                | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
-| SAM 2.1 Hiera Tiny checkpoint                   | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
+| [SAM 2.1 Tiny](models/sam2_1.md) checkpoint     | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
 | SAM 2.1 Hiera Tiny GGUF                         | `huggingface.co/shiwano/sam-gguf/`                                          |
-| [SAM](models/sam.md)                            | `huggingface.co/facebook/sam-vit-base/`                                     |
+| [SAM ViT-B](models/sam.md)                      | `huggingface.co/facebook/sam-vit-base/`                                     |
 | [LaMa](models/lama.md)                          | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
-| [SigLIP 2](models/siglip.md)                    | `huggingface.co/google/siglip2-base-patch16-256/`                           |
+| [SigLIP 2](models/siglip2.md)                   | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
-### MoGe
+### MoGe-2
 
 ```sh
 python tests/compare_moge.py input.png --cli build/cpu/imaging-cli --tokens 1200 --trace
@@ -61,7 +61,9 @@ python tests/compare_moge.py input.png --cli build/cpu/imaging-cli --tokens 1200
 
 `--trace` compares preprocessing, encoder, and head outputs. It requires `test-trace` alongside the CLI. The comparison saves reference outputs, SHA-256 hashes, and settings under `tests/reference/`.
 
-For MoGe-3, use `.venv-moge3/` with CUDA-enabled PyTorch and the [upstream dependencies](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/pyproject.toml), including FlexGEMM. The reference uses CUDA for refinement even when testing the CPU backend. Use `--trace` only with `--refine-steps 0` for MoGe-3.
+### MoGe-3
+
+Use `.venv-moge3/` with CUDA-enabled PyTorch and the [upstream dependencies](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/pyproject.toml), including FlexGEMM. The reference uses CUDA for refinement even when testing the CPU backend. Use `--trace` only with `--refine-steps 0` for MoGe-3.
 
 ```sh
 python tests/compare_moge.py input.png --moge-3 --cli build/cpu/imaging-cli --refine-steps 0 --trace

@@ -58,18 +58,18 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 
 | Task             | Models                                                                                 | Result names                                      |
 | ---------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `image.estimate` | [MoGe](models/moge.md)                                                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
+| `image.estimate` | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                   | `depth`, `normal`, `points`, `mask`, `intrinsics` |
 | `image.estimate` | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
-| `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                               | `mask`                                            |
+| `image.segment`  | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `image.detect`   | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image` (RGB8, 2× or 4× per axis)                 |
-| `image.embed`    | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
-| `text.embed`     | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
+| `image.embed`    | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
+| `text.embed`     | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 
 For `image.detect`, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).
 

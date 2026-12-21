@@ -18,7 +18,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | ---------------- | -------- | ---------------------------------------------- |
 | `-m`, `--model`  | Required | GGUF file                                      |
 | `-i`, `--input`  |          | Input image, required unless using `--text`    |
-| `--text`         |          | Text for [SigLIP 2](models/siglip.md)          |
+| `--text`         |          | Text for [SigLIP 2](models/siglip2.md)         |
 | `-o`, `--output` | Required | Output directory                               |
 | `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`    |
 | `--device`       | 0        | Backend device index                           |
@@ -33,11 +33,11 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | Option                                                     | Models                                                                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output), 0–1, default 0.5. Writes `detections.json`.                                                                               |
-| `--tokens N`                                               | [MoGe](models/moge.md)                                                                                                                                              |
-| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                                                                                    |
+| `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                |
+| `--refine-steps N`                                         | [MoGe-3](models/moge3.md#options)                                                                                                                                   |
 | `--input-size N`                                           | [Anyline](models/anyline.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) |
 | `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                              |
-| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                                                                                                            |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                                                                                  |
 | `--trimap-radius N`                                        | [ViTMatte](models/vitmatte.md)                                                                                                                                      |
 | `--mask FILE`                                              | [LaMa](models/lama.md), [ViTMatte](models/vitmatte.md)                                                                                                              |
 

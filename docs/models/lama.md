@@ -1,6 +1,6 @@
 # big-lama
 
-Fill a masked region. This example uses the mask from the [SAM quick start](sam.md#quick-start) on the same input image.
+Fill a masked region. This example uses the mask from the [SAM ViT-B quick start](sam.md#quick-start) on the same input image.
 
 ## Quick start
 

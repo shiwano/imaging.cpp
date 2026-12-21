@@ -61,7 +61,7 @@ The export check compares every public function in [imaging.h](../include/imagin
 
 ## Windows
 
-Open PowerShell from a Visual Studio x64 Native Tools Command Prompt with CMake and Ninja available. These examples build the library and tests without the CLI. Run the setup block in each shell. The session checks use F32 GGUF files from the [MoGe](models/moge.md) and [Depth Anything 3](models/depth_anything3.md) guides.
+Open PowerShell from a Visual Studio x64 Native Tools Command Prompt with CMake and Ninja available. These examples build the library and tests without the CLI. Run the setup block in each shell. The session checks use F32 GGUF files from the [MoGe-2](models/moge2.md) and [Depth Anything 3](models/depth_anything3.md) guides.
 
 ```powershell
 $models = "models"

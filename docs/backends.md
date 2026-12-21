@@ -27,7 +27,9 @@ In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline 
 
 ## Geometry and depth
 
-We decoded [02_Office.jpg](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/example_images/02_Office.jpg) to 900 × 598 RGB8 and compared MoGe-2 with the upstream PyTorch implementation at 1200 tokens. CPU fallback was off.
+### MoGe-2 ViT-L Normal
+
+We decoded [02_Office.jpg](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/example_images/02_Office.jpg) to 900 × 598 RGB8 and compared [MoGe-2](models/moge2.md) with the upstream PyTorch implementation at 1200 tokens. CPU fallback was off.
 
 | backend        | device                 | MoGe-2 ViT-L normal                  |
 | -------------- | ---------------------- | ------------------------------------ |
@@ -41,7 +43,7 @@ Windows comparisons used the C API. For each device, depth values matched before
 
 ### MoGe-3 ViT-L
 
-The [MoGe-3 comparison](testing.md#moge) used the same 900 × 598 image, 1200 tokens and three refinement steps. The reference ran on an RTX 5090 with Python 3.12, PyTorch 2.13.0, Triton 3.7.1 and [FlexGEMM](https://github.com/JeffreyXiang/FlexGEMM/tree/b2fadb29d41846c7981ade6801ffc689fae119cf). Values are F32 / F16.
+The [MoGe-3](models/moge3.md) [comparison](testing.md#moge-3) used the same 900 × 598 image, 1200 tokens and three refinement steps. The reference ran on an RTX 5090 with Python 3.12, PyTorch 2.13.0, Triton 3.7.1 and [FlexGEMM](https://github.com/JeffreyXiang/FlexGEMM/tree/b2fadb29d41846c7981ade6801ffc689fae119cf). Values are F32 / F16.
 
 | Platform | Backend | Device            | Mean relative depth error | Normal error (degrees) |
 | -------- | ------- | ----------------- | ------------------------: | ---------------------: |
@@ -138,7 +140,7 @@ Linux CPU (Ryzen AI MAX+ 395) and CUDA (RTX 5090), F32 / F16. `tests/test_reales
 
 ## image.segment / image.inpaint / image.embed / text.embed
 
-`tests/compare_vision.py` used 02_Office.jpg in RGB8 with CPU fallback off. SAM used foreground and background points, with and without a box, against a single Transformers mask. LaMa used a 163 × 107 resize and compared masked RGB8 pixels against PyTorch. Every unmasked pixel matched the input. SigLIP 2 Base 256 used normalized Transformers embeddings. All six token sequences matched. Text scores are the minimum across those inputs.
+`tests/compare_vision.py` used 02_Office.jpg in RGB8 with CPU fallback off. [SAM ViT-B](models/sam.md) used foreground and background points, with and without a box, against a single Transformers mask. LaMa used a 163 × 107 resize and compared masked RGB8 pixels against PyTorch. Every unmasked pixel matched the input. SigLIP 2 Base 256 used normalized Transformers embeddings. All six token sequences matched. Text scores are the minimum across those inputs.
 
 | Metric                       |               Linux CPU |              Linux CUDA |
 | ---------------------------- | ----------------------: | ----------------------: |
@@ -159,7 +161,7 @@ RTX 5090, 256 × 170, median of three runs after one warm-up. SAM and big-lama u
 
 ### SAM 2.1 Hiera Tiny
 
-Pixel disagreement with [SAM2ImagePredictor](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4) on 02_Office.jpg (900 × 598), single mask, optional postprocessing off. Points were (450, 299) foreground and (0, 0) background. The box was (225, 149, 675, 449).
+Pixel disagreement for [SAM 2.1 Hiera Tiny](models/sam2_1.md) with [SAM2ImagePredictor](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4) on 02_Office.jpg (900 × 598), single mask, optional postprocessing off. Points were (450, 299) foreground and (0, 0) background. The box was (225, 149, 675, 449).
 
 | Prompt         | Linux CPU F32 / F16 | Linux CUDA F32 / F16 |
 | -------------- | ------------------: | -------------------: |

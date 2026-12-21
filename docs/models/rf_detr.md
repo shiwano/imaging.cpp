@@ -15,7 +15,7 @@ build/cpu/imaging-cli -m models/rf-detr-nano-f16.gguf -i input.jpg -o output/det
 `image.detect` returns `detections`. The CLI writes a JSON array to `detections.json`. An empty array means no detections.
 
 ```json
-[{"box":[548,421,661,595],"class_id":62,"score":0.7675875}]
+[{ "box": [548, 421, 661, 595], "class_id": 62, "score": 0.7675875 }]
 ```
 
 - `box` is `[x0, y0, x1, y1]` in original image pixels, measured from the top left. Left and top round down. Right and bottom round up and are exclusive. Boxes are clipped to the image. Empty boxes are discarded.
@@ -24,7 +24,7 @@ build/cpu/imaging-cli -m models/rf-detr-nano-f16.gguf -i input.jpg -o output/det
 
 ## SAM masks
 
-Pass each box unchanged to [SAM](sam.md) on the same image. This example uses one SAM run per detection.
+Pass each box unchanged to [SAM ViT-B](sam.md) or [SAM 2.1 Hiera Tiny](sam2_1.md) on the same image. This example uses one SAM run per detection.
 
 ```sh
 i=0
