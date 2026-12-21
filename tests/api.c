@@ -1,11 +1,12 @@
 #include "imaging.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
 
 int main(void) {
-    CHECK(imaging_abi_version() == 0x10000);
+    CHECK(imaging_abi_version() == 0x10001);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -28,10 +29,20 @@ int main(void) {
     imaging_image image = {pixels, sizeof(pixels), 9, 2, 2, IMAGING_RGB8};
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
     imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.detect", &image, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_score_threshold(req, -0.1f) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, 1.1f) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, NAN) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+    CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
+    CHECK(imaging_request_set_box(req, 0, 0, 1, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_result_get_detections(NULL, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_set_progress_callback(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_matrix(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(!strcmp(imaging_status_string(IMAGING_ERR_CANCELLED), "cancelled"));
     CHECK(imaging_request_create_for_task("image.lineart", &image, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_score_threshold(req, 0.5f) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 63) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 1281) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 1280) == IMAGING_OK);

@@ -63,12 +63,15 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
 | `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                               | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `image.detect`   | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image` (RGB8, 2× or 4× per axis)                 |
 | `image.embed`    | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
+
+For `image.detect`, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).
 
 For ViTMatte, call `imaging_request_set_mask` with an `IMAGING_GRAY8` trimap (0/128/255) matching the input size. For a binary SAM mask, also set [`trimap_radius`](models/vitmatte.md#inputs). Keep the SAM result alive through the ViTMatte run when passing its mask directly.
 
@@ -90,6 +93,8 @@ The CPU backend checks for cancellation between operations. GPU work already sub
 
 ## Results
 
+For detection, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
+
 Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `imaging_result_info` for format and dimensions. Output pointers remain valid until `imaging_result_free`.
 
 | Accessor                          | Data                                             |
@@ -98,6 +103,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_depth_kind`       | Metric Z or relative Z                           |
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
 | `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
+| `imaging_result_get_detections`   | `const imaging_detection *` and element count    |
 | `imaging_result_get_vector`       | Float pointer and element count                  |
 | `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
 
@@ -105,4 +111,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.0 is `0x010000`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.1 is `0x010001`) and `imaging_build_version()` for the build identifier.

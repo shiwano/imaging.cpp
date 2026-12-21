@@ -56,6 +56,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
+        case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
         case Family::Anyline: next = anyline::build(weights, width, height); break;
         case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
@@ -123,7 +124,7 @@ void imaging_session::install(std::unique_ptr<Graph> next, decltype(&ggml_backen
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task))
         throw std::invalid_argument("task incompatible with model");
-    if (request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed || request.task == Task::TextEmbed) {
+    if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed || request.task == Task::TextEmbed) {
         int prompts = 0;
         if (request.task == Task::Segment) {
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");

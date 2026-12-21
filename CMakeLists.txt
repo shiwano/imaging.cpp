@@ -27,6 +27,7 @@ set(IMAGING_SOURCES
     src/models/moge/geometry.cpp
     src/models/moge/refiner.cpp
     src/models/depth_anything3/model.cpp
+    src/models/rf_detr/model.cpp
     src/models/anyline/model.cpp
     src/models/nafnet/model.cpp
     src/models/realesrgan/model.cpp

@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The [embedding build](building.md#shared-library-for-embedding) exported exactly the 38 public functions in `imaging.h` on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 42 public functions in `imaging.h` with ABI 1.0.1. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -210,3 +210,22 @@ WSL2, 10 threads, CPU fallback off. Median of three runs after one warm-up on `0
 | `08_CatGirl.png` |     0.0016 / 0.0136 |      0.0135 / 0.0437 |               0.0055% / 0.0081% |
 
 Each 8-connected group of missing or added pixels on CUDA F16 contained at most two pixels. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.
+
+### RF-DETR Nano
+
+Office photo (900 × 598 RGB8), 384 × 384 model input, threshold 0.5, 10 threads, CPU fallback off. Median of three `imaging_session_run` calls after one warm-up. Linux (WSL2) used the CLI, Windows used the C API. All rows show F32 / F16. Session workspace was 17.0 MiB in both precisions on every backend.
+
+| Platform | Device, backend                     |      Median (ms) | Weights (MiB) | Peak RSS (MiB) | Device peak (MiB) |
+| -------- | ----------------------------------- | ---------------: | ------------: | -------------: | ----------------: |
+| Linux    | Ryzen AI MAX+ 395, CPU without AVX  | 991.56 / 1292.00 |  102.6 / 52.1 |       132 / 84 |                 — |
+| Linux    | Ryzen AI MAX+ 395, CPU with AVX-512 |  154.61 / 134.76 |  102.6 / 52.1 |       133 / 85 |                 — |
+| Linux    | RTX 5090, CUDA                      |    11.19 / 14.18 |  102.5 / 52.0 |      666 / 704 |         779 / 729 |
+| Windows  | Radeon 8060S, ROCm                  |    22.85 / 18.74 |  102.5 / 52.0 |              — |                 — |
+| Windows  | Radeon 8060S, Vulkan                |    17.89 / 16.15 |  102.5 / 52.0 |              — |                 — |
+| Windows  | RTX 5090, Vulkan                    |    16.96 / 13.87 |  102.5 / 52.0 |              — |                 — |
+
+Peak RSS covers the CLI process. Device peak covers the entire RTX 5090 during the CUDA run. Windows measurements cover session weights and workspace only. Both precisions passed `test-session` on CPU, CUDA, ROCm and both Vulkan devices. Metal remains untested.
+
+The [PyTorch comparison](testing.md#rf-detr-nano) found two chairs in the office and one person touching the image edges in a 255 × 210 photo. Counts and class IDs matched on CPU and CUDA. Maximum absolute score errors were 0.000001 / 0.002180 on CPU and 0.001783 / 0.005532 on CUDA. All integer box edges matched except one 1 px difference on CUDA F16.
+
+On CUDA F16 a black 311 × 207 image returned zero detections. SAM ViT-B produced separate masks for the chairs (14,605 and 11,936 foreground pixels) and the person (9,801). Reusing one SAM session through the C API reproduced both CLI chair masks byte for byte.

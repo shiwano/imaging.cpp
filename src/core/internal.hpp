@@ -10,10 +10,11 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline, RFDetr };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect };
 
 inline Task task_for(Family family) {
+    if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
@@ -89,6 +90,7 @@ struct imaging_request {
     imaging_image mask{};
     imaging_image image{};
     Task task = Task::Estimate;
+    float score_threshold = 0.5f;
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
@@ -104,6 +106,7 @@ struct imaging_result {
     bool refine_foreground = false;
     int width, height;
     std::optional<LogitParams> logit_params;
+    std::vector<imaging_detection> detections;
     std::vector<float> depth, confidence, normal, points, embedding;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
@@ -163,6 +166,10 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
+namespace rf_detr {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+
 namespace anyline {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }

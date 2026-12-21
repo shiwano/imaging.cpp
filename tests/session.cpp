@@ -35,7 +35,13 @@ static int compare(const imaging_result *a, const imaging_result *b) {
         CHECK(imaging_result_info(a, name, &x) == IMAGING_OK);
         CHECK(imaging_result_info(b, name, &y) == IMAGING_OK);
         CHECK(x.format == y.format && x.width == y.width && x.height == y.height && x.channels == y.channels);
-        if (x.format == IMAGING_F32_MAP) {
+        if (x.format == IMAGING_DETECTIONS) {
+            const imaging_detection *m, *n;
+            size_t u, v;
+            CHECK(imaging_result_get_detections(a, name, &m, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_detections(b, name, &n, &v) == IMAGING_OK);
+            CHECK(u == v && u == size_t(x.width) && u > 0 && !std::memcmp(m, n, u * sizeof(*m)));
+        } else if (x.format == IMAGING_F32_MAP) {
             imaging_map m, n;
             CHECK(imaging_result_get_map(a, name, &m) == IMAGING_OK);
             CHECK(imaging_result_get_map(b, name, &n) == IMAGING_OK);
@@ -127,10 +133,11 @@ int main(int argc, char **argv) {
     bool denoise = imaging_model_supports(model, "image.denoise");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
-    if (segment || inpaint || embed || denoise || deblur || lineart) {
-        auto task = segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
+    bool detect = imaging_model_supports(model, "image.detect");
+    if (segment || inpaint || embed || denoise || deblur || lineart || detect) {
+        auto task = detect ? "image.detect" : segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
                     denoise ? "image.denoise" : lineart ? "image.lineart" : "image.deblur";
-        auto name = segment ? "mask" : embed ? "embedding" : "image";
+        auto name = detect ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
         mask[26] = 255;
@@ -139,6 +146,7 @@ int main(int argc, char **argv) {
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
+        if (detect) CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
         if (lineart) CHECK(imaging_request_set_int(req, "input_size", 65) == IMAGING_OK);
         if (denoise || deblur) {
             bool sidd = std::strstr(imaging_model_architecture(model), "sidd") != nullptr;
@@ -176,7 +184,33 @@ int main(int argc, char **argv) {
             CHECK(imaging_result_info(r, name, &info) == IMAGING_OK);
             const uint8_t *data;
             size_t bytes;
-            if (embed) {
+            if (detect) {
+                const imaging_detection *values;
+                size_t count;
+                CHECK(info.format == IMAGING_DETECTIONS && info.width > 0 && info.width <= 300);
+                CHECK(imaging_result_get_detections(r, "image", &values, &count) == IMAGING_ERR_NOT_AVAILABLE);
+                CHECK(imaging_result_get_detections(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
+                data = reinterpret_cast<const uint8_t *>(values);
+                bytes = count * sizeof(*values);
+                if (!i) {
+                    auto original = pixels;
+                    std::fill(pixels.begin(), pixels.end(), 0);
+                    imaging_result *changed = nullptr;
+                    CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+                    const imaging_detection *other;
+                    size_t n;
+                    CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK);
+                    CHECK(n != count || std::memcmp(data, other, bytes));
+                    imaging_result_free(changed);
+                    std::copy(original.begin(), original.end(), pixels.begin());
+                    CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
+                    CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+                    CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK && !other && !n);
+                    CHECK(imaging_result_info(changed, name, &info) == IMAGING_OK && !info.width);
+                    imaging_result_free(changed);
+                    CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+                }
+            } else if (embed) {
                 CHECK(info.format == IMAGING_F32_VECTOR && info.width > 0 && info.height == 1);
                 const float *values;
                 size_t count;

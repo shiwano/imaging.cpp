@@ -137,6 +137,23 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
+    if (first == "detections") {
+        require_new("detections.json");
+        const imaging_detection *data;
+        size_t count;
+        check(imaging_result_get_detections(result, "detections", &data, &count));
+        ofstream file(dir / "detections.json");
+        file.exceptions(ios::badbit | ios::failbit);
+        file << setprecision(9) << "[";
+        for (size_t i = 0; i < count; ++i) {
+            const auto &d = data[i];
+            file << (i ? ",\n" : "\n") << "  {\"box\":[" << d.x0 << ',' << d.y0 << ',' << d.x1 << ',' << d.y1
+                 << "],\"class_id\":" << d.class_id << ",\"score\":" << d.score << '}';
+        }
+        file << "\n]\n";
+        file.close();
+        return;
+    }
     if (first == "mask") {
         require_new("mask.png");
         write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
@@ -249,11 +266,12 @@ int main(int argc, char **argv) try {
     bool has_box = false;
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
+    optional<float> threshold;
     int trimap_radius = 0, tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N]] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -291,6 +309,13 @@ int main(int argc, char **argv) try {
         else if (key == "--refine-steps") refine_steps = value == "0" ? 0 : number(value);
         else if (key == "--tokens") tokens = number(value);
         else if (key == "--input-size") input_size = number(value);
+        else if (key == "--score-threshold") {
+            float score;
+            auto end = value.data() + value.size();
+            auto parsed = from_chars(value.data(), end, score);
+            if (parsed.ec != errc{} || parsed.ptr != end) throw invalid_argument("invalid score threshold");
+            threshold = score;
+        }
         else if (key == "--benchmark") benchmark = number(value);
         else if (key == "--backend") backend = value;
         else if (key == "--device") device = value;
@@ -321,6 +346,7 @@ int main(int argc, char **argv) try {
                     imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
                     imaging_model_supports(m, "image.embed") ? "image.embed" :
                     imaging_model_supports(m, "image.matte") ? "image.matte" :
+                    imaging_model_supports(m, "image.detect") ? "image.detect" :
                     imaging_model_supports(m, "image.lineart") ? "image.lineart" :
                     imaging_model_supports(m, "image.denoise") ? "image.denoise" :
                     imaging_model_supports(m, "image.deblur") ? "image.deblur" :
@@ -353,7 +379,8 @@ int main(int argc, char **argv) try {
         imaging_image gray{mask.data(), mask.size(), size_t(pixels.w), pixels.w, pixels.h, IMAGING_GRAY8};
         if (imaging_request_set_mask(req, &gray)) throw invalid_argument(imaging_last_error());
     }
-    if ((trimap_radius && imaging_request_set_int(req, "trimap_radius", trimap_radius)) ||
+    if ((threshold && imaging_request_set_score_threshold(req, *threshold)) ||
+        (trimap_radius && imaging_request_set_int(req, "trimap_radius", trimap_radius)) ||
         (refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
         (refine_steps >= 0 && imaging_request_set_int(req, "refine_steps", refine_steps)) ||
         (tokens && imaging_request_set_int(req, "tokens", tokens)) ||

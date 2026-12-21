@@ -31,6 +31,7 @@ cases = {
     "realesrgan-x4plus-anime-6b": sr,
     "realesr-general-x4v3": sr,
     "realesr-animevideov3": sr,
+    "rf-detr-nano": hf / "shiwano/rf-detr-gguf",
     "anyline": hf / "shiwano/anyline-gguf",
 }
 

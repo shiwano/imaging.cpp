@@ -36,7 +36,8 @@ typedef enum imaging_format {
     IMAGING_GRAY8,
     IMAGING_F32_MAP,
     IMAGING_F32_MATRIX,
-    IMAGING_F32_VECTOR
+    IMAGING_F32_VECTOR,
+    IMAGING_DETECTIONS
 } imaging_format;
 
 typedef enum imaging_depth_kind {
@@ -59,6 +60,12 @@ typedef struct imaging_output_info {
     int height;
     int channels;
 } imaging_output_info;
+
+typedef struct imaging_detection {
+    int x0, y0, x1, y1;
+    int class_id;
+    float score;
+} imaging_detection;
 
 typedef struct imaging_matrix {
     const float *data;
@@ -95,6 +102,7 @@ IMAGING_API imaging_status imaging_trim_pools(imaging_session *session);
 IMAGING_API imaging_status imaging_device_memory(const imaging_session *session, size_t *available, size_t *total);
 IMAGING_API imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out);
 IMAGING_API imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out);
+IMAGING_API imaging_status imaging_request_set_score_threshold(imaging_request *request, float threshold);
 IMAGING_API imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value);
 IMAGING_API imaging_status imaging_request_add_point(imaging_request *request, int x, int y, int foreground);
 IMAGING_API imaging_status imaging_request_set_box(imaging_request *request, int x0, int y0, int x1, int y1);
@@ -110,6 +118,7 @@ IMAGING_API const char *imaging_result_name(const imaging_result *result, size_t
 IMAGING_API imaging_status imaging_result_info(const imaging_result *result, const char *name, imaging_output_info *out);
 IMAGING_API imaging_status imaging_result_depth_kind(const imaging_result *result, imaging_depth_kind *out);
 IMAGING_API imaging_status imaging_result_get_map(const imaging_result *result, const char *name, imaging_map *out);
+IMAGING_API imaging_status imaging_result_get_detections(const imaging_result *result, const char *name, const imaging_detection **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale, float *logit_bias);
 IMAGING_API imaging_status imaging_result_get_image(const imaging_result *result, const char *name, imaging_image *out);

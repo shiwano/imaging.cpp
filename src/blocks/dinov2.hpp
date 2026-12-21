@@ -15,6 +15,9 @@ struct DINOv2 : Graph {
     int dim;
     Tensor rgb, position;
 
+    DINOv2(const Weights &m, int width, int height, int dim)
+        : Graph(m, width, height, 0, 0), dim(dim), rgb(nullptr), position(nullptr) {}
+
     DINOv2(const Weights &m, int width, int height, int cols, int rows, int dim, const string &prefix, bool resized = false)
         : Graph(m, width, height, cols, rows), dim(dim) {
         rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, resized ? 14 * w : width, resized ? 14 * h : height, 3);
@@ -59,10 +62,10 @@ struct DINOv2 : Graph {
     }
 
     Tensor attention(Tensor x, const string &name, Positions pos) {
-        int count = x->ne[1];
+        int count = x->ne[1], batch = x->ne[2];
         auto qkv = linear(c, model, x, name + ".qkv", 3 * dim);
         auto head = [&](int index) {
-            return ggml_view_3d(c, qkv, 64, count, dim / 64, qkv->nb[1], 64 * sizeof(float), index * dim * sizeof(float));
+            return ggml_view_4d(c, qkv, 64, count, dim / 64, batch, qkv->nb[1], 64 * sizeof(float), qkv->nb[2], index * dim * sizeof(float));
         };
         auto q = head(0), k = head(1);
         if (pos[0]) {
@@ -70,7 +73,7 @@ struct DINOv2 : Graph {
             k = rotate(norm(ggml_cont(c, k), name + ".k_norm", 1e-5f), pos);
         }
         auto values = scaled_dot_product_attention(c, q, k, head(2), 0.125f);
-        auto merged = ggml_cont_2d(c, ggml_permute(c, values, 0, 2, 1, 3), dim, count);
+        auto merged = ggml_cont_3d(c, ggml_permute(c, values, 0, 2, 1, 3), dim, count, batch);
         return linear(c, model, merged, name + ".proj", dim);
     }
 

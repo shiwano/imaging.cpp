@@ -12,6 +12,9 @@ def main():
     parser.add_argument("image", type=Path)
     parser.add_argument("--backend", default="cpu")
     parser.add_argument("--cli", type=Path)
+    parser.add_argument(
+        "--rf-detr-python", type=Path, default=root / ".venv-rf-detr/bin/python"
+    )
     parser.add_argument("--f16", action="store_true")
     parser.add_argument("--input-size", type=int, choices=(512, 1024))
     args = parser.parse_args()
@@ -22,6 +25,7 @@ def main():
     matte = [*standard, "--input-size", str(args.input_size or 512)]
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     cases = [
+        ("compare_rf_detr.py", standard),
         ("compare_anyline.py", standard),
         ("compare_moge.py", [*standard, "--trace"]),
         ("compare_vitmatte.py", matte),
@@ -35,7 +39,10 @@ def main():
         ("compare_vision.py", standard),
     ]
     for script, options in cases:
-        command = [sys.executable, tests / script, *options, *precision]
+        python = (
+            args.rf_detr_python if script == "compare_rf_detr.py" else sys.executable
+        )
+        command = [python, tests / script, *options, *precision]
         print(*command, flush=True)
         subprocess.run(command, check=True)
 

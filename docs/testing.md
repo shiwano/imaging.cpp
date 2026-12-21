@@ -27,10 +27,12 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. The command reuses matching checkouts and verifies the SHA-256 of BEN2 and BiRefNet sources. Comparison outputs go to `tests/reference/`.
 
-Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
+Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
 | Guide                                           | Directory relative to `../ggen/models/`                                     |
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| [RF-DETR Nano](models/rf_detr.md) checkpoint    | `huggingface.co/Roboflow/rf-detr-nano/`                                     |
+| RF-DETR Nano GGUF                               | `huggingface.co/shiwano/rf-detr-gguf/`                                      |
 | [MoGe-3](models/moge.md)                        | `huggingface.co/microsoft/moge-3-vitl/`                                     |
 | [MoGe-2](models/moge.md)                        | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
 | [ViTMatte-S](models/vitmatte.md) checkpoint     | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
@@ -98,6 +100,19 @@ python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
 ```
+
+### RF-DETR Nano
+
+Save `config.json` and `model.safetensors` from [9f20157](https://huggingface.co/Roboflow/rf-detr-nano/tree/9f201577d9415f0378084748d27e68586e6b3600). Use the Nix development shell (Python 3.14, PyTorch 2.12 and NumPy) with a separate environment for Transformers 5.
+
+```sh
+python -m venv --without-pip --system-site-packages .venv-rf-detr
+uv pip install --python .venv-rf-detr/bin/python pillow transformers==5.9.0 safetensors
+.venv-rf-detr/bin/python tests/compare_rf_detr.py input.jpg --backend cpu
+.venv-rf-detr/bin/python tests/compare_rf_detr.py input.jpg --backend cuda --f16 --sam
+```
+
+The test compares detection counts, COCO class IDs, integer box edges and scores above 0.5. `--sam` runs SAM ViT-B on each box and saves distinct, nonempty masks. Use `tests/regression.py --rf-detr-python PATH` to select another interpreter for this comparison.
 
 ### Anyline
 

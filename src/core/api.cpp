@@ -52,7 +52,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -61,7 +61,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
     return 0;
 }
 
-uint32_t imaging_abi_version() { return 0x10000; }
+uint32_t imaging_abi_version() { return 0x10001; }
 const char *imaging_build_version() { return IMAGING_VERSION; }
 const char *imaging_last_error() { return error; }
 
@@ -114,6 +114,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
             m.family = Family::DepthAnything3;
             depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
+        } else if (arch == "rf-detr-nano") {
+            m.family = Family::RFDetr;
+            rf_detr::build(m, 384, 384);
         } else if (arch == "anyline") {
             m.family = Family::Anyline;
             anyline::build(m, 64, 64);
@@ -254,6 +257,13 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
     });
 }
 
+imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
+    if (!r || r->task != Task::Detect || !(threshold >= 0 && threshold <= 1))
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.detect requires a score threshold in [0, 1]");
+    r->score_threshold = threshold;
+    return IMAGING_OK;
+}
+
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
     if (request && request->task == Task::Lineart && key && !std::strcmp(key, "input_size")) {
         if (value < 64 || value > 1280)
@@ -359,6 +369,7 @@ size_t imaging_result_count(const imaging_result *r) {
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::DepthAnything3) return da3_names[index];
+    if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
     if (r->family == Family::SigLIP) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
@@ -379,6 +390,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
+        else if (r->family == Family::RFDetr) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
         else if (r->family == Family::Anyline) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (!std::strcmp(name, "image")) *out = {IMAGING_RGB8, r->width, r->height, 3};
         else if (!std::strcmp(name, "intrinsics")) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
@@ -406,6 +418,15 @@ imaging_status imaging_result_get_logit_params(const imaging_result *r, float *l
     if (!r->logit_params) return fail(IMAGING_ERR_NOT_AVAILABLE, "no logit parameters");
     *logit_scale = r->logit_params->scale;
     *logit_bias = r->logit_params->bias;
+    return IMAGING_OK;
+}
+
+imaging_status imaging_result_get_detections(const imaging_result *r, const char *name, const imaging_detection **data, size_t *count) {
+    if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing detections output");
+    if (r->family != Family::RFDetr || std::strcmp(name, "detections"))
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown detections");
+    *data = r->detections.empty() ? nullptr : r->detections.data();
+    *count = r->detections.size();
     return IMAGING_OK;
 }
 

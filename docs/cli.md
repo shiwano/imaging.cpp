@@ -32,6 +32,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 
 | Option                                                     | Models                                                                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output), 0–1, default 0.5. Writes `detections.json`.                                                                               |
 | `--tokens N`                                               | [MoGe](models/moge.md)                                                                                                                                              |
 | `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                                                                                    |
 | `--input-size N`                                           | [Anyline](models/anyline.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) |

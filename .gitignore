@@ -2,6 +2,7 @@
 /.envrc
 /.venv/
 /.venv-moge3/
+/.venv-rf-detr/
 /.python-packages
 /result
 /result-*
