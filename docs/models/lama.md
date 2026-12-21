@@ -4,10 +4,10 @@ Fill a masked region. This example uses the mask from the [SAM quick start](sam.
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save [`big-lama-f16.gguf`](https://huggingface.co/shiwano/lama-gguf/resolve/main/big-lama-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/big-lama-f32.gguf -i input.png -o output/lama --mask output/sam/mask.png
+build/cpu/imaging-cli -m models/big-lama-f16.gguf -i input.png -o output/lama --mask output/sam/mask.png
 ```
 
 | Field             | Value           |

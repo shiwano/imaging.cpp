@@ -4,11 +4,14 @@ Estimate metric depth, surface normals, 3D points, and camera intrinsics from a 
 
 ## Quick start
 
-Run either command from the repository root with the [CPU build](../building.md) and the corresponding [converted weights](#convert-weights).
+Save the GGUF for your variant under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+
+- [`moge-2-vitl-normal-f16.gguf`](https://huggingface.co/shiwano/moge-gguf/resolve/main/moge-2-vitl-normal-f16.gguf)
+- [`moge-3-vitl-f16.gguf`](https://huggingface.co/shiwano/moge-gguf/resolve/main/moge-3-vitl-f16.gguf)
 
 ```sh
-build/cpu/imaging-cli -m models/moge-2-vitl-normal-f32.gguf -i input.png -o output/moge-2
-build/cpu/imaging-cli -m models/moge-3-vitl-f32.gguf -i input.png -o output/moge-3
+build/cpu/imaging-cli -m models/moge-2-vitl-normal-f16.gguf -i input.png -o output/moge-2
+build/cpu/imaging-cli -m models/moge-3-vitl-f16.gguf -i input.png -o output/moge-3
 ```
 
 Both models use the `image.estimate` task and return the same outputs.

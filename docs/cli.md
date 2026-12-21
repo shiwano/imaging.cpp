@@ -2,17 +2,9 @@
 
 [Build the CLI](building.md) and choose a [model](../README.md#supported-models). Run examples from the repository root.
 
-## Convert weights
+## Download weights
 
-Place the original checkpoint under `models/`. Each model guide lists the expected files and SHA-256 checksums.
-Run the conversion once per variant and precision. The converters refuse to overwrite an existing file.
-
-```sh
-python scripts/convert/depth_anything.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
-```
-
-The default is F32. With `--f16`, linear and convolution weights use F16. Biases, normalization parameters, and positional embeddings stay in F32.
-The runtime reads tensor types from the GGUF file.
+For the inference example, save [`depth-anything-v2-vits-f16.gguf`](https://huggingface.co/shiwano/depth-anything-gguf/resolve/main/depth-anything-v2-vits-f16.gguf) under `models/`.
 
 ## Run inference
 
@@ -47,6 +39,18 @@ The CLI selects the task from the GGUF architecture. It accepts one PNG or JPEG,
 | `--mask FILE`                                              | [LaMa](models/lama.md)                                                                             |
 
 Model guides describe accepted values, output filenames, and array layouts.
+
+## Convert weights
+
+Place the original checkpoint under `models/`. Each model guide lists the expected files and SHA-256 checksums.
+Run the conversion once per variant and precision. The converters refuse to overwrite an existing file.
+
+```sh
+python scripts/convert/depth_anything.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
+```
+
+The default is F32. With `--f16`, linear and convolution weights use F16. Biases, normalization parameters, and positional embeddings stay in F32.
+The runtime reads tensor types from the GGUF file.
 
 ## Benchmark
 

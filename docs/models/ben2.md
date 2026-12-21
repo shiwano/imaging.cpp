@@ -4,10 +4,10 @@ Remove the background and optionally refine foreground colors.
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save [`ben2-base-f16.gguf`](https://huggingface.co/shiwano/ben2-gguf/resolve/main/ben2-base-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/ben2-base-f32.gguf -i input.png -o output/ben2
+build/cpu/imaging-cli -m models/ben2-base-f16.gguf -i input.png -o output/ben2
 ```
 
 | Field             | Value         |

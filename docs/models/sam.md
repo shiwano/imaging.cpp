@@ -4,10 +4,10 @@ Segment a subject with points, a bounding box, or both. Adjust the example coord
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save [`sam-vit-base-f16.gguf`](https://huggingface.co/shiwano/sam-gguf/resolve/main/sam-vit-base-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/sam-vit-base-f32.gguf -i input.png -o output/sam --point 128,96 --negative-point 0,0 --box 32,16,192,160
+build/cpu/imaging-cli -m models/sam-vit-base-f16.gguf -i input.png -o output/sam --point 128,96 --negative-point 0,0 --box 32,16,192,160
 ```
 
 | Field             | Value           |

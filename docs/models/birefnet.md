@@ -4,10 +4,14 @@ Remove the background with BiRefNet_lite (Swin-T) or BiRefNet (Swin-L).
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save the GGUF for your variant under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+
+- [`birefnet-lite-f16.gguf`](https://huggingface.co/shiwano/birefnet-gguf/resolve/main/birefnet-lite-f16.gguf)
+- [`birefnet-f16.gguf`](https://huggingface.co/shiwano/birefnet-gguf/resolve/main/birefnet-f16.gguf)
 
 ```sh
-build/cpu/imaging-cli -m models/birefnet-lite-f32.gguf -i input.png -o output/birefnet
+build/cpu/imaging-cli -m models/birefnet-lite-f16.gguf -i input.png -o output/birefnet
+build/cpu/imaging-cli -m models/birefnet-f16.gguf -i input.png -o output/birefnet-standard
 ```
 
 | Field             | Value                       |
@@ -18,7 +22,7 @@ build/cpu/imaging-cli -m models/birefnet-lite-f32.gguf -i input.png -o output/bi
 
 ## Options
 
-Use `birefnet-f32.gguf` for the standard variant. Both variants use a square internal resolution of 1024 by default.
+Both variants use a square internal resolution of 1024 by default.
 Set `--input-size 512` or use `imaging_request_set_int(request, "input_size", 512)` to reduce workspace. At 512, some subjects can disappear entirely.
 
 ## Output

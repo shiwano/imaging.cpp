@@ -4,10 +4,10 @@ Estimate relative inverse depth. Larger values indicate closer objects.
 
 ## Quick start
 
-Build the [CPU CLI](../../README.md#building-from-source) and [convert the weights](#convert-weights) once. Save a photo as `input.png` in the repository root and run the following command.
+Save [`depth-anything-v2-vits-f16.gguf`](https://huggingface.co/shiwano/depth-anything-gguf/resolve/main/depth-anything-v2-vits-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/depth-anything-v2-vits-f32.gguf -i input.png -o output/depth_anything
+build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.png -o output/depth_anything
 ```
 
 Open `output/depth_anything/depth.png` for a preview. Use a new output directory for each run. The CLI refuses to overwrite existing results.

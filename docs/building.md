@@ -27,6 +27,8 @@ Use a separate build directory for each backend. Select the backend again at run
 | Vulkan  | `nix develop .#vulkan` | `-DGGML_VULKAN=ON` |
 | Metal   | `nix develop .#metal`  | `-DGGML_METAL=ON`  |
 
+Run CMake in the selected backend's Nix shell, including when rebuilding an existing build directory.
+
 ```sh
 nix develop .#cuda
 cmake -S . -B build/cuda -G Ninja -DCMAKE_BUILD_TYPE=Release -DIMAGING_BUILD_TESTS=ON -DGGML_CUDA=ON

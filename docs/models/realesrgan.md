@@ -4,10 +4,14 @@ Upscale a still image by 4× with SRVGGNetCompact.
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save the GGUF for your variant under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+
+- [`realesr-general-x4v3-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-general-x4v3-f16.gguf)
+- [`realesr-animevideov3-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-animevideov3-f16.gguf)
 
 ```sh
-build/cpu/imaging-cli -m models/realesr-general-x4v3-f32.gguf -i input.png -o output/realesrgan
+build/cpu/imaging-cli -m models/realesr-general-x4v3-f16.gguf -i input.png -o output/realesrgan
+build/cpu/imaging-cli -m models/realesr-animevideov3-f16.gguf -i input.png -o output/realesrgan-anime
 ```
 
 | Field             | Value                                                                                    |

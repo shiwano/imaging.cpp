@@ -4,10 +4,10 @@ Encode an image as a unit vector for cosine similarity.
 
 ## Quick start
 
-Run from the repository root with the [CPU build](../building.md) and [converted weights](#convert-weights).
+Save [`siglip-base-patch16-224-f16.gguf`](https://huggingface.co/shiwano/siglip-gguf/resolve/main/siglip-base-patch16-224-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/siglip-base-patch16-224-f32.gguf -i input.png -o output/siglip
+build/cpu/imaging-cli -m models/siglip-base-patch16-224-f16.gguf -i input.png -o output/siglip
 ```
 
 | Field             | Value                     |

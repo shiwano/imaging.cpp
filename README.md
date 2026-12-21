@@ -11,12 +11,12 @@ I built imaging.cpp so I could use all three in the same application without man
 ## How to use imaging.cpp
 
 - **For automatic setup**, use [`ggen run`](https://github.com/shiwano/ggen#shell). It downloads the model weights and selects a backend for your hardware.
-- **For local GGUF files**, [build `imaging-cli` from source](#building-from-source) to process PNG or JPEG images and [benchmark inference](docs/cli.md#benchmark).
+- **To run locally with `imaging-cli`**, [build it from source](#building-from-source) and [choose a model](#supported-models).
 - **To embed imaging.cpp in an application**, use the [C API](docs/api.md) to process images in memory and access masks, depth maps, and embeddings.
 
 ## Supported models
 
-All models support F32 and F16 GGUF weights. Follow the links in the table for checkpoints, conversion instructions, and examples.
+All models support F32 and F16 GGUF weights. Each model guide includes F16 downloads, CLI examples, and conversion instructions.
 
 | Family                                          | Task                              | Variants                          | Output                                                    |
 | ----------------------------------------------- | --------------------------------- | --------------------------------- | --------------------------------------------------------- |
@@ -45,7 +45,7 @@ cmake --build build/cpu
 ## Documentation
 
 - [Building](docs/building.md) (dependencies, Nix shells, and CMake options)
-- [CLI](docs/cli.md) (conversion, inference, and benchmarking)
+- [CLI](docs/cli.md) (downloads, inference, conversion, and benchmarking)
 - [C API](docs/api.md) (requests, result buffers, and session lifetime)
 - [Testing](docs/testing.md) (CTest, reference comparisons, and regression tests)
 - [Backend results](docs/backends.md) (accuracy, latency, and memory use)
