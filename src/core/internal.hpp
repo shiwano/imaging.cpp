@@ -10,10 +10,11 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart };
 
 inline Task task_for(Family family) {
+    if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
     if (family == Family::RealESRGAN) return Task::Upscale;
@@ -161,6 +162,9 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
+}
+namespace anyline {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace nafnet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels);

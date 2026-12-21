@@ -155,6 +155,7 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         require_new("image.png");
         if (mask) require_new("mask.png");
         write_png(dir / "image.png", {output_image.width, output_image.height, {}}, output_image.data,
+                  output_image.format == IMAGING_GRAY8 ? PNG_FORMAT_GRAY :
                   output_image.format == IMAGING_RGBA8 ? PNG_FORMAT_RGBA : PNG_FORMAT_RGB);
         if (mask) write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
         return;
@@ -320,6 +321,7 @@ int main(int argc, char **argv) try {
                     imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
                     imaging_model_supports(m, "image.embed") ? "image.embed" :
                     imaging_model_supports(m, "image.matte") ? "image.matte" :
+                    imaging_model_supports(m, "image.lineart") ? "image.lineart" :
                     imaging_model_supports(m, "image.denoise") ? "image.denoise" :
                     imaging_model_supports(m, "image.deblur") ? "image.deblur" :
                     imaging_model_supports(m, "image.upscale") ? "image.upscale" : "image.estimate";

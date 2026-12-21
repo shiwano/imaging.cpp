@@ -22,6 +22,7 @@ def main():
     matte = [*standard, "--input-size", str(args.input_size or 512)]
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     cases = [
+        ("compare_anyline.py", standard),
         ("compare_moge.py", [*standard, "--trace"]),
         ("compare_vitmatte.py", matte),
         ("compare_ben2.py", matte),

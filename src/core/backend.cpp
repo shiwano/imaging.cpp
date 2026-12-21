@@ -56,6 +56,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
+        case Family::Anyline: next = anyline::build(weights, width, height); break;
         case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
@@ -146,6 +147,15 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         int size = request.input_size ? request.input_size : 1024;
         prepare(result.width, result.height, size, size);
         plan->configure(*model, request);
+        return compute(request, request.image, result);
+    }
+    if (request.task == Task::Lineart) {
+        double scale = double(request.input_size ? request.input_size : 1280) / std::min(result.width, result.height);
+        result.width = int(std::nearbyint(result.width * scale));
+        result.height = int(std::nearbyint(result.height * scale));
+        if (std::max(result.width, result.height) > 16384)
+            throw std::invalid_argument("lineart output exceeds 16384 pixels per side");
+        prepare(result.width, result.height, 0, 0);
         return compute(request, request.image, result);
     }
     if (request.task == Task::Denoise || request.task == Task::Deblur) {

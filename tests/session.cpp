@@ -126,9 +126,10 @@ int main(int argc, char **argv) {
     bool embed = imaging_model_supports(model, "image.embed");
     bool denoise = imaging_model_supports(model, "image.denoise");
     bool deblur = imaging_model_supports(model, "image.deblur");
-    if (segment || inpaint || embed || denoise || deblur) {
+    bool lineart = imaging_model_supports(model, "image.lineart");
+    if (segment || inpaint || embed || denoise || deblur || lineart) {
         auto task = segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
-                    denoise ? "image.denoise" : "image.deblur";
+                    denoise ? "image.denoise" : lineart ? "image.lineart" : "image.deblur";
         auto name = segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
@@ -138,6 +139,7 @@ int main(int argc, char **argv) {
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
+        if (lineart) CHECK(imaging_request_set_int(req, "input_size", 65) == IMAGING_OK);
         if (denoise || deblur) {
             bool sidd = std::strstr(imaging_model_architecture(model), "sidd") != nullptr;
             CHECK(denoise == sidd && deblur != sidd);
@@ -182,12 +184,27 @@ int main(int argc, char **argv) {
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(float);
             } else {
-                CHECK(info.width == 23 && info.height == 17 && info.format == (segment ? IMAGING_GRAY8 : IMAGING_RGB8));
+                CHECK(info.width == (lineart ? 88 : 23) && info.height == (lineart ? 65 : 17));
+                CHECK(info.format == (segment || lineart ? IMAGING_GRAY8 : IMAGING_RGB8));
                 imaging_image output;
                 CHECK(imaging_result_get_image(r, name, &output) == IMAGING_OK);
                 data = output.data;
                 bytes = output.size;
-                CHECK(bytes == 23 * 17 * (segment ? 1 : 3));
+                CHECK(info.channels == (segment || lineart ? 1 : 3));
+                CHECK(output.width == info.width && output.height == info.height);
+                CHECK(output.format == info.format && output.stride == size_t(info.width * info.channels));
+                CHECK(bytes == output.stride * info.height);
+                if (lineart && i == 0) {
+                    auto original = pixels;
+                    std::fill(pixels.begin(), pixels.end(), 0);
+                    imaging_result *changed = nullptr;
+                    CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+                    imaging_image blank;
+                    CHECK(imaging_result_get_image(changed, name, &blank) == IMAGING_OK);
+                    CHECK(blank.size == bytes && std::memcmp(blank.data, data, bytes));
+                    imaging_result_free(changed);
+                    std::copy(original.begin(), original.end(), pixels.begin());
+                }
                 if (inpaint) {
                     for (int p = 0; p < 23 * 17; ++p)
                         if (p != 24) CHECK(!std::memcmp(data + p * 3, pixels.data() + p / 23 * 97 + p % 23 * 4, 3));

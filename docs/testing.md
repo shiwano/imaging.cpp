@@ -39,6 +39,8 @@ Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies]
 | [BiRefNet](models/birefnet.md)                  | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
 | BiRefNet-matting checkpoint                     | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
 | BiRefNet-matting GGUF                           | `huggingface.co/shiwano/birefnet-gguf/`                                     |
+| [Anyline](models/anyline.md) checkpoint         | `huggingface.co/TheMistoAI/MistoLine/Anyline/`                              |
+| Anyline GGUF                                    | `huggingface.co/shiwano/anyline-gguf/`                                      |
 | [NAFNet](models/nafnet.md) checkpoints          | `huggingface.co/nyanko7/nafnet-models/`                                     |
 | NAFNet GGUF                                     | `huggingface.co/shiwano/nafnet-gguf/`                                       |
 | [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
@@ -96,6 +98,15 @@ python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
 ```
+
+### Anyline
+
+```sh
+python tests/compare_anyline.py input.png --backend cpu
+python tests/compare_anyline.py input.png --backend cuda --f16
+```
+
+The reference runs TEDDetector and LineartStandardDetector from comfyui_controlnet_aux with MTEED.pth. With scikit-image 0.26, `max_size=35` removes components smaller than 36 voxels across the three channels. The comparison reports GRAY8 MAE and the fractions of all pixels missing or added at a threshold of 128. Use `--input-size` to change the short side.
 
 ### NAFNet
 

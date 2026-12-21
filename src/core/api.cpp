@@ -52,7 +52,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -114,6 +114,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
             m.family = Family::DepthAnything3;
             depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
+        } else if (arch == "anyline") {
+            m.family = Family::Anyline;
+            anyline::build(m, 64, 64);
         } else if (arch == "nafnet-sidd-width32" || arch == "nafnet-gopro-width32" ||
                    arch == "nafnet-sidd-width64" || arch == "nafnet-gopro-width64") {
             m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;
@@ -252,6 +255,12 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::Lineart && key && !std::strcmp(key, "input_size")) {
+        if (value < 64 || value > 1280)
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.lineart requires input_size 64 to 1280");
+        request->input_size = value;
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::Estimate && key && !std::strcmp(key, "refine_steps")) {
         if (value < 0 || request->input_size)
             return fail(IMAGING_ERR_INVALID_ARGUMENT, "refine_steps requires MoGe-3 and a nonnegative integer");
@@ -370,6 +379,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
+        else if (r->family == Family::Anyline) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (!std::strcmp(name, "image")) *out = {IMAGING_RGB8, r->width, r->height, 3};
         else if (!std::strcmp(name, "intrinsics")) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
         else if (!std::strcmp(name, "mask")) *out = {IMAGING_GRAY8, r->width, r->height, 1};
@@ -413,9 +423,9 @@ imaging_status imaging_result_get_image(const imaging_result *r, const char *nam
         return IMAGING_OK;
     }
     if (r->image.empty() || std::strcmp(name, "image")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown image");
-    bool rgba = task_for(r->family) == Task::Matte;
-    *out = {r->image.data(), r->image.size(), size_t(r->width) * (rgba ? 4 : 3), r->width, r->height,
-            rgba ? IMAGING_RGBA8 : IMAGING_RGB8};
+    imaging_output_info info{};
+    imaging_result_info(r, name, &info);
+    *out = {r->image.data(), r->image.size(), size_t(info.width) * info.channels, info.width, info.height, info.format};
     return IMAGING_OK;
 }
 imaging_status imaging_result_get_matrix(const imaging_result *r, const char *name, imaging_matrix *out) {

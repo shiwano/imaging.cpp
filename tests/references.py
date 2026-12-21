@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "controlnet_aux": (
+        "Fannovel16/comfyui_controlnet_aux",
+        "31f5a0558a8453ba1305d5fc10b4f75ed8f82b7c",
+    ),
     "sam2": ("facebookresearch/sam2", "2b90b9f5ceec907a1c18123530e92e794ad901a4"),
     "moge": ("microsoft/MoGe", "7ff472ddecc2f05fa2efc5396337b3e0de5f7247"),
     "da3": (

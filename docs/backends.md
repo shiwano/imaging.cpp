@@ -190,3 +190,23 @@ WSL2, 16 threads, CPU fallback off. Median of three runs after one warm-up with 
 | RTX 5090, CUDA             | F16  |       24.23 |             474 |            1276 |
 
 [Reference comparison](testing.md#vitmatte-s) against Transformers 4.57.3 on the same photo resized to 485 × 379 with an elliptical mask. At 512 px, unknown-region alpha MAE (0–255) was 0.2422 / 0.2476 on CPU and 0.2481 / 0.3422 on CUDA (F32 / F16). CUDA F16 at 1024 px measured 0.2756. Direct trimaps and binary masks with radius 10 produced identical alpha. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.
+
+### Anyline
+
+WSL2, 10 threads, CPU fallback off. Median of three runs after one warm-up on `02_Office.jpg` (900 × 598 → 1926 × 1280). Workspace excludes weights. Peak RSS covers the CLI process and peak VRAM covers the entire device.
+
+| Backend                | GGUF | Median (ms) | Workspace (MiB) | Peak RSS (MiB) | Peak VRAM (MiB) |
+| ---------------------- | ---- | ----------: | --------------: | -------------: | --------------: |
+| Ryzen AI MAX+ 395, CPU | F32  |     2749.96 |           823.4 |            893 |               — |
+| Ryzen AI MAX+ 395, CPU | F16  |     3296.55 |           707.2 |           1475 |               — |
+| RTX 5090, CUDA         | F32  |      185.05 |           823.4 |            652 |            1489 |
+| RTX 5090, CUDA         | F16  |      180.38 |           707.2 |            551 |            1411 |
+
+[Reference comparison](testing.md#anyline) at 1280 px short side. MAE uses GRAY8 values (0–255).
+
+| Input            | CPU MAE (F32 / F16) | CUDA MAE (F32 / F16) | CUDA F16 missing / added at 128 |
+| ---------------- | ------------------: | -------------------: | ------------------------------: |
+| `02_Office.jpg`  |     0.0016 / 0.0143 |      0.0132 / 0.0389 |               0.0048% / 0.0077% |
+| `08_CatGirl.png` |     0.0016 / 0.0136 |      0.0135 / 0.0437 |               0.0055% / 0.0081% |
+
+Each 8-connected group of missing or added pixels on CUDA F16 contained at most two pixels. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.

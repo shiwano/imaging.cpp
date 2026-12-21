@@ -63,6 +63,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
 | `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                               | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image` (RGB8, 2× or 4× per axis)                 |
@@ -95,7 +96,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | --------------------------------- | ------------------------------------------------ |
 | `imaging_result_get_map`          | Float32 HWC depth, confidence, normals or points |
 | `imaging_result_depth_kind`       | Metric Z or relative Z                           |
-| `imaging_result_get_image`        | RGB8 or RGBA8 image, or GRAY8 mask               |
+| `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
 | `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
 | `imaging_result_get_vector`       | Float pointer and element count                  |
 | `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
