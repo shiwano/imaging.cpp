@@ -164,3 +164,16 @@ F16, WSL2, 16 threads, CPU fallback off. First run measures `imaging_session_run
 | RTX 5090, CUDA             | Hiera Tiny |          72.09 |                        55.07 |          82.8 |           346.4 |
 
 On CUDA, the initial box selected 32,585 pixels with ViT-B and 27,772 with Hiera Tiny (mask IoU 0.7794). Hiera Tiny passed `test-session` in F32 and F16 on Linux CPU and CUDA. Windows ROCm and Vulkan remain untested for Hiera Tiny.
+
+### ViTMatte-S
+
+WSL2, 16 threads, CPU fallback off. Median of three runs after one warm-up with [zidane.jpg](https://github.com/ultralytics/yolov5/blob/master/data/images/zidane.jpg) (1280 × 720), a centered rectangular binary mask, radius 10 and 512 px input. Workspace excludes weights. Peak VRAM covers the entire device.
+
+| Backend                    | GGUF | Median (ms) | Workspace (MiB) | Peak VRAM (MiB) |
+| -------------------------- | ---- | ----------: | --------------: | --------------: |
+| Ryzen AI MAX+ 395, AVX-512 | F32  |      646.50 |             780 |               — |
+| Ryzen AI MAX+ 395, AVX-512 | F16  |      684.31 |             474 |               — |
+| RTX 5090, CUDA             | F32  |       25.67 |             780 |            1626 |
+| RTX 5090, CUDA             | F16  |       24.23 |             474 |            1276 |
+
+[Reference comparison](testing.md#vitmatte-s) against Transformers 4.57.3 on the same photo resized to 485 × 379 with an elliptical mask. At 512 px, unknown-region alpha MAE (0–255) was 0.2422 / 0.2476 on CPU and 0.2481 / 0.3422 on CUDA (F32 / F16). CUDA F16 at 1024 px measured 0.2756. Direct trimaps and binary masks with radius 10 produced identical alpha. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.

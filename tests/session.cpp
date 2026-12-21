@@ -195,7 +195,8 @@ int main(int argc, char **argv) {
     }
     if (imaging_model_supports(model, "image.matte")) {
         auto arch = imaging_model_architecture(model);
-        CHECK(!std::strcmp(arch, "ben2-base") || !std::strcmp(arch, "birefnet-lite") ||
+        bool vitmatte = !std::strcmp(arch, "vitmatte-small-composition-1k");
+        CHECK(vitmatte || !std::strcmp(arch, "ben2-base") || !std::strcmp(arch, "birefnet-lite") ||
               !std::strcmp(arch, "birefnet") || !std::strcmp(arch, "birefnet-matting"));
         CHECK(!imaging_model_supports(model, "image.estimate"));
         std::vector<uint8_t> pixels(97 * 17);
@@ -204,6 +205,17 @@ int main(int argc, char **argv) {
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_task("image.matte", &img, &req) == IMAGING_OK);
         CHECK(imaging_request_set_int(req, "input_size", 512) == IMAGING_OK);
+        std::vector<uint8_t> trimap(25 * 17, 128);
+        imaging_image gray{trimap.data(), trimap.size(), 25, 23, 17, IMAGING_GRAY8};
+        if (vitmatte) {
+            imaging_result *invalid = nullptr;
+            CHECK(imaging_session_run(session, req, &invalid) == IMAGING_ERR_INVALID_ARGUMENT);
+            CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
+            trimap[0] = 1;
+            CHECK(imaging_session_run(session, req, &invalid) == IMAGING_ERR_INVALID_ARGUMENT);
+            trimap[0] = 0;
+            trimap[25] = 255;
+        }
         CHECK(verify(req) == 0);
         imaging_result *first, *next;
         CHECK(imaging_session_run(session, req, &first) == IMAGING_OK);
@@ -225,6 +237,7 @@ int main(int argc, char **argv) {
         CHECK(imaging_result_get_image(next, "mask", &b) == IMAGING_OK);
         auto mask = a.data;
         CHECK(std::equal(mask, mask + 23 * 17, b.data));
+        if (vitmatte) CHECK(mask[0] == 0 && mask[23] == 255);
         for (int i = 0; i < 23 * 17; ++i) {
             CHECK(output.data[i * 4 + 3] == mask[i]);
             CHECK(!std::memcmp(output.data + i * 4, pixels.data() + i / 23 * 97 + i % 23 * 4, 3));

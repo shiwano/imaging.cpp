@@ -30,6 +30,7 @@ set(IMAGING_SOURCES
     src/models/nafnet/model.cpp
     src/models/realesrgan/model.cpp
     src/models/birefnet/model.cpp
+    src/models/vitmatte/model.cpp
     src/models/ben2/model.cpp
     src/models/ben2/foreground.cpp
     src/io/lanczos.cpp

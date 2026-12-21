@@ -1,5 +1,5 @@
 // SAM 2 adapted for ggml from Meta Platforms, Inc. and affiliates.
-#include "blocks/transformer.hpp"
+#include "blocks/vitdet.hpp"
 #include "blocks/conv.hpp"
 #include "io/image.hpp"
 #include <algorithm>
@@ -8,48 +8,11 @@ namespace sam {
 namespace {
 using std::to_string;
 
-struct SAM : imaging::Transformer {
+struct SAM : imaging::ViTDet {
     T rgb, prompts, grid, logits;
     int rw, rh;
     bool hiera;
     T high0 = nullptr, high1 = nullptr;
-
-    T windows(T x, bool reverse) {
-        if (reverse) {
-            auto y = ggml_reshape_4d(c, x, 768 * 14, 14, 5, 5);
-            y = ggml_cont_3d(c, ggml_permute(c, y, 0, 2, 1, 3), 768, 70, 70);
-            return ggml_cont_2d(c, ggml_view_3d(c, y, 768, 64, 64, y->nb[1], y->nb[2], 0), 768, 4096);
-        }
-        auto y = ggml_pad(c, ggml_reshape_3d(c, x, 768, 64, 64), 0, 6, 6, 0);
-        y = ggml_reshape_4d(c, y, 768 * 14, 5, 14, 5);
-        return ggml_cont_2d(c, ggml_permute(c, y, 0, 2, 1, 3), 768, 70 * 70);
-    }
-
-    T vision_attention(T x, const string &name, int n) {
-        int count = n * n, batches = n == 64 ? 1 : 25;
-        auto qkv = linear(x, name + ".qkv", 3 * 768);
-        auto head = [&](int i) {
-            return ggml_view_4d(c, qkv, 64, count, 12, batches, qkv->nb[1], 64 * sizeof(float),
-                                count * qkv->nb[1], i * 768 * sizeof(float));
-        };
-        auto q = head(0);
-        auto scores = ggml_scale(c, ggml_mul_mat(c, head(1), q), 0.125f);
-        scores = ggml_reshape_4d(c, scores, n, n, count, 12 * batches);
-        auto query = ggml_cont_4d(c, q, 64, n, n, 12 * batches);
-        for (bool vertical : {false, true}) {
-            auto tab = model.tensor(name + (vertical ? ".rel_pos_h" : ".rel_pos_w"), 64, n, n);
-            auto table = ggml_reshape_4d(c, tab, 64, n, 1, n);
-            auto src = vertical ? ggml_permute(c, query, 0, 1, 3, 2) : ggml_permute(c, query, 0, 3, 1, 2);
-            auto rel = ggml_mul_mat(c, table, src);
-            rel = vertical ? ggml_permute(c, rel, 0, 1, 3, 2) : ggml_permute(c, rel, 0, 2, 3, 1);
-            rel = ggml_cont_4d(c, rel, vertical ? 1 : n, vertical ? n : 1, count, 12 * batches);
-            scores = ggml_add(c, scores, rel);
-        }
-        auto prob = ggml_soft_max(c, ggml_reshape_4d(c, scores, count, count, 12, batches));
-        auto y = ggml_mul_mat(c, ggml_cont(c, ggml_transpose(c, head(2))), prob);
-        y = ggml_cont_2d(c, ggml_permute(c, y, 0, 2, 1, 3), 768, count * batches);
-        return linear(y, name + ".proj", 768);
-    }
 
     T encode() {
         auto pos = model.tensor("pos_embed", 768, 64, 64);
@@ -58,9 +21,9 @@ struct SAM : imaging::Transformer {
             string p = "layers." + to_string(i);
             bool global = i % 3 == 2;
             auto y = norm(x, p + ".layer_norm1");
-            if (!global) y = windows(y, false);
+            if (!global) y = windows(y, 64, false);
             y = vision_attention(y, p + ".attn", global ? 64 : 14);
-            x = ggml_add(c, x, global ? y : windows(y, true));
+            x = ggml_add(c, x, global ? y : windows(y, 64, true));
             y = linear(norm(x, p + ".layer_norm2"), p + ".mlp.lin1", 3072);
             x = ggml_add(c, x, linear(ggml_gelu_erf(c, y), p + ".mlp.lin2", 768));
         }
@@ -187,7 +150,7 @@ struct SAM : imaging::Transformer {
     }
 
     SAM(const Weights &model, int width, int height, int count, bool hiera)
-        : Transformer(model, width, height, count, 0), hiera(hiera) {
+        : ViTDet(model, width, height, count, 0), hiera(hiera) {
         double scale = 1024. / std::max(width, height);
         rw = std::max(1, int(width * scale + .5));
         rh = std::max(1, int(height * scale + .5));

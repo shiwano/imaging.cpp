@@ -248,11 +248,11 @@ int main(int argc, char **argv) try {
     bool has_box = false;
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
-    int tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
+    int trimap_radius = 0, tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N]] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -277,6 +277,7 @@ int main(int argc, char **argv) try {
         if (key == "-m" || key == "--model") model = value;
         else if (key == "-i" || key == "--input") input = value;
         else if (key == "-o" || key == "--output") output = value;
+        else if (key == "--trimap-radius") trimap_radius = number(value);
         else if (key == "--mask") mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
             auto p = coordinates<2>(value);
@@ -331,8 +332,9 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
     if (imaging_model_supports(m, "image.segment") && !has_box && points.empty())
         throw invalid_argument("SAM requires a point or box");
-    if (imaging_model_supports(m, "image.inpaint") != !mask_path.empty())
-        throw invalid_argument("--mask is required exclusively for inpainting");
+    bool vitmatte = string(imaging_model_architecture(m)) == "vitmatte-small-composition-1k";
+    if ((imaging_model_supports(m, "image.inpaint") || vitmatte) != !mask_path.empty())
+        throw invalid_argument("--mask is required exclusively for LaMa and ViTMatte");
     for (auto p : points)
         if (imaging_request_add_point(req, p[0], p[1], p[2])) throw invalid_argument(imaging_last_error());
     if (has_box && imaging_request_set_box(req, box[0], box[1], box[2], box[3]))
@@ -349,7 +351,8 @@ int main(int argc, char **argv) try {
         imaging_image gray{mask.data(), mask.size(), size_t(pixels.w), pixels.w, pixels.h, IMAGING_GRAY8};
         if (imaging_request_set_mask(req, &gray)) throw invalid_argument(imaging_last_error());
     }
-    if ((refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
+    if ((trimap_radius && imaging_request_set_int(req, "trimap_radius", trimap_radius)) ||
+        (refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
         (refine_steps >= 0 && imaging_request_set_int(req, "refine_steps", refine_steps)) ||
         (tokens && imaging_request_set_int(req, "tokens", tokens)) ||
         (input_size && imaging_request_set_int(req, "input_size", input_size)))

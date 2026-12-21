@@ -23,6 +23,7 @@ def main():
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     cases = [
         ("compare_moge.py", [*standard, "--trace"]),
+        ("compare_vitmatte.py", matte),
         ("compare_ben2.py", matte),
         ("compare_ben2.py", [*matte, "--refine-foreground"]),
         ("compare_birefnet.py", birefnet),

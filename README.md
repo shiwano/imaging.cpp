@@ -24,6 +24,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes F16 downl
 | [Depth Anything 3](docs/models/depth_anything3.md) | 3D geometry estimation            | Small, Base                       | Relative Z depth, confidence, 3D points, camera intrinsics |
 | [BEN2](docs/models/ben2.md)                        | Background removal                | Base                              | RGBA image and alpha mask                                  |
 | [BiRefNet](docs/models/birefnet.md)                | Background removal                | Standard, Lite, Matting           | RGBA image and alpha mask                                  |
+| [ViTMatte](docs/models/vitmatte.md)                | Matting with a trimap or mask     | Small, Composition-1k             | RGBA image and alpha mask                                  |
 | [SAM](docs/models/sam.md)                          | Segmentation with points or a box | ViT-B, SAM 2.1 Hiera Tiny         | Binary mask                                                |
 | [LaMa](docs/models/lama.md)                        | Inpainting                        | big-lama                          | RGB image                                                  |
 | [NAFNet](docs/models/nafnet.md)                    | Denoising and deblurring          | SIDD and GoPro, width32 / width64 | RGB image at the input resolution                          |

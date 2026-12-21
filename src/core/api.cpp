@@ -126,6 +126,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "birefnet-lite" || arch == "birefnet" || arch == "birefnet-matting") {
             m.family = Family::BiRefNet;
             birefnet::build(m, 32, 32, 512, arch);
+        } else if (arch == "vitmatte-small-composition-1k") {
+            m.family = Family::ViTMatte;
+            for (int size : {512, 1024}) vitmatte::build(m, 32, 32, size);
         } else if (arch == "ben2-base") {
             m.family = Family::BEN2;
             ben2::build(m, 32, 32, 512);
@@ -257,6 +260,11 @@ imaging_status imaging_request_set_int(imaging_request *request, const char *key
     if (!request || (request->task != Task::Estimate && request->task != Task::Matte) || !key || value < 1)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid request parameter");
     if (request->task == Task::Matte) {
+        if (!std::strcmp(key, "trimap_radius")) {
+            if (value > 16384) return fail(IMAGING_ERR_INVALID_ARGUMENT, "trimap_radius exceeds 16384");
+            request->trimap_radius = value;
+            return IMAGING_OK;
+        }
         if (std::strcmp(key, "input_size") || (value != 512 && value != 1024))
             return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.matte requires input_size 512 or 1024");
         request->input_size = value;
@@ -303,7 +311,7 @@ imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x
 }
 
 imaging_status imaging_request_set_mask(imaging_request *r, const imaging_image *mask) {
-    if (!r || r->task != Task::Inpaint || !mask || !mask->data || mask->format != IMAGING_GRAY8 ||
+    if (!r || (r->task != Task::Inpaint && r->task != Task::Matte) || !mask || !mask->data || mask->format != IMAGING_GRAY8 ||
         mask->width != r->image.width || mask->height != r->image.height || mask->stride < size_t(mask->width) ||
         mask->size < size_t(mask->width) || (mask->size - mask->width) / mask->stride < size_t(mask->height - 1))
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a GRAY8 mask matching the image");

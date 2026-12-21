@@ -9,14 +9,14 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, BiRefNet, SAM, LaMa, SigLIP };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur };
 
 inline Task task_for(Family family) {
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
     if (family == Family::RealESRGAN) return Task::Upscale;
-    if (family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
+    if (family == Family::ViTMatte || family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
     if (family == Family::SAM) return Task::Segment;
     if (family == Family::LaMa) return Task::Inpaint;
     if (family == Family::SigLIP) return Task::Embed;
@@ -84,6 +84,7 @@ struct imaging_request {
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
+    int trimap_radius = 0;
     bool refine_foreground = false;
 };
 
@@ -142,6 +143,9 @@ std::unique_ptr<Graph> build(const Weights &, const Config &, int width, int hei
 }
 namespace birefnet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size, const std::string &arch);
+}
+namespace vitmatte {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);

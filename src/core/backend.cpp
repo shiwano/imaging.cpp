@@ -69,6 +69,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
             break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
+        case Family::ViTMatte: next = vitmatte::build(weights, width, height, cols); break;
         case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
     }
     install(std::move(next), supports);
@@ -136,9 +137,15 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::Matte) {
         if (request.refine_foreground && model->family != Family::BEN2)
             throw std::invalid_argument("refine_foreground requires BEN2");
+        if (model->family == Family::ViTMatte) {
+            if (!request.mask.data) throw std::invalid_argument("ViTMatte requires a trimap");
+        } else if (request.mask.data || request.trimap_radius) {
+            throw std::invalid_argument("matting with a mask requires ViTMatte");
+        }
         result.refine_foreground = request.refine_foreground;
         int size = request.input_size ? request.input_size : 1024;
         prepare(result.width, result.height, size, size);
+        plan->configure(*model, request);
         return compute(request, request.image, result);
     }
     if (request.task == Task::Denoise || request.task == Task::Deblur) {

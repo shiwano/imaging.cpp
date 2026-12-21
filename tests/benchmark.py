@@ -20,6 +20,7 @@ cases = {
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
+    "vitmatte-small-composition-1k": hf / "shiwano/vitmatte-gguf",
     "ben2-base": hf / "PramaLLC/BEN2",
     "nafnet-sidd-width32": hf / "shiwano/nafnet-gguf",
     "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
@@ -105,15 +106,20 @@ def main():
                     "--benchmark",
                     str(args.runs),
                 ]
-                if name == "ben2-base":
+                if name in ("ben2-base", "vitmatte-small-composition-1k"):
                     command += ["--input-size", "512"]
-                if name in ("sam-vit-base", "sam2.1-hiera-tiny", "big-lama"):
+                if name in (
+                    "sam-vit-base",
+                    "sam2.1-hiera-tiny",
+                    "big-lama",
+                    "vitmatte-small-composition-1k",
+                ):
                     from PIL import Image, ImageDraw
 
                     with Image.open(args.image) as image:
                         w, h = image.size
                     box = (w // 4, h // 4, w - w // 4, h - h // 4)
-                    if name != "big-lama":
+                    if name.startswith("sam"):
                         command += ["--box", ",".join(map(str, box))]
                     else:
                         path = Path(directory) / "input-mask.png"
@@ -123,6 +129,8 @@ def main():
                         )
                         mask.save(path)
                         command += ["--mask", path]
+                        if name.startswith("vitmatte"):
+                            command += ["--trimap-radius", "10"]
                 print(weights.stem, end=" ", flush=True)
                 measure(command, args.backend == "cuda")
 

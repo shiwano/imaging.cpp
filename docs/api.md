@@ -56,18 +56,20 @@ For `text.embed`, call `imaging_request_create_for_text("text.embed", text, size
 
 Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
 
-| Task             | Models                                                 | Result names                                      |
-| ---------------- | ------------------------------------------------------ | ------------------------------------------------- |
-| `image.estimate` | [MoGe](models/moge.md)                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
-| `image.estimate` | [Depth Anything 3](models/depth_anything3.md)          | `depth`, `confidence`, `points`, `intrinsics`     |
-| `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) | `image`, `mask`                                   |
-| `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)               | `mask`                                            |
-| `image.inpaint`  | [LaMa](models/lama.md)                                 | `image`                                           |
-| `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                        | `image`                                           |
-| `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                       | `image`                                           |
-| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                    | `image`                                           |
-| `image.embed`    | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |
-| `text.embed`     | [SigLIP 2](models/siglip.md)                           | `embedding`                                       |
+| Task             | Models                                                                                 | Result names                                      |
+| ---------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `image.estimate` | [MoGe](models/moge.md)                                                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
+| `image.estimate` | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
+| `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
+| `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                               | `mask`                                            |
+| `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
+| `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
+| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md)                                                    | `image`                                           |
+| `image.embed`    | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
+| `text.embed`     | [SigLIP 2](models/siglip.md)                                                           | `embedding`                                       |
+
+For ViTMatte, call `imaging_request_set_mask` with an `IMAGING_GRAY8` trimap (0/128/255) matching the input size. For a binary SAM mask, also set [`trimap_radius`](models/vitmatte.md#inputs). Keep the SAM result alive through the ViTMatte run when passing its mask directly.
 
 ## Progress and cancellation
 
