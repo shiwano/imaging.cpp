@@ -1,0 +1,116 @@
+import hashlib
+import subprocess
+import tempfile
+from pathlib import Path
+from urllib.request import urlopen
+
+upstream = Path(__file__).resolve().parent / "upstream"
+repositories = {
+    "moge": ("microsoft/MoGe", "7ff472ddecc2f05fa2efc5396337b3e0de5f7247"),
+    "da": (
+        "DepthAnything/Depth-Anything-V2",
+        "a561b849ebae10a6f5ef49e26c83cbbcd36c71bf",
+    ),
+    "da3": (
+        "ByteDance-Seed/Depth-Anything-3",
+        "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4",
+    ),
+    "utils3d": (
+        "EasternJournalist/utils3d-moge",
+        "62f09d58509485564e24d5d9f6aac9ee9ebc0c37",
+    ),
+    "flex": ("JeffreyXiang/FlexGEMM", "b2fadb29d41846c7981ade6801ffc689fae119cf"),
+    "realesrgan": ("xinntao/Real-ESRGAN", "a4abfb2979a7bbff3f69f58f58ae324608821e27"),
+}
+
+config_hash = "e7b8c2a74f6cea6a59553d517f71d47f2c1d90e670a13416af17c25fe2f3dc52"
+matte = {
+    "PramaLLC/BEN2": (
+        "e48a20765fb421d19dcdb0bf3cc61e802ca5ec8f",
+        {"BEN2.py": "16e6132faefc112ea97072b93df40c847a33aad7c04a2e578b417e9ebb6094a7"},
+    ),
+    "ZhengPeng7/BiRefNet": (
+        "ee8863f3d5a45cee9a24359528309b5b8b8ced06",
+        {
+            "birefnet.py": "208771ae626f653d64128fbf2d6ac9f8e645c5cc5e286258a73ec3322bbfe5ef",
+            "BiRefNet_config.py": config_hash,
+        },
+    ),
+    "ZhengPeng7/BiRefNet_lite": (
+        "2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc",
+        {
+            "birefnet.py": "af8568b5be406bf4d2a68a7ed6d72e40f73b37a1fb6fc9ebd71b5b3cbcd069c9",
+            "BiRefNet_config.py": config_hash,
+        },
+    ),
+}
+
+
+def sha256(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def checkout(path, repo, revision):
+    if path.exists():
+        if not (path / ".git").exists():
+            raise ValueError(f"Expected a Git checkout at {path}")
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=path, text=True
+        )
+        if head.strip() != revision:
+            raise ValueError(f"Expected {revision} at {path}, found {head.strip()}")
+        if subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=path
+        ):
+            raise ValueError(f"Local changes in {path}")
+        return
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        clone = Path(temp) / path.name
+        subprocess.run(["git", "init", "-q", clone], check=True)
+        subprocess.run(
+            ["git", "remote", "add", "origin", f"https://github.com/{repo}.git"],
+            cwd=clone,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "fetch", "--depth=1", "origin", revision], cwd=clone, check=True
+        )
+        subprocess.run(
+            ["git", "checkout", "-q", "--detach", revision], cwd=clone, check=True
+        )
+        clone.rename(path)
+
+
+def matte_source(repo, download=False):
+    revision, files = matte[repo]
+    directory = upstream / "matte" / Path(repo).name
+    for name, digest in files.items():
+        path = directory / name
+        if download and not path.exists():
+            directory.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=directory) as temp:
+                target = Path(temp) / name
+                with urlopen(
+                    f"https://huggingface.co/{repo}/resolve/{revision}/{name}",
+                    timeout=60,
+                ) as response:
+                    target.write_bytes(response.read())
+                if sha256(target) != digest:
+                    raise ValueError(f"Invalid download for {path}")
+                target.rename(path)
+        elif sha256(path) != digest:
+            raise ValueError(f"Unexpected reference revision at {path}")
+    return directory
+
+
+def main():
+    upstream.mkdir(exist_ok=True)
+    for name, (repo, revision) in repositories.items():
+        checkout(upstream / name, repo, revision)
+    for repo in matte:
+        matte_source(repo, download=True)
+
+
+if __name__ == "__main__":
+    main()

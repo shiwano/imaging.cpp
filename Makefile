@@ -1,6 +1,6 @@
 BACKEND ?= cpu
 BUILD_DIR := build/$(BACKEND)
-IMAGE ?= build/research/moge/example_images/02_Office.jpg
+IMAGE ?= tests/upstream/moge/example_images/02_Office.jpg
 PYTHON ?= python
 
 backend_cpu := -DGGML_METAL=OFF
@@ -13,7 +13,7 @@ ifeq ($(backend_$(BACKEND)),)
 $(error Unknown BACKEND '$(BACKEND)'. Choose cpu, cuda, rocm, vulkan or metal)
 endif
 
-.PHONY: build help init configure test run session regression benchmark clean
+.PHONY: build help init setup-references configure test run session regression benchmark clean
 
 build: configure
 	cmake --build "$(BUILD_DIR)"
@@ -21,6 +21,7 @@ build: configure
 help:
 	@echo 'Run make in the development shell for BACKEND=cpu (default), cuda, rocm, vulkan or metal.'
 	@echo '  make init                             Initialize the ggml submodule'
+	@echo '  make setup-references                 Fetch pinned sources into tests/upstream'
 	@echo '  make configure                        Configure CMake with optional CMAKE_ARGS'
 	@echo '  make build                            Build the library, CLI and tests (default)'
 	@echo '  make test BACKEND=cuda                Build and run CTest'
@@ -29,11 +30,14 @@ help:
 	@echo '  make session MODEL=models/model.gguf  Run C API session checks'
 	@echo '  make regression ARGS="--f16"          Run reference comparisons'
 	@echo '  make benchmark ARGS="--runs 10"       Benchmark F32 and F16 on CPU or CUDA'
-	@echo '  make clean                            Clean build outputs for this backend'
+	@echo '  make clean                            Remove the entire build/ directory for all backends'
 	@echo 'Regression and benchmark input: IMAGE=$(IMAGE)'
 
 init:
 	git submodule update --init external/ggml
+
+setup-references:
+	$(PYTHON) tests/references.py
 
 configure: $(BUILD_DIR)/build.ninja
 
@@ -58,4 +62,4 @@ regression benchmark: build
 	$(PYTHON) tests/$@.py "$(IMAGE)" --backend $(BACKEND) $(ARGS)
 
 clean:
-	@if test -f "$(BUILD_DIR)/build.ninja"; then cmake --build "$(BUILD_DIR)" --target clean; fi
+	cmake -E rm -rf build

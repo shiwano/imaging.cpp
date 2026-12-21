@@ -1,11 +1,15 @@
 /.direnv/
 /.envrc
+/.venv/
+/.venv-moge3/
+/.python-packages
 /result
 /result-*
 /build*/
 /compile_commands.json
 /models/
 /tests/reference/
+/tests/upstream/
 *.gguf
 *.safetensors
 *.pt

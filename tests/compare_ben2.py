@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import importlib.util
 import json
 import subprocess
@@ -9,23 +8,15 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
+from references import matte_source, sha256
 from safetensors.torch import load_file
 
 root = Path(__file__).resolve().parents[1]
 models = root.parent / "ggen/models/huggingface.co/PramaLLC/BEN2"
-source = root / "build/research/matte/BEN2/BEN2.py"
-source_hash = "16e6132faefc112ea97072b93df40c847a33aad7c04a2e578b417e9ebb6094a7"
-
-
-def sha256(path):
-    with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 @torch.no_grad()
-def reference(rgb, size, checkpoint, refine):
-    if sha256(source) != source_hash:
-        raise ValueError(f"Unexpected BEN2 reference revision: {source}")
+def reference(source, rgb, size, checkpoint, refine):
     spec = importlib.util.spec_from_file_location("BEN2", source)
     if spec is None or spec.loader is None:
         raise ImportError(source)
@@ -59,11 +50,12 @@ def main():
     rgb = Image.open(args.image).convert("RGB")
     checkpoint = models / "model.safetensors"
     gguf = models / f"ben2-base-{precision}.gguf"
+    source = matte_source("PramaLLC/BEN2") / "BEN2.py"
     expected, front = reference(
-        rgb, args.input_size, checkpoint, args.refine_foreground
+        source, rgb, args.input_size, checkpoint, args.refine_foreground
     )
     metadata = dict(
-        source=source_hash,
+        source=sha256(source),
         checkpoint=sha256(checkpoint),
         gguf=sha256(gguf),
         refine_foreground=args.refine_foreground,

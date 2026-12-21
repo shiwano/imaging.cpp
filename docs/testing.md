@@ -2,6 +2,8 @@
 
 Run commands from the repository root. Configure the [build](building.md) with `-DIMAGING_BUILD_TESTS=ON`.
 
+`make clean` removes the entire `build/` directory for all backends.
+
 ## CTest
 
 ```sh
@@ -23,7 +25,9 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 ## Reference comparisons
 
-Except for MoGe-3, use Python 3.14 and the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
+Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. The command reuses matching checkouts and verifies the SHA-256 of BEN2 and BiRefNet sources. Comparison outputs go to `tests/reference/`.
+
+Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
 | Guide                                          | Directory relative to `../ggen/models/`                                              |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -39,17 +43,14 @@ Except for MoGe-3, use Python 3.14 and the [reference dependencies](../tests/req
 
 ### MoGe and Depth Anything
 
-Check out the [reference revisions](../THIRD_PARTY_NOTICES.md) of MoGe in `build/research/moge` and Depth-Anything-V2 in `build/research/da`. Pyright uses these directories and the Nix shell's `build/python-packages` link.
-
 ```sh
-export PYTHONPATH="$PWD/build/research/moge:$PWD/build/research/da"
 python tests/compare_moge.py input.png --cli build/cpu/imaging-cli --tokens 1200 --trace
 python tests/compare_moge.py input.png --cli build/cuda/imaging-cli --backend cuda --depth-anything2
 ```
 
 `--trace` compares preprocessing, encoder, and head outputs. It requires `test-trace` alongside the CLI. The comparison saves reference outputs, SHA-256 hashes, and settings under `tests/reference/`.
 
-For MoGe-3, use a separate environment with CUDA-enabled PyTorch and the [upstream dependencies](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/pyproject.toml), including FlexGEMM. The reference uses CUDA for refinement even when testing the CPU backend. Use `--trace` only with `--refine-steps 0` for MoGe-3.
+For MoGe-3, use `.venv-moge3/` with CUDA-enabled PyTorch and the [upstream dependencies](https://github.com/microsoft/MoGe/blob/7ff472ddecc2f05fa2efc5396337b3e0de5f7247/pyproject.toml), including FlexGEMM. The reference uses CUDA for refinement even when testing the CPU backend. Use `--trace` only with `--refine-steps 0` for MoGe-3.
 
 ```sh
 python tests/compare_moge.py input.png --moge-3 --cli build/cpu/imaging-cli --refine-steps 0 --trace
@@ -58,38 +59,23 @@ python tests/compare_moge.py input.png --moge-3 --cli build/cuda/imaging-cli --b
 
 ### Depth Anything 3
 
-Check out the [reference revision](../THIRD_PARTY_NOTICES.md) under `build/research/da3`. Under `../ggen/models/huggingface.co/`, save `config.json` and `model.safetensors` in each of `depth-anything/DA3-SMALL/` and `depth-anything/DA3-BASE/`. Put the F32 and F16 GGUF files in `shiwano/depth-anything-gguf/`.
+Under `../ggen/models/huggingface.co/`, save `config.json` and `model.safetensors` in each of `depth-anything/DA3-SMALL/` and `depth-anything/DA3-BASE/`. Put the F32 and F16 GGUF files in `shiwano/depth-anything-gguf/`.
 
 ```sh
-export PYTHONPATH="$PWD/build/research/da3/src"
 python tests/compare_depth_anything3.py input.png --cli build/cpu/imaging-cli
 python tests/compare_depth_anything3.py input.png --cli build/cuda/imaging-cli --backend cuda
 ```
 
 ### BEN2
 
-Use the matching upstream `BEN2.py`. The comparison verifies its SHA-256 before execution.
-
 ```sh
-mkdir -p build/research/matte/BEN2
-curl -fsSL https://huggingface.co/PramaLLC/BEN2/resolve/e48a20765fb421d19dcdb0bf3cc61e802ca5ec8f/BEN2.py -o build/research/matte/BEN2/BEN2.py
 python tests/compare_ben2.py input.png --cli build/cpu/imaging-cli --input-size 512
 python tests/compare_ben2.py input.png --cli build/cuda/imaging-cli --backend cuda
 ```
 
 ### BiRefNet
 
-Download `birefnet.py` and `BiRefNet_config.py` for each variant.
-
 ```sh
-for model in BiRefNet_lite BiRefNet; do
-  rev=2ae66b9b0d60c56f52edeb37328a1fa5e425bfcc
-  if [ "$model" = BiRefNet ]; then rev=ee8863f3d5a45cee9a24359528309b5b8b8ced06; fi
-  mkdir -p "build/research/matte/$model"
-  for file in birefnet.py BiRefNet_config.py; do
-    curl -fsSL "https://huggingface.co/ZhengPeng7/$model/resolve/$rev/$file" -o "build/research/matte/$model/$file"
-  done
-done
 python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 ```
@@ -116,7 +102,7 @@ python tests/compare_vision.py input.png --cli build/cuda/imaging-cli --backend 
 Prepare all checkpoints and reference code above. The suite checks BEN2 with and without foreground refinement at 512 px, both BiRefNet variants at 1024 px, and Real-ESRGAN tile boundaries with a fixed random seed.
 
 ```sh
-image=build/research/moge/example_images/02_Office.jpg
+image=tests/upstream/moge/example_images/02_Office.jpg
 python tests/regression.py "$image" --backend cpu
 python tests/regression.py "$image" --backend cuda --f16
 python tests/benchmark.py "$image" --backend cuda --runs 10

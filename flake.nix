@@ -65,8 +65,9 @@
               ++ lib.optionals (backend == "vulkan") [ vulkan-headers vulkan-loader ];
 
               shellHook = ''
-                mkdir -p build
-                ln -sfn ${python}/${pkgs.python3.sitePackages} build/python-packages
+                ln -sfn ${python}/${pkgs.python3.sitePackages} .python-packages
+              '' + lib.optionalString pkgs.stdenv.isLinux ''
+                export LD_LIBRARY_PATH="${lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
               '' + lib.optionalString (backend == "cuda") ''
                 if [ -e /usr/lib/wsl/lib/libcuda.so.1 ]; then
                   export LD_LIBRARY_PATH="/usr/lib/wsl/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

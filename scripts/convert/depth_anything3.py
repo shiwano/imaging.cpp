@@ -18,9 +18,11 @@ def main():
         and "_aux" not in name
         and not name.startswith(("model.cam_dec.fc_t.", "model.cam_dec.fc_qvec."))
     }
-    size = {(1, 1370, 384): "small", (1, 1370, 768): "base"}.get(
-        tuple(state["pretrained.pos_embed"].shape)
-    )
+    sizes: dict[tuple[int, ...], str] = {
+        (1, 1370, 384): "small",
+        (1, 1370, 768): "base",
+    }
+    size = sizes.get(tuple(state["pretrained.pos_embed"].shape))
     if not size or "pretrained.camera_token" not in state:
         parser.error("Expected DA3-SMALL or DA3-BASE")
     save_gguf(args.output, state, f"depth-anything-3-{size}", args.f16)

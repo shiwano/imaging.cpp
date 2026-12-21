@@ -3,11 +3,18 @@
     "scripts/convert",
     "tests"
   ],
+  "exclude": [
+    "tests/upstream",
+    "tests/reference",
+    "**/__pycache__"
+  ],
   "pythonVersion": "3.14",
+  "venvPath": ".",
+  "venv": ".venv",
   "extraPaths": [
-    "build/python-packages",
-    "build/research/moge",
-    "build/research/da",
-    "build/research/da3/src"
+    ".python-packages",
+    "tests/upstream/moge",
+    "tests/upstream/da",
+    "tests/upstream/da3/src"
   ]
 }

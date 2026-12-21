@@ -1,8 +1,8 @@
 import argparse
-import hashlib
 import json
 import platform
 import subprocess
+import sys
 import tempfile
 from importlib.metadata import version
 from pathlib import Path
@@ -10,15 +10,13 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
+from references import sha256, upstream
+
+sys.path[:0] = [str(upstream / name) for name in ("moge", "da", "utils3d", "flex")]
 
 root = Path(__file__).resolve().parents[1]
 models = root.parent / "ggen/models/huggingface.co"
 backends = ("cpu", "cuda", "vulkan", "rocm", "metal")
-
-
-def sha256(path):
-    with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def check(name, value, limit):

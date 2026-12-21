@@ -9,29 +9,22 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
+from references import matte_source, sha256
 from safetensors.torch import load_file
 
-from compare_ben2 import root, sha256
-
-sources = {
-    "BiRefNet_lite": "af8568b5be406bf4d2a68a7ed6d72e40f73b37a1fb6fc9ebd71b5b3cbcd069c9",
-    "BiRefNet": "208771ae626f653d64128fbf2d6ac9f8e645c5cc5e286258a73ec3322bbfe5ef",
-}
+root = Path(__file__).resolve().parents[1]
 
 
 @torch.inference_mode()
-def reference(name, checkpoint, rgb, size):
-    source = root / "build/research/matte" / name
-    if (sha256(source / "birefnet.py") != sources[name] or
-            sha256(source / "BiRefNet_config.py") != "e7b8c2a74f6cea6a59553d517f71d47f2c1d90e670a13416af17c25fe2f3dc52"):
-        raise ValueError("Unexpected BiRefNet revision")
+def reference(source, checkpoint, rgb, size):
     sys.path.insert(0, str(source.parent))
-    model = importlib.import_module(name + ".birefnet").BiRefNet().eval()
+    model = importlib.import_module(source.name + ".birefnet").BiRefNet().eval()
     model.load_state_dict(load_file(checkpoint))
     pixels = np.array(rgb.resize((size, size), Image.Resampling.BILINEAR))
     x = torch.from_numpy(pixels).permute(2, 0, 1).float() / 255
     x = (x - torch.tensor([0.485, 0.456, 0.406])[:, None, None]) / torch.tensor(
-        [0.229, 0.224, 0.225])[:, None, None]
+        [0.229, 0.224, 0.225]
+    )[:, None, None]
     mask = model(x[None])[-1].sigmoid()[0, 0].mul(255).byte().numpy()
     return np.asarray(Image.fromarray(mask).resize(rgb.size))
 
@@ -53,17 +46,44 @@ def main():
     checkpoint = directory / "model.safetensors"
     torch.set_num_threads(10)
     rgb = Image.open(args.image).convert("RGB")
-    expected = reference(name, checkpoint, rgb, args.input_size)
-    meta = dict(source=sources[name], checkpoint=sha256(checkpoint), gguf=sha256(gguf),
-                image=sha256(args.image), input_size=args.input_size, torch=torch.__version__)
+    source = matte_source(f"ZhengPeng7/{name}")
+    expected = reference(source, checkpoint, rgb, args.input_size)
+    meta = dict(
+        source=sha256(source / "birefnet.py"),
+        checkpoint=sha256(checkpoint),
+        gguf=sha256(gguf),
+        image=sha256(args.image),
+        input_size=args.input_size,
+        torch=torch.__version__,
+    )
     output = root / "tests/reference"
     output.mkdir(exist_ok=True)
-    np.savez(output / f"{gguf.stem}-{meta['image']}-{args.input_size}.npz", mask=expected, metadata=json.dumps(meta))
+    np.savez(
+        output / f"{gguf.stem}-{meta['image']}-{args.input_size}.npz",
+        mask=expected,
+        metadata=json.dumps(meta),
+    )
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         rgb.save(path / "input.png")
-        subprocess.run([args.cli, "-m", gguf, "-i", path / "input.png", "-o", path / "out",
-                        "--backend", args.backend, "--input-size", str(args.input_size), "--threads", "10"], check=True)
+        subprocess.run(
+            [
+                args.cli,
+                "-m",
+                gguf,
+                "-i",
+                path / "input.png",
+                "-o",
+                path / "out",
+                "--backend",
+                args.backend,
+                "--input-size",
+                str(args.input_size),
+                "--threads",
+                "10",
+            ],
+            check=True,
+        )
         actual = np.asarray(Image.open(path / "out/image.png"))
         mask = np.asarray(Image.open(path / "out/mask.png"))
         np.testing.assert_array_equal(actual[:, :, :3], np.asarray(rgb))
@@ -71,8 +91,18 @@ def main():
         np.testing.assert_equal(mask.shape, expected.shape)
         error = np.abs(mask.astype(np.int16) - expected)
         disagreement = np.mean((mask >= 128) != (expected >= 128))
-        print("alpha MAE", error.mean(), "max", error.max(), "binary disagreement", disagreement)
-        if error.mean() > (0.01 if args.backend == "cpu" and not args.f16 else 0.5) or disagreement > 0.005:
+        print(
+            "alpha MAE",
+            error.mean(),
+            "max",
+            error.max(),
+            "binary disagreement",
+            disagreement,
+        )
+        if (
+            error.mean() > (0.01 if args.backend == "cpu" and not args.f16 else 0.5)
+            or disagreement > 0.005
+        ):
             raise AssertionError("BiRefNet mask differs from PyTorch")
 
 
