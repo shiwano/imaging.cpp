@@ -6,6 +6,7 @@
 
 int main(void) {
     CHECK(imaging_abi_version() == 0x10000);
+    CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
     CHECK(imaging_model_load(NULL, &m) == IMAGING_ERR_INVALID_ARGUMENT);
