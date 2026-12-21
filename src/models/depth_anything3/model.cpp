@@ -1,4 +1,7 @@
 #include "blocks/dpt.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -83,21 +86,21 @@ struct DepthGraph : imaging::DPT {
             x = transform(local, prefix, 5 + 2 * i, {coords[2], coords[2]});
             if (i == 3) {
                 auto cls = ggml_concat(c, ggml_view_1d(c, local, dim, 0), ggml_view_1d(c, x, dim, 0), 0);
-                auto a = ggml_relu(c, affine(cls, "cam_dec.backbone.0", 2 * dim));
-                auto b = ggml_relu(c, affine(a, "cam_dec.backbone.2", 2 * dim));
-                fov = ggml_relu(c, affine(b, "cam_dec.fc_fov.0", 2));
+                auto a = ggml_relu(c, imaging::linear(c, model, cls, "cam_dec.backbone.0", 2 * dim));
+                auto b = ggml_relu(c, imaging::linear(c, model, a, "cam_dec.backbone.2", 2 * dim));
+                fov = ggml_relu(c, imaging::linear(c, model, b, "cam_dec.fc_fov.0", 2));
                 ggml_set_output(fov);
                 ggml_build_forward_expand(graph, fov);
             }
             auto tokens = ggml_concat(c, local, norm(x, prefix + "norm", 1e-5f), 0);
             auto spatial = ggml_view_3d(c, tokens, 2 * dim, w, h, tokens->nb[1], w * tokens->nb[1], tokens->nb[1]);
             auto features = norm(spatial, "head.norm", 1e-5f);
-            levels[i] = add_uv(affine(features, "head.projects." + std::to_string(i), (dim / 8) << i, 1));
+            levels[i] = add_uv(imaging::conv1x1(c, model, features, "head.projects." + std::to_string(i), (dim / 8) << i));
         }
         auto y = add_uv(fuse(levels, "head.", dim / 6));
         y = ggml_relu(c, conv(y, "head.scratch.output_conv2.0", 32));
-        y = ggml_exp(c, affine(y, "head.scratch.output_conv2.2", 2, 1));
-        maps = resize(planar(y), width, height);
+        y = ggml_exp(c, imaging::conv1x1(c, model, y, "head.scratch.output_conv2.2", 2));
+        maps = resize(imaging::planar(c, y), width, height);
         ggml_set_output(maps);
         ggml_build_forward_expand(graph, maps);
     }

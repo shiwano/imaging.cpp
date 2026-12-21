@@ -1,5 +1,8 @@
 #include "core/internal.hpp"
 #include "io/image.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -20,10 +23,6 @@ struct LaMa : Graph {
         return t;
     }
 
-    T planar(T x) {
-        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
-    }
-
     T reflect(T x, int pad) {
         int d = x->ne[0], a = x->ne[1], b = x->ne[2];
         auto &order = indices[{a, b, pad}];
@@ -32,13 +31,11 @@ struct LaMa : Graph {
             ggml_set_input(order);
         }
         auto pixels = ggml_get_rows(c, ggml_reshape_2d(c, x, d, a * b), order);
-        return planar(ggml_reshape_3d(c, pixels, d, a + 2 * pad, b + 2 * pad));
+        return imaging::planar(c, ggml_reshape_3d(c, pixels, d, a + 2 * pad, b + 2 * pad));
     }
 
     T conv(T x, const string &name, int out, int k = 3, int stride = 1) {
-        auto weight = model.matrix(name + ".weight", k, k, x->ne[2], out);
-        auto col = ggml_im2col(c, weight, x, stride, stride, 0, 0, 1, 1, true, weight->type);
-        return ggml_mul_mat(c, ggml_reshape_2d(c, weight, col->ne[0], out), col);
+        return imaging::conv2d(c, model, x, name, out, {k, stride, 0}, false);
     }
 
     T activate(T x, const string &name) {
@@ -47,13 +44,13 @@ struct LaMa : Graph {
     }
 
     T project(T x, const string &name, int out) {
-        return ggml_mul_mat(c, model.matrix(name + ".weight", x->ne[0], out), x);
+        return imaging::linear(c, model, x, name, out, false);
     }
 
     T spectral(T x, const string &name) {
         int a = pw / 8, b = ph / 8, f = a / 2 + 1;
         auto reduced = activate(project(x, name + ".reduce", 192), name + ".reduce");
-        auto y = ggml_mul_mat(c, forward_x, planar(reduced));
+        auto y = ggml_mul_mat(c, forward_x, imaging::planar(c, reduced));
         y = ggml_reshape_4d(c, y, 2, f, b, 192);
         y = ggml_cont_2d(c, ggml_permute(c, y, 0, 2, 1, 3), 2 * b, f * 192);
         y = ggml_reshape_4d(c, ggml_mul_mat(c, forward_y, y), 2, b, f, 192);
@@ -64,13 +61,13 @@ struct LaMa : Graph {
         y = ggml_reshape_4d(c, ggml_mul_mat(c, inverse_y, y), 2, b, f, 192);
         y = ggml_cont_3d(c, ggml_permute(c, y, 0, 2, 1, 3), 2 * f, b, 192);
         y = ggml_mul_mat(c, inverse_x, y);
-        y = ggml_cont(c, ggml_permute(c, y, 1, 2, 0, 3));
+        y = imaging::interleaved(c, y);
         return project(ggml_add(c, y, reduced), name + ".expand", 384);
     }
 
     T upsample(T x, const string &name, int d) {
         int a = x->ne[1], b = x->ne[2];
-        auto y = conv(ggml_pad(c, planar(x), 1, 1, 0, 0), name, 4 * d, 2);
+        auto y = conv(ggml_pad(c, imaging::planar(c, x), 1, 1, 0, 0), name, 4 * d, 2);
         y = ggml_reshape_4d(c, y, 2 * d, 2, a, b);
         y = ggml_cont_3d(c, ggml_permute(c, y, 0, 2, 1, 3), d, 2 * a, 2 * b);
         return activate(ggml_add(c, y, model.tensor(name + ".bias", d)), name);

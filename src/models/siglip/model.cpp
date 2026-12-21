@@ -1,6 +1,7 @@
 #include "config.hpp"
 #include "blocks/transformer.hpp"
 #include "io/image.hpp"
+#include "modules/feed_forward.hpp"
 
 namespace siglip {
 namespace {
@@ -9,7 +10,7 @@ struct Siglip : imaging::Transformer {
     T input, output;
 
     T mlp(T x, const string &name, const Tower &t) {
-        return linear(ggml_gelu(c, linear(x, name + ".fc1", t.mlp)), name + ".fc2", t.dim);
+        return imaging::feed_forward(c, model, x, name + ".fc1", name + ".fc2", t.mlp, ggml_gelu);
     }
 
     T encode(T x, const string &prefix, const Tower &t) {

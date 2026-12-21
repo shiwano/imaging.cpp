@@ -1,7 +1,10 @@
 // Adapted for ggml from Transformers ViTMatte and ViTDet (HUST-VL, Meta AI and Hugging Face).
-#include "blocks/conv.hpp"
 #include "blocks/vitdet.hpp"
 #include "io/image.hpp"
+#include "modules/conv.hpp"
+#include "modules/feed_forward.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
 #include <algorithm>
 
 namespace vitmatte {
@@ -41,16 +44,12 @@ struct ViTMatte : imaging::ViTDet {
     T input, alpha;
     Bytes original, trimap;
 
-    T planar(T x) {
-        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
-    }
-
     T residual(T x, const string &p, int n) {
-        auto y = ggml_mul_mat(c, model.matrix(p + ".conv1.weight", 384, 192), x);
+        auto y = imaging::linear(c, model, x, p + ".conv1", 192, false);
         y = ggml_gelu_erf(c, norm(y, p + ".norm1"));
-        y = imaging::conv3x3(c, model, planar(ggml_reshape_3d(c, y, 192, n, n)), p + ".conv2", 192, 1, false);
+        y = imaging::conv3x3(c, model, imaging::planar(c, ggml_reshape_3d(c, y, 192, n, n)), p + ".conv2", 192, 1, false);
         y = ggml_gelu_erf(c, norm(ggml_reshape_2d(c, y, 192, n * n), p + ".norm2"));
-        y = ggml_mul_mat(c, model.matrix(p + ".conv3.weight", 192, 384), y);
+        y = imaging::linear(c, model, y, p + ".conv3", 384, false);
         return ggml_add(c, x, norm(y, p + ".norm3"));
     }
 
@@ -65,11 +64,12 @@ struct ViTMatte : imaging::ViTDet {
             int size = global ? n : 14;
             y = vision_attention(y, p + ".attention", size, "." + to_string(size));
             x = ggml_add(c, x, global ? y : windows(y, n, true));
-            y = linear(norm(x, p + ".norm2"), p + ".mlp.fc1", 1536);
-            x = ggml_add(c, x, linear(ggml_gelu_erf(c, y), p + ".mlp.fc2", 384));
+            y = imaging::feed_forward(c, model, norm(x, p + ".norm2"),
+                                      p + ".mlp.fc1", p + ".mlp.fc2", 1536, ggml_gelu_erf);
+            x = ggml_add(c, x, y);
             if (global) x = residual(x, p + ".residual", n);
         }
-        return planar(ggml_reshape_3d(c, x, 384, n, n));
+        return imaging::planar(c, ggml_reshape_3d(c, x, 384, n, n));
     }
 
     ViTMatte(const Weights &model, int width, int height, int size) : ViTDet(model, width, height, size, size) {
@@ -78,14 +78,14 @@ struct ViTMatte : imaging::ViTDet {
         T detail[4] = {input};
         for (int i = 0; i < 3; ++i) {
             auto y = imaging::conv3x3(c, model, detail[i], "stream." + to_string(i), 48 << i, 2);
-            detail[i + 1] = planar(ggml_relu(c, y));
+            detail[i + 1] = imaging::planar(c, ggml_relu(c, y));
         }
         auto x = encode(size / 16);
         for (int i = 0; i < 4; ++i) {
             int n = size >> (3 - i);
             x = ggml_interpolate(c, x, n, n, x->ne[2], 1, GGML_SCALE_MODE_BILINEAR);
             x = ggml_concat(c, detail[3 - i], x, 2);
-            x = planar(ggml_relu(c, imaging::conv3x3(c, model, x, "fusion." + to_string(i), 256 >> i)));
+            x = imaging::planar(c, ggml_relu(c, imaging::conv3x3(c, model, x, "fusion." + to_string(i), 256 >> i)));
         }
         x = ggml_relu(c, imaging::conv3x3(c, model, x, "head", 16));
         x = ggml_sigmoid(c, linear(ggml_reshape_2d(c, x, 16, size * size), "alpha", 1));

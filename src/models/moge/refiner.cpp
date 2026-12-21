@@ -1,4 +1,7 @@
 #include "core/internal.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
+#include "modules/norm.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -59,8 +62,7 @@ struct Refiner : Graph {
     }
 
     T linear(T x, const string &name, int out) {
-        auto weight = model.matrix("refiner." + name + ".weight", x->ne[0], out);
-        return ggml_add(c, ggml_mul_mat(c, weight, x), model.tensor("refiner." + name + ".bias", out));
+        return imaging::linear(c, model, x, "refiner." + name, out);
     }
 
     T conv(T x, T neighbors, const string &name) {
@@ -85,9 +87,7 @@ struct Refiner : Graph {
     }
 
     T block(T x, T neighbors, const string &name) {
-        auto norm = "refiner." + name + ".0.norm1.";
-        auto y = ggml_mul(c, ggml_norm(c, x, 1e-6f), model.tensor(norm + "weight", x->ne[0]));
-        y = ggml_add(c, y, model.tensor(norm + "bias", x->ne[0]));
+        auto y = imaging::layer_norm(c, model, x, "refiner." + name + ".0.norm1", 1e-6f);
         y = conv(ggml_silu(c, y), neighbors, name + ".0.conv1");
         return ggml_add(c, x, conv(ggml_silu(c, y), neighbors, name + ".0.conv2"));
     }
@@ -158,7 +158,7 @@ struct Refiner : Graph {
             auto planes = ggml_cont(c, ggml_transpose(c, output));
             auto image = ggml_reshape_3d(c, planes, cols * 16, rows * 16, 3);
             auto resized = ggml_interpolate(c, image, width, height, 3, 1, GGML_SCALE_MODE_BILINEAR);
-            output = ggml_cont(c, ggml_permute(c, resized, 1, 2, 0, 3));
+            output = imaging::interleaved(c, resized);
         }
         ggml_set_output(output);
         ggml_build_forward_expand(graph, output);

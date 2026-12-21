@@ -1,5 +1,6 @@
-#include "blocks/conv.hpp"
 #include "io/image.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -49,7 +50,7 @@ struct SRVGG : Graph {
             auto slope = model.tensor("body." + std::to_string(2 * i + 1) + ".weight", 64);
             auto positive = ggml_relu(c, y);
             auto activated = ggml_add(c, positive, ggml_mul(c, ggml_sub(c, y, positive), slope));
-            x = ggml_cont(c, ggml_permute(c, activated, 2, 0, 1, 3));
+            x = imaging::planar(c, activated);
         }
         residual = imaging::conv3x3(c, model, x, "body." + std::to_string(2 * layers - 2), 48);
         ggml_set_output(residual);

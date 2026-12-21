@@ -1,4 +1,7 @@
 #include "blocks/dinov2.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -26,16 +29,14 @@ struct MoGeGraph : imaging::DINOv2 {
     }
 
     Tensor conv(Tensor x, const string &name, int out) {
-        auto weight = model.matrix(name + ".weight", 3, 3, x->ne[0], out);
-        auto padded = pad_edges(pad_edges(planar(x), 0), 1);
-        auto columns = ggml_im2col(c, weight, padded, 1, 1, 0, 0, 1, 1, true, weight->type);
-        return affine(columns, name, out, 3);
+        auto padded = pad_edges(pad_edges(imaging::planar(c, x), 0), 1);
+        return imaging::conv2d(c, model, padded, name, out, {3, 1, 0}, true);
     }
 
     Tensor upsample(Tensor x, const string &name, int out, bool bilinear) {
         int width = x->ne[1], height = x->ne[2];
         if (bilinear) {
-            x = interleaved(resize(planar(x), width * 2, height * 2));
+            x = imaging::interleaved(c, resize(imaging::planar(c, x), width * 2, height * 2));
         } else {
             x = transpose_conv(x, name + ".0", out, 2);
         }
@@ -46,7 +47,7 @@ struct MoGeGraph : imaging::DINOv2 {
         Pyramid levels{};
         Tensor x = nullptr;
         for (int i = 0; i < 5; ++i) {
-            auto feature = affine(inputs[i], name + ".input_blocks." + to_string(i), channels[i], 1);
+            auto feature = imaging::conv1x1(c, model, inputs[i], name + ".input_blocks." + to_string(i), channels[i]);
             x = x ? ggml_add(c, x, feature) : feature;
             if (i > 0 && i < 4) {
                 for (int j = 0; j < (name == "neck" ? 2 : 1); ++j) {
@@ -71,7 +72,7 @@ struct MoGeGraph : imaging::DINOv2 {
         auto layers = encode(cls, "encoder.backbone.", 24, image);
         Tensor encoded = nullptr;
         for (int i = 0; i < 4; ++i) {
-            auto level = affine(layers[i], "encoder.output_projections." + to_string(i), 1024, 1);
+            auto level = imaging::conv1x1(c, model, layers[i], "encoder.output_projections." + to_string(i), 1024);
             encoded = encoded ? ggml_add(c, encoded, level) : level;
         }
         ggml_set_name(encoded, "encoder");
@@ -87,20 +88,20 @@ struct MoGeGraph : imaging::DINOv2 {
         }
         auto neck = stack("neck", inputs);
         auto head = [&](const string &name, int out) {
-            auto y = affine(stack(name, neck).back(), name + ".output_blocks.4", out, 1);
+            auto y = imaging::conv1x1(c, model, stack(name, neck).back(), name + ".output_blocks.4", out);
             ggml_set_name(y, name.c_str());
             if (refine && name == "points_head") {
                 raw = y;
                 ggml_set_output(raw);
             }
-            return interleaved(resize(planar(y), width, height));
+            return imaging::interleaved(c, resize(imaging::planar(c, y), width, height));
         };
         points = head("points_head", 3);
         normal = head("normal_head", 3);
         mask = head("mask_head", 1);
-        auto y = ggml_relu(c, affine(cls, "scale_head.0", 1024));
-        y = ggml_relu(c, affine(y, "scale_head.2", 1024));
-        scale = affine(y, "scale_head.4", 1);
+        auto y = ggml_relu(c, imaging::linear(c, model, cls, "scale_head.0", 1024));
+        y = ggml_relu(c, imaging::linear(c, model, y, "scale_head.2", 1024));
+        scale = imaging::linear(c, model, y, "scale_head.4", 1);
         ggml_set_name(scale, "scale_head");
         for (auto output : {points, normal, mask, scale}) {
             ggml_set_output(output);

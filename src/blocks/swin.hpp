@@ -1,5 +1,9 @@
 #pragma once
 #include "core/internal.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
+#include "modules/norm.hpp"
 #include <cmath>
 
 namespace imaging {
@@ -18,20 +22,13 @@ struct SwinGraph : Graph {
         return t;
     }
 
-    T rows(T x) { return ggml_reshape_2d(c, x, x->ne[0], ggml_nrows(x)); }
-    T planar(T x) { return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3)); }
-    T channels(T x) { return ggml_cont(c, ggml_permute(c, x, 1, 2, 0, 3)); }
-
     T linear(T x, const string &name, int out, bool bias = true) {
-        auto y = ggml_mul_mat(c, model.matrix(name + ".weight", x->ne[0], out), rows(x));
-        if (bias) y = ggml_add(c, y, model.tensor(name + ".bias", out));
+        auto y = imaging::linear(c, model, rows(c, x), name, out, bias);
         return ggml_reshape_4d(c, y, out, x->ne[1], x->ne[2], x->ne[3]);
     }
 
     T norm(T x, const string &name) {
-        auto y = ggml_norm(c, x, 1e-5f);
-        return ggml_add(c, ggml_mul(c, y, model.tensor(name + ".weight", x->ne[0])),
-                        model.tensor(name + ".bias", x->ne[0]));
+        return layer_norm(c, model, x, name, 1e-5f);
     }
 
     struct Windows { T order, inverse, mask; int count, area; };
@@ -68,7 +65,7 @@ struct SwinGraph : Graph {
 
     T swin(T x, const string &name, const Windows &win) {
         int dim = x->ne[0], heads = dim / 32, area = win.area;
-        auto y = ggml_pad(c, rows(norm(x, name + ".norm1")), 0, 1, 0, 0);
+        auto y = ggml_pad(c, rows(c, norm(x, name + ".norm1")), 0, 1, 0, 0);
         y = ggml_get_rows(c, y, win.order);
         auto qkv = linear(y, name + ".attn.qkv", dim * 3);
         auto head = [&](int i) {
@@ -96,16 +93,13 @@ struct SwinGraph : Graph {
                 for (int u = 0; u < n; ++u)
                     for (int j = 0; j < 4; ++j)
                         idx.push_back(((b * 2 * n + 2 * y + j % 2) * 2 * n + 2 * u + j / 2));
-        auto joined = ggml_reshape_4d(c, ggml_get_rows(c, rows(x), order), d * 4, n, n, batch);
+        auto joined = ggml_reshape_4d(c, ggml_get_rows(c, rows(c, x), order), d * 4, n, n, batch);
         return linear(norm(joined, name + ".norm"), name + ".reduction", d * 2, false);
     }
 
     std::array<T, 5> encode(T x, const string &prefix, int dim, int window, int depth) {
         int n = x->ne[1] / 4, batch = x->ne[3];
-        auto kernel = model.matrix(prefix + ".patch_embed.proj.weight", 4, 4, 3, dim);
-        x = ggml_im2col(c, kernel, planar(x), 4, 4, 0, 0, 1, 1, true, kernel->type);
-        x = ggml_mul_mat(c, ggml_reshape_2d(c, kernel, 48, dim), rows(x));
-        x = ggml_add(c, x, model.tensor(prefix + ".patch_embed.proj.bias", dim));
+        x = patch_embedding(c, model, planar(c, x), prefix + ".patch_embed.proj", dim, {4, 4, 0});
         x = norm(ggml_reshape_4d(c, x, dim, n, n, batch), prefix + ".patch_embed.norm");
         std::array<T, 5> features{x};
         for (int stage = 0; stage < 4; ++stage) {

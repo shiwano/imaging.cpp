@@ -1,7 +1,10 @@
 // SAM 2 adapted for ggml from Meta Platforms, Inc. and affiliates.
 #include "blocks/vitdet.hpp"
-#include "blocks/conv.hpp"
 #include "io/image.hpp"
+#include "modules/attention.hpp"
+#include "modules/conv.hpp"
+#include "modules/feed_forward.hpp"
+#include "modules/layout.hpp"
 #include <algorithm>
 
 namespace sam {
@@ -24,12 +27,12 @@ struct SAM : imaging::ViTDet {
             if (!global) y = windows(y, 64, false);
             y = vision_attention(y, p + ".attn", global ? 64 : 14);
             x = ggml_add(c, x, global ? y : windows(y, 64, true));
-            y = linear(norm(x, p + ".layer_norm2"), p + ".mlp.lin1", 3072);
-            x = ggml_add(c, x, linear(ggml_gelu_erf(c, y), p + ".mlp.lin2", 768));
+            y = imaging::feed_forward(c, model, norm(x, p + ".layer_norm2"),
+                                      p + ".mlp.lin1", p + ".mlp.lin2", 3072, ggml_gelu_erf);
+            x = ggml_add(c, x, y);
         }
-        auto w = model.matrix("neck.conv1.weight", 1, 1, 768, 256);
-        x = norm(ggml_mul_mat(c, ggml_reshape_2d(c, w, 768, 256), x), "neck.layer_norm1");
-        x = ggml_cont(c, ggml_permute(c, ggml_reshape_3d(c, x, 256, 64, 64), 2, 0, 1, 3));
+        x = norm(imaging::conv1x1(c, model, x, "neck.conv1", 256, false), "neck.layer_norm1");
+        x = imaging::planar(c, ggml_reshape_3d(c, x, 256, 64, 64));
         x = imaging::conv3x3(c, model, x, "neck.conv2", 256, 1, false);
         return norm(ggml_reshape_2d(c, x, 256, 4096), "neck.layer_norm2");
     }
@@ -37,7 +40,7 @@ struct SAM : imaging::ViTDet {
     T pool(T x, int size) {
         int d = x->ne[0];
         auto y = ggml_reshape_3d(c, x, d, size, x->ne[1] / size);
-        y = ggml_cont(c, ggml_permute(c, y, 2, 0, 1, 3));
+        y = imaging::planar(c, y);
         y = ggml_pool_2d(c, y, GGML_OP_POOL_MAX, 2, 2, 2, 2, 0, 0);
         return ggml_cont_2d(c, ggml_permute(c, y, 1, 2, 0, 3), d, x->ne[1] / 4);
     }
@@ -65,8 +68,7 @@ struct SAM : imaging::ViTDet {
             return ggml_view_4d(c, t, 96, n * n, d / 96, tiles * tiles, t->nb[1], 96 * sizeof(float),
                                 n * n * t->nb[1], 0);
         };
-        auto scores = ggml_scale(c, ggml_mul_mat(c, head(1), head(0)), 1.f / std::sqrt(96.f));
-        y = ggml_mul_mat(c, ggml_cont(c, ggml_transpose(c, head(2))), ggml_soft_max(c, scores));
+        y = imaging::scaled_dot_product_attention(c, head(0), head(1), head(2), 1.f / std::sqrt(96.f));
         if (down) {
             window /= 2;
             size /= 2;
@@ -81,15 +83,13 @@ struct SAM : imaging::ViTDet {
             y = ggml_reshape_2d(c, y, d, size * size);
         }
         x = ggml_add(c, x, y);
-        y = linear(norm(x, p + ".norm2"), p + ".mlp.layers.0", 4 * d);
-        return ggml_add(c, x, linear(ggml_gelu_erf(c, y), p + ".mlp.layers.1", d));
+        y = imaging::feed_forward(c, model, norm(x, p + ".norm2"),
+                                  p + ".mlp.layers.0", p + ".mlp.layers.1", 4 * d, ggml_gelu_erf);
+        return ggml_add(c, x, y);
     }
 
     T encode_hiera() {
-        auto weight = model.matrix("patch_embed.proj.weight", 7, 7, 3, 96);
-        auto col = ggml_im2col(c, weight, rgb, 4, 4, 3, 3, 1, 1, true, weight->type);
-        auto x = ggml_mul_mat(c, ggml_reshape_2d(c, weight, 147, 96), ggml_reshape_2d(c, col, 147, 65536));
-        x = ggml_add(c, x, model.tensor("patch_embed.proj.bias", 96));
+        auto x = imaging::patch_embedding(c, model, rgb, "patch_embed.proj", 96, {7, 4, 3});
         x = ggml_add(c, x, model.tensor("pos_embed", 96, 65536));
         constexpr int windows[] = {8, 8, 4, 4, 14, 64, 14, 64, 14, 64, 14, 7};
         int size = 256;
@@ -129,7 +129,7 @@ struct SAM : imaging::ViTDet {
             auto spatial = ggml_add(c, k, grid);
             a = attention(ggml_add(c, q, pe), spatial, k, p + ".cross_attn_token_to_image", 128, 8);
             q = norm(ggml_add(c, q, a), p + ".layer_norm2", eps);
-            a = linear(ggml_relu(c, linear(q, p + ".mlp.lin1", 2048)), p + ".mlp.lin2", 256);
+            a = imaging::feed_forward(c, model, q, p + ".mlp.lin1", p + ".mlp.lin2", 2048, ggml_relu);
             q = norm(ggml_add(c, q, a), p + ".layer_norm3", eps);
             a = attention(spatial, ggml_add(c, q, pe), q, p + ".cross_attn_image_to_token", 128, 8);
             k = norm(ggml_add(c, k, a), p + ".layer_norm4", eps);

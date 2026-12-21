@@ -1,6 +1,11 @@
 #pragma once
 #include "core/internal.hpp"
 #include "io/image.hpp"
+#include "modules/attention.hpp"
+#include "modules/conv.hpp"
+#include "modules/feed_forward.hpp"
+#include "modules/linear.hpp"
+#include "modules/norm.hpp"
 
 namespace imaging {
 using Tensor = ggml_tensor *;
@@ -32,32 +37,14 @@ struct DINOv2 : Graph {
         ggml_backend_tensor_set(position, embedding.data(), 0, ggml_nbytes(position));
     }
 
-    Tensor planar(Tensor x) {
-        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
-    }
-
-    Tensor interleaved(Tensor x) {
-        return ggml_cont(c, ggml_permute(c, x, 1, 2, 0, 3));
-    }
-
     Tensor resize(Tensor x, int width, int height, bool antialias = false) {
         uint32_t mode = GGML_SCALE_MODE_BILINEAR;
         if (antialias) mode |= GGML_SCALE_FLAG_ANTIALIAS;
         return ggml_interpolate(c, x, width, height, x->ne[2], 1, mode);
     }
 
-    Tensor affine(Tensor x, const string &name, int out, int kernel = 0) {
-        int in = x->ne[0];
-        auto weight = kernel ? model.matrix(name + ".weight", kernel, kernel, in / (kernel * kernel), out)
-                             : model.matrix(name + ".weight", in, out);
-        auto matrix = ggml_reshape_2d(c, weight, in, out);
-        return ggml_add(c, ggml_mul_mat(c, matrix, x), model.tensor(name + ".bias", out));
-    }
-
     Tensor norm(Tensor x, const string &name, float eps = 1e-6f) {
-        int dim = x->ne[0];
-        auto n = ggml_norm(c, x, eps);
-        return ggml_add(c, ggml_mul(c, n, model.tensor(name + ".weight", dim)), model.tensor(name + ".bias", dim));
+        return layer_norm(c, model, x, name, eps);
     }
 
     using Positions = std::array<Tensor, 2>;
@@ -73,7 +60,7 @@ struct DINOv2 : Graph {
 
     Tensor attention(Tensor x, const string &name, Positions pos) {
         int count = x->ne[1];
-        auto qkv = affine(x, name + ".qkv", 3 * dim);
+        auto qkv = linear(c, model, x, name + ".qkv", 3 * dim);
         auto head = [&](int index) {
             return ggml_view_3d(c, qkv, 64, count, dim / 64, qkv->nb[1], 64 * sizeof(float), index * dim * sizeof(float));
         };
@@ -82,19 +69,13 @@ struct DINOv2 : Graph {
             q = rotate(norm(ggml_cont(c, q), name + ".q_norm", 1e-5f), pos);
             k = rotate(norm(ggml_cont(c, k), name + ".k_norm", 1e-5f), pos);
         }
-        auto scores = ggml_mul_mat(c, k, q);
-        auto prob = ggml_soft_max(c, ggml_scale(c, scores, 0.125f));
-        auto v = ggml_cont(c, ggml_transpose(c, head(2)));
-        auto values = ggml_mul_mat(c, v, prob);
+        auto values = scaled_dot_product_attention(c, q, k, head(2), 0.125f);
         auto merged = ggml_cont_2d(c, ggml_permute(c, values, 0, 2, 1, 3), dim, count);
-        return affine(merged, name + ".proj", dim);
+        return linear(c, model, merged, name + ".proj", dim);
     }
 
     Tensor embed(const string &base, Tensor image) {
-        auto patch = base + "patch_embed.proj";
-        auto kernel = model.matrix(patch + ".weight", 14, 14, 3, dim);
-        auto patches = ggml_im2col(c, kernel, image, 14, 14, 0, 0, 1, 1, true, kernel->type);
-        auto tokens = affine(ggml_reshape_2d(c, patches, 588, w * h), patch, dim, 14);
+        auto tokens = patch_embedding(c, model, image, base + "patch_embed.proj", dim, {14, 14, 0});
         return ggml_add(c, ggml_concat(c, model.tensor(base + "cls_token", dim), tokens, 1), position);
     }
 
@@ -102,8 +83,8 @@ struct DINOv2 : Graph {
         auto block = base + "blocks." + std::to_string(i) + ".";
         auto a = attention(norm(x, block + "norm1"), block + "attn", pos);
         x = ggml_add(c, x, ggml_mul(c, a, model.tensor(block + "ls1.gamma", dim)));
-        auto hidden = affine(norm(x, block + "norm2"), block + "mlp.fc1", 4 * dim);
-        auto b = affine(ggml_gelu_erf(c, hidden), block + "mlp.fc2", dim);
+        auto b = feed_forward(c, model, norm(x, block + "norm2"), block + "mlp.fc1", block + "mlp.fc2",
+                              4 * dim, ggml_gelu_erf);
         x = ggml_add(c, x, ggml_mul(c, b, model.tensor(block + "ls2.gamma", dim)));
         return x;
     }

@@ -1,5 +1,8 @@
-#include "blocks/conv.hpp"
 #include "io/image.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
+#include "modules/linear.hpp"
+#include "modules/norm.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -9,20 +12,14 @@ struct NAFNet : Graph {
     ggml_tensor *rgb, *output;
     const bool local;
 
-    ggml_tensor *planar(ggml_tensor *x) {
-        return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
-    }
-
     ggml_tensor *linear(ggml_tensor *x, const std::string &name, int out, bool bias = true) {
-        auto weight = model.matrix(name + ".weight", x->ne[0], out);
-        auto rows = ggml_reshape_2d(c, x, x->ne[0], x->ne[1] * x->ne[2]);
-        auto y = ggml_reshape_3d(c, ggml_mul_mat(c, weight, rows), out, x->ne[1], x->ne[2]);
+        auto y = imaging::linear(c, model, imaging::rows(c, x), name, out, false);
+        y = ggml_reshape_3d(c, y, out, x->ne[1], x->ne[2]);
         return bias ? ggml_add(c, y, model.tensor(name + ".bias", out)) : y;
     }
 
     ggml_tensor *norm(ggml_tensor *x, const std::string &name) {
-        auto y = ggml_mul(c, ggml_norm(c, x, 1e-6f), model.tensor(name + ".weight", x->ne[0]));
-        return ggml_add(c, y, model.tensor(name + ".bias", x->ne[0]));
+        return imaging::layer_norm(c, model, x, name, 1e-6f);
     }
 
     ggml_tensor *gate(ggml_tensor *x) {
@@ -51,7 +48,7 @@ struct NAFNet : Graph {
 
     ggml_tensor *pool(ggml_tensor *x, int level) {
         int kernel = 384 >> level;
-        auto y = planar(x);
+        auto y = imaging::planar(c, x);
         if (!local || (y->ne[0] <= kernel && y->ne[1] <= kernel)) {
             auto rows = ggml_reshape_2d(c, y, y->ne[0] * y->ne[1], y->ne[2]);
             return ggml_reshape_1d(c, ggml_mean(c, rows), y->ne[2]);
@@ -67,8 +64,8 @@ struct NAFNet : Graph {
             auto name = prefix + "." + std::to_string(i) + ".";
             auto y = linear(norm(x, name + "norm1"), name + "conv1", 2 * dim);
             auto kernel = model.matrix(name + "conv2.weight", 3, 3, 1, 2 * dim);
-            y = ggml_conv_2d_dw_direct(c, kernel, planar(y), 1, 1, 1, 1, 1, 1);
-            y = ggml_cont(c, ggml_permute(c, y, 1, 2, 0, 3));
+            y = ggml_conv_2d_dw_direct(c, kernel, imaging::planar(c, y), 1, 1, 1, 1, 1, 1);
+            y = imaging::interleaved(c, y);
             y = gate(ggml_add(c, y, model.tensor(name + "conv2.bias", 2 * dim)));
             auto attention = linear(pool(y, level), name + "sca.1", dim);
             y = linear(ggml_mul(c, y, attention), name + "conv3", dim);
@@ -85,7 +82,7 @@ struct NAFNet : Graph {
         auto y = linear(x, "ups." + std::to_string(i) + ".0", 4 * dim, false);
         // PixelShuffle maps (dx, dy, channel, pixel) to (channel, dx, x, dy, y).
         y = ggml_reshape_4d(c, y, 2, 2, dim, cols * rows);
-        y = ggml_cont(c, ggml_permute(c, y, 1, 2, 0, 3));
+        y = imaging::interleaved(c, y);
         y = ggml_reshape_4d(c, y, 2 * dim, 2, cols, rows);
         y = ggml_cont(c, ggml_permute(c, y, 0, 2, 1, 3));
         return ggml_reshape_3d(c, y, dim, 2 * cols, 2 * rows);
@@ -102,18 +99,15 @@ struct NAFNet : Graph {
         for (int i = 0; i < 4; ++i) {
             auto index = std::to_string(i);
             skip[i] = blocks(x, "encoders." + index, local ? gopro[i] : sidd[i], i);
-            auto weight = model.matrix("downs." + index + ".weight", 2, 2, channels, channels * 2);
-            auto cols = ggml_im2col(c, weight, planar(skip[i]), 2, 2, 0, 0, 1, 1, true, weight->type);
-            x = ggml_mul_mat(c, ggml_reshape_2d(c, weight, channels * 4, channels * 2), cols);
             channels *= 2;
-            x = ggml_add(c, x, model.tensor("downs." + index + ".bias", channels));
+            x = imaging::conv2d(c, model, imaging::planar(c, skip[i]), "downs." + index, channels, {2, 2, 0}, true);
         }
         x = blocks(x, "middle_blks", local ? 1 : 12, 4);
         for (int i = 0; i < 4; ++i) {
             x = ggml_add(c, up(x, i), skip[3 - i]);
             x = blocks(x, "decoders." + std::to_string(i), local ? 1 : 2, 3 - i);
         }
-        auto residual = imaging::conv3x3(c, model, planar(x), "ending", 3);
+        auto residual = imaging::conv3x3(c, model, imaging::planar(c, x), "ending", 3);
         output = ggml_add(c, residual, ggml_permute(c, input, 1, 2, 0, 3));
         ggml_set_output(output);
         ggml_build_forward_expand(graph, output);

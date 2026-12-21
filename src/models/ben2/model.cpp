@@ -1,6 +1,8 @@
-#include "blocks/conv.hpp"
 #include "blocks/swin.hpp"
 #include "io/image.hpp"
+#include "modules/attention.hpp"
+#include "modules/conv.hpp"
+#include "modules/layout.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -39,12 +41,12 @@ struct BEN : imaging::SwinGraph {
     T resize(T x, int size, bool nearest = false) {
         if (size == x->ne[1]) return x;
         auto mode = nearest ? GGML_SCALE_MODE_NEAREST : GGML_SCALE_MODE_BILINEAR;
-        return channels(ggml_interpolate(c, planar(x), size, size, x->ne[0], x->ne[3], mode));
+        return imaging::interleaved(c, ggml_interpolate(c, imaging::planar(c, x), size, size, x->ne[0], x->ne[3], mode));
     }
 
     T pool(T x, int factor) {
         if (factor == 1) return x;
-        return channels(ggml_pool_2d(c, planar(x), GGML_OP_POOL_AVG, factor, factor, factor, factor, 0, 0));
+        return imaging::interleaved(c, ggml_pool_2d(c, imaging::planar(c, x), GGML_OP_POOL_AVG, factor, factor, factor, factor, 0, 0));
     }
 
     T position(int n) {
@@ -66,8 +68,7 @@ struct BEN : imaging::SwinGraph {
         auto query = linear(qpos ? ggml_add(c, q, qpos) : q, name + ".q", 128);
         auto key = linear(kpos ? ggml_add(c, kv, kpos) : kv, name + ".k", 128);
         auto value = linear(kv, name + ".v", 128);
-        auto scores = ggml_scale(c, ggml_mul_mat(c, key, query), 1.f / std::sqrt(128.f));
-        auto y = ggml_mul_mat(c, ggml_cont(c, ggml_transpose(c, value)), ggml_soft_max(c, scores));
+        auto y = imaging::scaled_dot_product_attention(c, query, key, value, 1.f / std::sqrt(128.f));
         return ggml_add(c, q, linear(y, name + ".out_proj", 128));
     }
 
@@ -87,16 +88,16 @@ struct BEN : imaging::SwinGraph {
             auto combined = join(local);
             T keys = nullptr, pos = nullptr;
             for (int r : {1, 4, 8}) {
-                auto k = rows(pool(combined, 2 * r));
+                auto k = imaging::rows(c, pool(combined, 2 * r));
                 auto p = position(n / r);
                 keys = keys ? ggml_concat(c, keys, k, 1) : k;
                 pos = pos ? ggml_concat(c, pos, p, 1) : p;
             }
-            auto y = attend(name, 0, rows(global), keys, position(n), pos);
+            auto y = attend(name, 0, imaging::rows(c, global), keys, position(n), pos);
             global = ggml_reshape_3d(c, feed(y, name, 1), 128, n, n);
         } else {
             auto weight = model.matrix(name + ".sal_conv.weight", 1, 1, 128, 1);
-            auto y = ggml_mul_mat(c, ggml_reshape_2d(c, weight, 128, 1), rows(global));
+            auto y = ggml_mul_mat(c, ggml_reshape_2d(c, weight, 128, 1), imaging::rows(c, global));
             y = ggml_sigmoid(c, ggml_add(c, y, model.tensor(name + ".sal_conv.bias", 1)));
             auto gate = split(resize(ggml_reshape_3d(c, y, 1, n, n), n * 2, true));
             local = ggml_mul(c, local, gate);
@@ -105,12 +106,12 @@ struct BEN : imaging::SwinGraph {
         T patches = split(global), updated = nullptr;
         for (int i = 0; i < 4; ++i) {
             auto part = batch(patches, i);
-            auto kv = rows(part);
+            auto kv = imaging::rows(c, part);
             if (!coarse) {
-                kv = ggml_concat(c, kv, rows(pool(part, 2)), 1);
-                kv = ggml_concat(c, kv, rows(pool(part, 4)), 1);
+                kv = ggml_concat(c, kv, imaging::rows(c, pool(part, 2)), 1);
+                kv = ggml_concat(c, kv, imaging::rows(c, pool(part, 4)), 1);
             }
-            auto y = attend(name, i + int(coarse), rows(batch(local, i)), kv);
+            auto y = attend(name, i + int(coarse), imaging::rows(c, batch(local, i)), kv);
             updated = updated ? ggml_concat(c, updated, y, 1) : y;
         }
         local = ggml_reshape_4d(c, feed(updated, name, 3), 128, n, n, 4);
@@ -122,21 +123,21 @@ struct BEN : imaging::SwinGraph {
         int d = x->ne[0], n = x->ne[1], b = x->ne[3];
         T y = nullptr;
         if (n <= 256) {
-            y = imaging::conv3x3(c, model, planar(x), name, out);
+            y = imaging::conv3x3(c, model, imaging::planar(c, x), name, out);
         } else {
             // Bound im2col scratch space while keeping instance normalization global.
             for (int top = 0; top < n; top += 128) {
                 int start = std::max(0, top - 1), end = std::min(n, top + 129);
                 auto strip = ggml_view_3d(c, x, d, n, end - start, x->nb[1], x->nb[2], start * x->nb[2]);
-                auto z = imaging::conv3x3(c, model, planar(strip), name, out);
+                auto z = imaging::conv3x3(c, model, imaging::planar(c, strip), name, out);
                 z = ggml_view_3d(c, z, out, n, 128, z->nb[1], z->nb[2], (top - start) * z->nb[2]);
                 y = y ? ggml_concat(c, y, z, 2) : z;
             }
         }
         if (!activate) return y;
-        y = ggml_reshape_2d(c, planar(y), n * n, out * b);
+        y = ggml_reshape_2d(c, imaging::planar(c, y), n * n, out * b);
         y = ggml_gelu_erf(c, ggml_norm(c, y, 1e-5f));
-        return channels(ggml_reshape_4d(c, y, n, n, out, b));
+        return imaging::interleaved(c, ggml_reshape_4d(c, y, n, n, out, b));
     }
 
     BEN(const Weights &model, int width, int height, int size) : SwinGraph(model, width, height, size, size) {
@@ -159,7 +160,7 @@ struct BEN : imaging::SwinGraph {
         x = ggml_add(c, x, resize(shallow, size / 2));
         x = conv(resize(x, size, true), "upsample2.0", 128);
         x = ggml_sigmoid(c, conv(x, "output.0", 1, false));
-        prediction = planar(x);
+        prediction = imaging::planar(c, x);
         ggml_set_output(prediction);
         alpha = ggml_interpolate(c, prediction, width, height, 1, 1, GGML_SCALE_MODE_BILINEAR);
         ggml_set_output(alpha);

@@ -1,5 +1,6 @@
 #include "blocks/swin.hpp"
 #include "io/image.hpp"
+#include "modules/layout.hpp"
 #include <algorithm>
 
 namespace birefnet {
@@ -15,7 +16,7 @@ struct BiRefNet : imaging::SwinGraph {
     T resize(T x, int n) {
         if (x->ne[1] == n) return x;
         uint32_t mode = GGML_SCALE_MODE_BILINEAR | GGML_SCALE_FLAG_ALIGN_CORNERS;
-        return channels(ggml_interpolate(c, planar(x), n, n, x->ne[0], 1, mode));
+        return imaging::interleaved(c, ggml_interpolate(c, imaging::planar(c, x), n, n, x->ne[0], 1, mode));
     }
 
     T append(T x, T y) { return x ? ggml_concat(c, x, y, 0) : y; }
@@ -31,14 +32,14 @@ struct BiRefNet : imaging::SwinGraph {
         auto matrix = ggml_reshape_2d(c, weight, k * k * d, out);
         T y = nullptr;
         if (k == 1) {
-            y = ggml_reshape_3d(c, ggml_mul_mat(c, matrix, rows(x)), out, n, n);
+            y = ggml_reshape_3d(c, ggml_mul_mat(c, matrix, imaging::rows(c, x)), out, n, n);
         } else {
             int step = n;
             while (int64_t(step) * n * k * k * d > (1 << 25)) step /= 2;
             for (int top = 0; top < n; top += step) {
                 int start = std::max(0, top - pad), end = std::min(n, top + step + pad);
                 auto strip = ggml_view_3d(c, x, d, n, end - start, x->nb[1], x->nb[2], start * x->nb[2]);
-                auto cols = ggml_im2col(c, weight, planar(strip), 1, 1, pad, pad, 1, 1, true, weight->type);
+                auto cols = ggml_im2col(c, weight, imaging::planar(c, strip), 1, 1, pad, pad, 1, 1, true, weight->type);
                 auto part = ggml_mul_mat(c, matrix, cols);
                 part = ggml_view_3d(c, part, out, n, step, part->nb[1], part->nb[2], (top - start) * part->nb[2]);
                 y = y ? ggml_concat(c, y, part, 2) : part;
@@ -99,12 +100,12 @@ struct BiRefNet : imaging::SwinGraph {
         x = ggml_relu(c, bn(conv(x, name + ".conv_in", 64), name + ".bn_in"));
         int n = x->ne[1];
         auto prefix = name + ".att.";
-        auto padded = rows(ggml_pad_ext(c, x, 0, 0, 1, 2, 1, 2, 0, 0));
+        auto padded = imaging::rows(c, ggml_pad_ext(c, x, 0, 0, 1, 2, 1, 2, 0, 0));
         auto y = deform(x, padded, prefix + "aspp1", 1);
         int branch = 0;
         for (int k : {1, 3, 7})
             y = append(y, deform(x, padded, prefix + "branch." + to_string(branch++), k));
-        auto avg = ggml_mean(c, ggml_reshape_2d(c, planar(x), n * n, 64));
+        auto avg = ggml_mean(c, ggml_reshape_2d(c, imaging::planar(c, x), n * n, 64));
         avg = conv(ggml_reshape_3d(c, avg, 64, 1, 1), prefix + "gap.1", 256, 1, false);
         avg = ggml_relu(c, bn(avg, prefix + "gap.2"));
         y = append(y, ggml_repeat_4d(c, avg, 256, n, n, 1));
@@ -114,7 +115,7 @@ struct BiRefNet : imaging::SwinGraph {
 
     T patches(int n, int stage, int out) {
         int g = w / n;
-        auto p = ggml_reshape_4d(c, planar(rgb), n, g, n, g * 3);
+        auto p = ggml_reshape_4d(c, imaging::planar(c, rgb), n, g, n, g * 3);
         p = ggml_cont_3d(c, ggml_permute(c, p, 2, 0, 3, 1), 3 * g * g, n, n);
         auto prefix = "ipt_blk" + to_string(stage);
         return conv(conv(p, prefix + ".conv1", 64), prefix + ".conv_out", out);
@@ -148,7 +149,7 @@ struct BiRefNet : imaging::SwinGraph {
         auto weight = model.matrix("conv_out1.0.weight", 1, 1, dim + dim / 4, 1);
         auto project = [&](T feature, int first) {
             auto part = ggml_view_1d(c, weight, feature->ne[0], weight->nb[2] * first);
-            return ggml_reshape_3d(c, ggml_mul_mat(c, part, rows(feature)), 1, feature->ne[1], feature->ne[2]);
+            return ggml_reshape_3d(c, ggml_mul_mat(c, part, imaging::rows(c, feature)), 1, feature->ne[1], feature->ne[2]);
         };
         auto coarse = resize(project(x, 0), size);
         auto detail = project(patches(size, 1, dim / 4), dim);
