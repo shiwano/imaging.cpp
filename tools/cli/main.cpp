@@ -159,8 +159,14 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         return;
     }
     for (auto name : {"depth.npy", "depth.png"}) require_new(name);
+    imaging_depth_kind kind{};
+    check(imaging_result_depth_kind(result, &kind));
+    bool da3 = kind == IMAGING_DEPTH_RELATIVE_Z;
+    if (da3) require_new("confidence.npy");
+    if (mask || da3)
+        for (auto name : {"points.npy", "intrinsics.json"}) require_new(name);
     if (mask)
-        for (auto name : {"normal.npy", "points.npy", "intrinsics.json", "mask.png", "normal.png"}) require_new(name);
+        for (auto name : {"normal.npy", "mask.png", "normal.png"}) require_new(name);
 
     auto get = [&](const char *name) {
         imaging_map map{};
@@ -172,8 +178,11 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
     const float *normal = nullptr;
     if (mask) {
         normal = get("normal");
-        get("points");
         write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
+    }
+    if (da3) get("confidence");
+    if (mask || da3) {
+        get("points");
         imaging_matrix intrinsics{};
         check(imaging_result_get_matrix(result, "intrinsics", &intrinsics));
         auto k = intrinsics.data;

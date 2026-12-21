@@ -29,14 +29,14 @@ The CLI selects the task from the GGUF architecture. It accepts one PNG or JPEG,
 
 ## Model options
 
-| Option                                                     | Models                                                                                             |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `--tokens N`                                               | [MoGe](models/moge.md)                                                                             |
-| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                   |
-| `--input-size N`                                           | [Depth Anything](models/depth_anything.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
-| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                             |
-| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                               |
-| `--mask FILE`                                              | [LaMa](models/lama.md)                                                                             |
+| Option                                                     | Models                                                                                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--tokens N`                                               | [MoGe](models/moge.md)                                                                                                                                |
+| `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                                                                      |
+| `--input-size N`                                           | [Depth Anything V2](models/depth_anything2.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
+| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                                                                                  |
+| `--mask FILE`                                              | [LaMa](models/lama.md)                                                                                                                                |
 
 Model guides describe accepted values, output filenames, and array layouts.
 
@@ -46,7 +46,7 @@ Place the original checkpoint under `models/`. Each model guide lists the expect
 Run the conversion once per variant and precision. The converters refuse to overwrite an existing file.
 
 ```sh
-python scripts/convert/depth_anything.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
+python scripts/convert/depth_anything2.py models/depth_anything_v2_vits.pth models/depth-anything-v2-vits-f16.gguf --f16
 ```
 
 The default is F32. With `--f16`, linear and convolution weights use F16. Biases, normalization parameters, and positional embeddings stay in F32.

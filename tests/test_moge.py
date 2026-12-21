@@ -216,7 +216,7 @@ def dpt(features, param, height, width):
     return resize(x, (height, width))[0].permute(1, 2, 0).numpy()
 
 
-def test_depth_anything(cli, backend, image, session_test):
+def test_depth_anything2(cli, backend, image, session_test):
     state, expected = reference(image, 42, small=True)
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
@@ -224,7 +224,7 @@ def test_depth_anything(cli, backend, image, session_test):
         model = path / "fixture.gguf"
         torch.save(state, checkpoint)
         converter = (
-            Path(__file__).resolve().parents[1] / "scripts/convert/depth_anything.py"
+            Path(__file__).resolve().parents[1] / "scripts/convert/depth_anything2.py"
         )
         subprocess.run([sys.executable, converter, checkpoint, model], check=True)
         if session_test:
@@ -306,8 +306,8 @@ def main(cli, backend="cpu", tokens="6", session_test=None):
     image = np.random.default_rng(123).integers(
         0, 256, size=(37, 53, 3), dtype=np.uint8
     )
-    if tokens == "depth-anything":
-        test_depth_anything(cli, backend, image, session_test)
+    if tokens == "depth-anything2":
+        test_depth_anything2(cli, backend, image, session_test)
         return
     v3 = tokens == "moge-3"
     if v3:

@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
+enum class Family { MoGe, DepthAnything2, DepthAnything3, RealESRGAN, BEN2, BiRefNet, SAM, LaMa, SigLIP };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed };
 
 inline Task task_for(Family family) {
@@ -78,7 +78,7 @@ struct imaging_request {
 struct imaging_result {
     bool refine_foreground = false;
     int width, height;
-    std::vector<float> depth, normal, points, embedding;
+    std::vector<float> depth, confidence, normal, points, embedding;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     Family family = Family::MoGe;
@@ -144,7 +144,10 @@ void refine(imaging_session &, const imaging_request &, imaging_result &, int st
             const std::vector<float> &features);
 void project(imaging_result &result, float scale);
 }
-namespace depth_anything {
+namespace depth_anything3 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows, bool base);
+}
+namespace depth_anything2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows);
 }
 void imaging_log_message(const char *text);

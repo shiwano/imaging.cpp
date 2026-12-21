@@ -250,7 +250,9 @@ int main(int argc, char **argv) {
     CHECK(!imaging_model_supports(model, "image.segment"));
     bool v3 = !std::strcmp(imaging_model_architecture(model), "moge-3-vitl");
     bool moge = v3 || !std::strcmp(imaging_model_architecture(model), "moge-2-vitl-normal");
-    CHECK(moge || !std::strcmp(imaging_model_architecture(model), "depth-anything-v2-vits"));
+    auto arch = imaging_model_architecture(model);
+    bool da3 = !std::strcmp(arch, "depth-anything-3-small") || !std::strcmp(arch, "depth-anything-3-base");
+    CHECK(moge || da3 || !std::strcmp(imaging_model_architecture(model), "depth-anything-v2-vits"));
     imaging_result *first = nullptr;
     imaging_map initial{};
     std::vector<float> saved;
@@ -279,13 +281,24 @@ int main(int argc, char **argv) {
             CHECK(imaging_session_memory(session) == weights);
         }
         imaging_depth_kind kind;
-        CHECK(imaging_result_depth_kind(result, &kind) == IMAGING_OK && kind == (moge ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE));
+        CHECK(imaging_result_depth_kind(result, &kind) == IMAGING_OK);
+        CHECK(kind == (moge ? IMAGING_DEPTH_METRIC_Z : da3 ? IMAGING_DEPTH_RELATIVE_Z : IMAGING_DEPTH_RELATIVE_INVERSE));
         imaging_output_info info;
         CHECK(imaging_result_info(result, "depth", &info) == IMAGING_OK);
         CHECK(info.format == IMAGING_F32_MAP && info.channels == 1 && info.width == width && info.height == 24);
-        if (moge) {
+        if (moge || da3) {
+            CHECK(imaging_result_info(result, "points", &info) == IMAGING_OK);
+            CHECK(info.format == IMAGING_F32_MAP && info.channels == 3);
             CHECK(imaging_result_info(result, "intrinsics", &info) == IMAGING_OK);
             CHECK(info.format == IMAGING_F32_MATRIX && info.width == 3 && info.height == 3);
+        }
+        if (da3) {
+            CHECK(imaging_result_count(result) == 4);
+            CHECK(imaging_result_info(result, "confidence", &info) == IMAGING_OK);
+            CHECK(info.format == IMAGING_F32_MAP && info.channels == 1);
+            CHECK(imaging_result_info(result, "mask", &info) == IMAGING_ERR_NOT_AVAILABLE);
+            CHECK(imaging_result_info(result, "normal", &info) == IMAGING_ERR_NOT_AVAILABLE);
+        } else if (moge) {
             CHECK(imaging_result_info(result, "mask", &info) == IMAGING_OK);
             CHECK(info.format == IMAGING_GRAY8 && info.width == width && info.height == 24);
             CHECK(imaging_result_count(result) == 5);

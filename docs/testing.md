@@ -25,17 +25,17 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 Except for MoGe-3, use Python 3.14 and the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                                      | Directory relative to `../ggen/models/`                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| [MoGe-3](models/moge.md)                   | `huggingface.co/microsoft/moge-3-vitl/`                                              |
-| [MoGe-2](models/moge.md)                   | `huggingface.co/microsoft/moge-2-vitl-normal/`                                       |
-| [Depth Anything](models/depth_anything.md) | `huggingface.co/depth-anything/Depth-Anything-V2-Small/`                             |
-| [BEN2](models/ben2.md)                     | `huggingface.co/PramaLLC/BEN2/`                                                      |
-| [BiRefNet](models/birefnet.md)             | `huggingface.co/ZhengPeng7/BiRefNet/` and `huggingface.co/ZhengPeng7/BiRefNet_lite/` |
-| [Real-ESRGAN](models/realesrgan.md)        | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
-| [SAM](models/sam.md)                       | `huggingface.co/facebook/sam-vit-base/`                                              |
-| [LaMa](models/lama.md)                     | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
-| [SigLIP](models/siglip.md)                 | `huggingface.co/google/siglip-base-patch16-224/`                                     |
+| Guide                                          | Directory relative to `../ggen/models/`                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [MoGe-3](models/moge.md)                       | `huggingface.co/microsoft/moge-3-vitl/`                                              |
+| [MoGe-2](models/moge.md)                       | `huggingface.co/microsoft/moge-2-vitl-normal/`                                       |
+| [Depth Anything V2](models/depth_anything2.md) | `huggingface.co/depth-anything/Depth-Anything-V2-Small/`                             |
+| [BEN2](models/ben2.md)                         | `huggingface.co/PramaLLC/BEN2/`                                                      |
+| [BiRefNet](models/birefnet.md)                 | `huggingface.co/ZhengPeng7/BiRefNet/` and `huggingface.co/ZhengPeng7/BiRefNet_lite/` |
+| [Real-ESRGAN](models/realesrgan.md)            | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                           |
+| [SAM](models/sam.md)                           | `huggingface.co/facebook/sam-vit-base/`                                              |
+| [LaMa](models/lama.md)                         | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside          |
+| [SigLIP](models/siglip.md)                     | `huggingface.co/google/siglip-base-patch16-224/`                                     |
 
 ### MoGe and Depth Anything
 
@@ -44,7 +44,7 @@ Check out the [reference revisions](../THIRD_PARTY_NOTICES.md) of MoGe in `build
 ```sh
 export PYTHONPATH="$PWD/build/research/moge:$PWD/build/research/da"
 python tests/compare_moge.py input.png --cli build/cpu/imaging-cli --tokens 1200 --trace
-python tests/compare_moge.py input.png --cli build/cuda/imaging-cli --backend cuda --depth-anything
+python tests/compare_moge.py input.png --cli build/cuda/imaging-cli --backend cuda --depth-anything2
 ```
 
 `--trace` compares preprocessing, encoder, and head outputs. It requires `test-trace` alongside the CLI. The comparison saves reference outputs, SHA-256 hashes, and settings under `tests/reference/`.
@@ -54,6 +54,16 @@ For MoGe-3, use a separate environment with CUDA-enabled PyTorch and the [upstre
 ```sh
 python tests/compare_moge.py input.png --moge-3 --cli build/cpu/imaging-cli --refine-steps 0 --trace
 python tests/compare_moge.py input.png --moge-3 --cli build/cuda/imaging-cli --backend cuda
+```
+
+### Depth Anything 3
+
+Check out the [reference revision](../THIRD_PARTY_NOTICES.md) under `build/research/da3`. Under `../ggen/models/huggingface.co/`, save `config.json` and `model.safetensors` in each of `depth-anything/DA3-SMALL/` and `depth-anything/DA3-BASE/`. Put the F32 and F16 GGUF files in `shiwano/depth-anything-gguf/`.
+
+```sh
+export PYTHONPATH="$PWD/build/research/da3/src"
+python tests/compare_depth_anything3.py input.png --cli build/cpu/imaging-cli
+python tests/compare_depth_anything3.py input.png --cli build/cuda/imaging-cli --backend cuda
 ```
 
 ### BEN2

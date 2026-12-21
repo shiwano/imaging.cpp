@@ -18,16 +18,17 @@ I built imaging.cpp so I could use all three in the same application without man
 
 All models support F32 and F16 GGUF weights. Each model guide includes F16 downloads, CLI examples, and conversion instructions.
 
-| Family                                          | Task                              | Variants                          | Output                                                    |
-| ----------------------------------------------- | --------------------------------- | --------------------------------- | --------------------------------------------------------- |
-| [MoGe](docs/models/moge.md)                     | 3D geometry estimation            | MoGe-2 ViT-L Normal, MoGe-3 ViT-L | Metric depth, normals, 3D points, mask, camera intrinsics |
-| [Depth Anything](docs/models/depth_anything.md) | Depth estimation                  | V2 Small                          | Relative inverse depth                                    |
-| [BEN2](docs/models/ben2.md)                     | Background removal                | Base                              | RGBA image and alpha mask                                 |
-| [BiRefNet](docs/models/birefnet.md)             | Background removal                | Standard, Lite                    | RGBA image and alpha mask                                 |
-| [SAM](docs/models/sam.md)                       | Segmentation with points or a box | ViT-B                             | Binary mask                                               |
-| [LaMa](docs/models/lama.md)                     | Inpainting                        | big-lama                          | RGB image                                                 |
-| [Real-ESRGAN](docs/models/realesrgan.md)        | Super-resolution                  | General x4v3, AnimeVideo v3       | RGB image at 4× the input resolution                      |
-| [SigLIP](docs/models/siglip.md)                 | Image embedding                   | Base, 16×16 patches, 224 px       | 768-dimensional vector                                    |
+| Family                                              | Task                              | Variants                          | Output                                                     |
+| --------------------------------------------------- | --------------------------------- | --------------------------------- | ---------------------------------------------------------- |
+| [MoGe](docs/models/moge.md)                         | 3D geometry estimation            | MoGe-2 ViT-L Normal, MoGe-3 ViT-L | Metric depth, normals, 3D points, mask, camera intrinsics  |
+| [Depth Anything V2](docs/models/depth_anything2.md) | Depth estimation                  | V2 Small                          | Relative inverse depth                                     |
+| [Depth Anything 3](docs/models/depth_anything3.md)  | 3D geometry estimation            | Small, Base                       | Relative Z depth, confidence, 3D points, camera intrinsics |
+| [BEN2](docs/models/ben2.md)                         | Background removal                | Base                              | RGBA image and alpha mask                                  |
+| [BiRefNet](docs/models/birefnet.md)                 | Background removal                | Standard, Lite                    | RGBA image and alpha mask                                  |
+| [SAM](docs/models/sam.md)                           | Segmentation with points or a box | ViT-B                             | Binary mask                                                |
+| [LaMa](docs/models/lama.md)                         | Inpainting                        | big-lama                          | RGB image                                                  |
+| [Real-ESRGAN](docs/models/realesrgan.md)            | Super-resolution                  | General x4v3, AnimeVideo v3       | RGB image at 4× the input resolution                       |
+| [SigLIP](docs/models/siglip.md)                     | Image embedding                   | Base, 16×16 patches, 224 px       | 768-dimensional vector                                     |
 
 **Which model would you like to see next?** Open a GitHub issue with a link to the model and a brief description of your use case. Pull requests are welcome too.
 

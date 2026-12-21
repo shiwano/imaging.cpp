@@ -7,10 +7,10 @@ Estimate relative inverse depth. Larger values indicate closer objects.
 Save [`depth-anything-v2-vits-f16.gguf`](https://huggingface.co/shiwano/depth-anything-gguf/resolve/main/depth-anything-v2-vits-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
-build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.png -o output/depth_anything
+build/cpu/imaging-cli -m models/depth-anything-v2-vits-f16.gguf -i input.png -o output/depth_anything2
 ```
 
-Open `output/depth_anything/depth.png` for a preview. Use a new output directory for each run. The CLI refuses to overwrite existing results.
+Open `output/depth_anything2/depth.png` for a preview. Use a new output directory for each run. The CLI refuses to overwrite existing results.
 
 | Field             | Value                    |
 | ----------------- | ------------------------ |
@@ -37,7 +37,7 @@ Create a `models/` directory and save [the Small checkpoint](https://huggingface
 
 ```sh
 echo "715fade13be8f229f8a70cc02066f656f2423a59effd0579197bbf57860e1378  models/depth_anything_v2_vits.pth" | sha256sum -c -
-python scripts/convert/depth_anything.py "models/depth_anything_v2_vits.pth" "models/depth-anything-v2-vits-f32.gguf"
+python scripts/convert/depth_anything2.py "models/depth_anything_v2_vits.pth" "models/depth-anything-v2-vits-f32.gguf"
 ```
 
 [Conversion options](../cli.md#convert-weights) · [C API](../api.md) · [All models](../../README.md#supported-models)

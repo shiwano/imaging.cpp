@@ -3,6 +3,7 @@
 #include <vector>
 
 namespace imaging {
+float cubic(float x);
 std::vector<uint8_t> rgb8(const imaging_image &image);
 std::vector<uint8_t> lanczos_rgb(const std::vector<uint8_t> &pixels, int width, int height, int size);
 std::vector<uint8_t> resize_rgb(const std::vector<uint8_t> &pixels, int width, int height, int w, int h, bool bicubic);

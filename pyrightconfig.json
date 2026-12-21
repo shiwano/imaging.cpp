@@ -1,5 +1,13 @@
 {
-  "include": ["scripts/convert", "tests"],
+  "include": [
+    "scripts/convert",
+    "tests"
+  ],
   "pythonVersion": "3.14",
-  "extraPaths": ["build/python-packages", "build/research/moge", "build/research/da"]
+  "extraPaths": [
+    "build/python-packages",
+    "build/research/moge",
+    "build/research/da",
+    "build/research/da3/src"
+  ]
 }

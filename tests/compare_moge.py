@@ -123,7 +123,7 @@ def main():
     parser.add_argument("--tokens", type=int, default=1200)
     parser.add_argument("--trace", action="store_true")
     family = parser.add_mutually_exclusive_group()
-    family.add_argument("--depth-anything", action="store_true")
+    family.add_argument("--depth-anything2", action="store_true")
     family.add_argument("--moge-3", action="store_true")
     parser.add_argument("--refine-steps", type=int)
     parser.add_argument("--input-size", type=int, default=518)
@@ -139,7 +139,7 @@ def main():
     elif args.refine_steps is not None:
         parser.error("--refine-steps requires --moge-3")
     precision = "f16" if args.f16 else "f32"
-    if args.depth_anything:
+    if args.depth_anything2:
         directory = models / "depth-anything/Depth-Anything-V2-Small"
         checkpoint = directory / "depth_anything_v2_vits.pth"
         gguf = directory / f"depth-anything-v2-vits-{precision}.gguf"
@@ -160,7 +160,7 @@ def main():
     image = Image.open(args.image).convert("RGB")
     torch.set_num_threads(6)
     stages = {}
-    if args.depth_anything:
+    if args.depth_anything2:
         from depth_anything_v2.dpt import DepthAnythingV2
 
         model = DepthAnythingV2(
@@ -220,7 +220,7 @@ def main():
             ],
             check=True,
         )
-        if args.depth_anything:
+        if args.depth_anything2:
             check(
                 "relative depth L2",
                 relative_l2(np.load(path / "depth.npy"), reference["depth"]),

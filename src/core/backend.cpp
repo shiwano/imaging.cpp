@@ -59,7 +59,10 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::SigLIP: next = siglip::build(weights, width, height); break;
         case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
-        case Family::DepthAnything: next = depth_anything::build(weights, width, height, cols, rows); break;
+        case Family::DepthAnything3:
+            next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
+            break;
+        case Family::DepthAnything2: next = depth_anything2::build(weights, width, height, cols, rows); break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->layers); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->swin_dim); break;
         case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
@@ -143,6 +146,11 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         int tokens = request.tokens ? request.tokens : 1200;
         cols = int(std::nearbyint(std::sqrt(tokens * aspect)));
         rows = int(std::nearbyint(std::sqrt(tokens / aspect)));
+    } else if (model->family == Family::DepthAnything3) {
+        if (request.tokens) throw std::invalid_argument("tokens is not supported by Depth Anything 3");
+        double scale = double(request.input_size ? request.input_size : 504) / std::max(result.width, result.height);
+        cols = (int(std::nearbyint(result.width * scale)) + 7) / 14;
+        rows = (int(std::nearbyint(result.height * scale)) + 7) / 14;
     } else {
         if (request.tokens) throw std::invalid_argument("tokens is not supported by Depth Anything");
         int side = request.input_size ? request.input_size / 14 : 37;

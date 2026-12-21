@@ -108,9 +108,12 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             m.family = Family::MoGe;
             moge::build(m, 28, 28, 2, 2);
             if (arch == "moge-3-vitl") moge::validate_refiner(m);
+        } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
+            m.family = Family::DepthAnything3;
+            depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
         } else if (arch == "depth-anything-v2-vits") {
-            m.family = Family::DepthAnything;
-            depth_anything::build(m, 56, 56, 4, 4);
+            m.family = Family::DepthAnything2;
+            depth_anything2::build(m, 56, 56, 4, 4);
         } else if (arch == "realesr-general-x4v3" || arch == "realesr-animevideov3") {
             m.family = Family::RealESRGAN;
             m.layers = arch == "realesr-general-x4v3" ? 34 : 18;
@@ -310,13 +313,16 @@ imaging_status imaging_session_run(imaging_session *s, const imaging_request *re
 }
 
 constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsics"};
+constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsics"};
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
     if (task_for(r->family) == Task::Matte) return 2;
+    if (r->family == Family::DepthAnything3) return std::size(da3_names);
     return r->family == Family::MoGe ? std::size(names) : 1;
 }
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
+    if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM) return "mask";
     if (r->family == Family::SigLIP) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
@@ -326,7 +332,8 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
 imaging_status imaging_result_depth_kind(const imaging_result *r, imaging_depth_kind *out) {
     if (!r || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result or depth kind");
     if (r->depth.empty()) return fail(IMAGING_ERR_NOT_AVAILABLE, "no depth output");
-    *out = r->family == Family::MoGe ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
+    if (r->family == Family::DepthAnything3) *out = IMAGING_DEPTH_RELATIVE_Z;
+    else *out = r->family == Family::MoGe ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
     return IMAGING_OK;
 }
 
@@ -336,11 +343,14 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (std::strcmp(imaging_result_name(r, i), name)) continue;
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
-        else if (r->family == Family::SAM) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->family == Family::RealESRGAN || r->family == Family::LaMa) *out = {IMAGING_RGB8, r->width, r->height, 3};
-        else if (i == 4) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
-        else *out = {i == 3 ? IMAGING_GRAY8 : IMAGING_F32_MAP, r->width, r->height, i == 1 || i == 2 ? 3 : 1};
+        else if (!std::strcmp(name, "intrinsics")) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
+        else if (!std::strcmp(name, "mask")) *out = {IMAGING_GRAY8, r->width, r->height, 1};
+        else {
+            int channels = !std::strcmp(name, "normal") || !std::strcmp(name, "points") ? 3 : 1;
+            *out = {IMAGING_F32_MAP, r->width, r->height, channels};
+        }
         return IMAGING_OK;
     }
     return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown output");
@@ -349,6 +359,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
 imaging_status imaging_result_get_map(const imaging_result *r, const char *name, imaging_map *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or map");
     if (!r->depth.empty() && !std::strcmp(name, "depth")) *out = {r->depth.data(), r->width, r->height, 1};
+    else if (!r->confidence.empty() && !std::strcmp(name, "confidence")) *out = {r->confidence.data(), r->width, r->height, 1};
     else if (!r->normal.empty() && !std::strcmp(name, "normal")) *out = {r->normal.data(), r->width, r->height, 3};
     else if (!r->points.empty() && !std::strcmp(name, "points")) *out = {r->points.data(), r->width, r->height, 3};
     else return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown map");
@@ -375,7 +386,7 @@ imaging_status imaging_result_get_image(const imaging_result *r, const char *nam
 }
 imaging_status imaging_result_get_matrix(const imaging_result *r, const char *name, imaging_matrix *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or matrix");
-    if (r->family != Family::MoGe || std::strcmp(name, "intrinsics"))
+    if (r->points.empty() || std::strcmp(name, "intrinsics"))
         return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");
     *out = {r->intrinsics.data(), 3, 3};
     return IMAGING_OK;

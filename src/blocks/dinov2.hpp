@@ -10,9 +10,9 @@ struct DINOv2 : Graph {
     int dim;
     Tensor rgb, position;
 
-    DINOv2(const Weights &m, int width, int height, int cols, int rows, int dim, const string &prefix)
+    DINOv2(const Weights &m, int width, int height, int cols, int rows, int dim, const string &prefix, bool resized = false)
         : Graph(m, width, height, cols, rows), dim(dim) {
-        rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, width, height, 3);
+        rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, resized ? 14 * w : width, resized ? 14 * h : height, 3);
         position = ggml_new_tensor_2d(c, GGML_TYPE_F32, dim, w * h + 1);
         ggml_set_input(rgb);
         ggml_set_input(position);
@@ -22,6 +22,10 @@ struct DINOv2 : Graph {
     void inputs(const Weights &host, const imaging_image &image, const string &prefix) {
         auto pixels = planar_rgb(image);
         ggml_backend_tensor_set(rgb, pixels.data(), 0, ggml_nbytes(rgb));
+        set_position(host, prefix);
+    }
+
+    void set_position(const Weights &host, const string &prefix) {
         auto pos = host.tensor(prefix + "pos_embed", dim, 1370);
         std::vector<float> embedding(ggml_nelements(position));
         interpolate_positions(static_cast<float *>(pos->data), embedding.data(), w, h, dim);
@@ -50,18 +54,35 @@ struct DINOv2 : Graph {
         return ggml_add(c, ggml_mul_mat(c, matrix, x), model.tensor(name + ".bias", out));
     }
 
-    Tensor norm(Tensor x, const string &name) {
-        auto n = ggml_norm(c, x, 1e-6f);
+    Tensor norm(Tensor x, const string &name, float eps = 1e-6f) {
+        int dim = x->ne[0];
+        auto n = ggml_norm(c, x, eps);
         return ggml_add(c, ggml_mul(c, n, model.tensor(name + ".weight", dim)), model.tensor(name + ".bias", dim));
     }
 
-    Tensor attention(Tensor x, const string &name) {
+    using Positions = std::array<Tensor, 2>;
+
+    Tensor rotate(Tensor x, Positions pos) {
+        auto heads = ggml_permute(c, x, 0, 2, 1, 3);
+        auto axis = [&](int i) {
+            auto part = ggml_view_3d(c, heads, 32, heads->ne[1], heads->ne[2], heads->nb[1], heads->nb[2], i * 32 * sizeof(float));
+            return ggml_rope_ext(c, ggml_cont(c, part), pos[i], nullptr, 32, GGML_ROPE_TYPE_NEOX, 0, 100, 1, 0, 1, 0, 0);
+        };
+        return ggml_permute(c, ggml_concat(c, axis(0), axis(1), 0), 0, 2, 1, 3);
+    }
+
+    Tensor attention(Tensor x, const string &name, Positions pos) {
         int count = x->ne[1];
         auto qkv = affine(x, name + ".qkv", 3 * dim);
         auto head = [&](int index) {
             return ggml_view_3d(c, qkv, 64, count, dim / 64, qkv->nb[1], 64 * sizeof(float), index * dim * sizeof(float));
         };
-        auto scores = ggml_mul_mat(c, head(1), head(0));
+        auto q = head(0), k = head(1);
+        if (pos[0]) {
+            q = rotate(norm(ggml_cont(c, q), name + ".q_norm", 1e-5f), pos);
+            k = rotate(norm(ggml_cont(c, k), name + ".k_norm", 1e-5f), pos);
+        }
+        auto scores = ggml_mul_mat(c, k, q);
         auto prob = ggml_soft_max(c, ggml_scale(c, scores, 0.125f));
         auto v = ggml_cont(c, ggml_transpose(c, head(2)));
         auto values = ggml_mul_mat(c, v, prob);
@@ -69,20 +90,29 @@ struct DINOv2 : Graph {
         return affine(merged, name + ".proj", dim);
     }
 
-    std::array<Tensor, 4> encode(Tensor &cls, const string &base, int layers, Tensor image) {
+    Tensor embed(const string &base, Tensor image) {
         auto patch = base + "patch_embed.proj";
         auto kernel = model.matrix(patch + ".weight", 14, 14, 3, dim);
         auto patches = ggml_im2col(c, kernel, image, 14, 14, 0, 0, 1, 1, true, kernel->type);
         auto tokens = affine(ggml_reshape_2d(c, patches, 588, w * h), patch, dim, 14);
-        auto x = ggml_add(c, ggml_concat(c, model.tensor(base + "cls_token", dim), tokens, 1), position);
+        return ggml_add(c, ggml_concat(c, model.tensor(base + "cls_token", dim), tokens, 1), position);
+    }
+
+    Tensor transform(Tensor x, const string &base, int i, Positions pos = {}) {
+        auto block = base + "blocks." + std::to_string(i) + ".";
+        auto a = attention(norm(x, block + "norm1"), block + "attn", pos);
+        x = ggml_add(c, x, ggml_mul(c, a, model.tensor(block + "ls1.gamma", dim)));
+        auto hidden = affine(norm(x, block + "norm2"), block + "mlp.fc1", 4 * dim);
+        auto b = affine(ggml_gelu_erf(c, hidden), block + "mlp.fc2", dim);
+        x = ggml_add(c, x, ggml_mul(c, b, model.tensor(block + "ls2.gamma", dim)));
+        return x;
+    }
+
+    std::array<Tensor, 4> encode(Tensor &cls, const string &base, int layers, Tensor image) {
+        auto x = embed(base, image);
         std::array<Tensor, 4> features{};
         for (int i = 0; i < layers; ++i) {
-            auto block = base + "blocks." + std::to_string(i) + ".";
-            auto a = attention(norm(x, block + "norm1"), block + "attn");
-            x = ggml_add(c, x, ggml_mul(c, a, model.tensor(block + "ls1.gamma", dim)));
-            auto hidden = affine(norm(x, block + "norm2"), block + "mlp.fc1", 4 * dim);
-            auto b = affine(ggml_gelu_erf(c, hidden), block + "mlp.fc2", dim);
-            x = ggml_add(c, x, ggml_mul(c, b, model.tensor(block + "ls2.gamma", dim)));
+            x = transform(x, base, i);
             if ((i + 1) % (layers / 4) != 0) continue;
             auto output = norm(x, base + "norm");
             cls = ggml_view_1d(c, output, dim, 0);
