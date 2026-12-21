@@ -39,6 +39,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                              |
 | `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                                                                                  |
 | `--trimap-radius N`                                        | [ViTMatte](models/vitmatte.md)                                                                                                                                      |
+| `--crop-padding N`                                         | [LaMa](models/lama.md#mask-crop)                                                                                                                                    |
 | `--mask FILE`                                              | [LaMa](models/lama.md), [ViTMatte](models/vitmatte.md)                                                                                                              |
 
 Model guides describe accepted values, output filenames, and array layouts.

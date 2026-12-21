@@ -21,9 +21,15 @@ build/cpu/imaging-cli -m models/big-lama-f16.gguf -i input.png -o output/lama --
 `--mask FILE` takes a grayscale image with the same dimensions as the input. Every nonzero pixel selects a location to fill.
 In the C API, pass an `IMAGING_GRAY8` image to `imaging_request_set_mask(request, &mask)` and keep its buffer alive through the run.
 
+## Mask crop
+
+By default LaMa processes the full image. Use `--crop-padding 64` or `imaging_request_set_int(request, "crop_padding", 64)` to add 64 input pixels on each side of the bounding box of all nonzero mask pixels. Padding accepts 1–16384 px. Set it to 0 to restore full-image inference.
+
+Disconnected regions share one crop. The crop stops at the image edges. An empty mask returns the original RGB pixels. A crop covering the whole image uses full-image inference.
+
 ## Output
 
-The internal long side is capped at 512 px. The output `image.png` is RGB8 at the original resolution.
+The internal long side of the full image or crop is capped at 512 px. The output `image.png` is RGB8 at the original resolution.
 Pixels where the mask is zero retain the original RGB values.
 
 ## Convert weights

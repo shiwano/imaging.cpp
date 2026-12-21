@@ -94,6 +94,7 @@ struct imaging_request {
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
+    int crop_padding = 0;
     int trimap_radius = 0;
     bool refine_foreground = false;
 };
@@ -150,6 +151,7 @@ namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
 }
 namespace lama {
+void run(imaging_session &, const imaging_request &, imaging_result &);
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace siglip {

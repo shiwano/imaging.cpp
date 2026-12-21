@@ -125,14 +125,14 @@ void imaging_session::install(std::unique_ptr<Graph> next, decltype(&ggml_backen
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task))
         throw std::invalid_argument("task incompatible with model");
-    if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Inpaint || request.task == Task::Embed || request.task == Task::TextEmbed) {
+    if (request.task == Task::Inpaint) return lama::run(*this, request, result);
+    if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed || request.task == Task::TextEmbed) {
         int prompts = 0;
         if (request.task == Task::Segment) {
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");
             prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
             if (!request.box[2] || model->architecture == "sam2.1-hiera-tiny") ++prompts;
         }
-        if (request.task == Task::Inpaint && !request.mask.data) throw std::invalid_argument("LaMa requires a mask");
         prepare(result.width, result.height, prompts, 0);
         plan->configure(*model, request);
         return compute(request, request.image, result);

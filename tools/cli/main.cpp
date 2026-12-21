@@ -267,11 +267,11 @@ int main(int argc, char **argv) try {
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
     optional<float> threshold;
-    int trimap_radius = 0, tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
+    int crop_padding = -1, trimap_radius = 0, tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -297,6 +297,7 @@ int main(int argc, char **argv) try {
         else if (key == "-i" || key == "--input") input = value;
         else if (key == "-o" || key == "--output") output = value;
         else if (key == "--trimap-radius") trimap_radius = number(value);
+        else if (key == "--crop-padding") crop_padding = value == "0" ? 0 : number(value);
         else if (key == "--mask") mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
             auto p = coordinates<2>(value);
@@ -380,6 +381,7 @@ int main(int argc, char **argv) try {
         if (imaging_request_set_mask(req, &gray)) throw invalid_argument(imaging_last_error());
     }
     if ((threshold && imaging_request_set_score_threshold(req, *threshold)) ||
+        (crop_padding >= 0 && imaging_request_set_int(req, "crop_padding", crop_padding)) ||
         (trimap_radius && imaging_request_set_int(req, "trimap_radius", trimap_radius)) ||
         (refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
         (refine_steps >= 0 && imaging_request_set_int(req, "refine_steps", refine_steps)) ||

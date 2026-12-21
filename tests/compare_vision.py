@@ -211,14 +211,42 @@ def lama(image, directory, run):
         x = activate(x, str(i + 1))
     y = torch.sigmoid(conv(x, "34") + get("34.bias")[:, None, None])
     expected = (y[0, :, :107, :163].permute(1, 2, 0).numpy() * 255).round()
-    with tempfile.TemporaryDirectory() as temp:
-        path = Path(temp) / "mask.png"
-        Image.fromarray(mask).save(path)
-        actual = np.array(Image.open(run(image, "--mask", path) / "image.png"))
-    assert np.array_equal(rgb[mask == 0], actual[mask == 0])
+
+    def inpaint(source, selection, *options):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "mask.png"
+            Image.fromarray(selection).save(path)
+            result = np.array(
+                Image.open(run(source, "--mask", path, *options) / "image.png")
+            )
+        original = np.array(source)
+        assert result.shape == original.shape
+        assert np.array_equal(result[selection == 0], original[selection == 0])
+        return result
+
+    actual = inpaint(image, mask)
     diff = abs(actual[mask > 0] - expected[mask > 0])
     print(f"LaMa masked MAE={diff.mean():.5f} max={diff.max()}", flush=True)
     assert diff.mean() < 1.0
+
+    def check_crop(selection, box):
+        result = inpaint(image, selection, "--crop-padding", "13")
+        reference = rgb.copy()
+        if box:
+            left, top, right, bottom = box
+            region = np.s_[top:bottom, left:right]
+            reference[region] = inpaint(image.crop(box), selection[region])
+        assert np.array_equal(result, reference)
+
+    check_crop(np.zeros_like(mask), None)
+    check_crop(np.full_like(mask, 255), (0, 0, 163, 107))
+    check_crop(mask, (0, 0, 116, 90))
+    mask.fill(0)
+    mask[42:53, 39:56] = 1
+    mask[-1, -1] = 255
+    check_crop(mask, (26, 29, 163, 107))
+    mask[-1, -1] = 0
+    check_crop(mask, (26, 29, 69, 66))
 
 
 @torch.inference_mode()

@@ -269,6 +269,11 @@ imaging_status imaging_request_set_score_threshold(imaging_request *r, float thr
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::Inpaint && key && !std::strcmp(key, "crop_padding")) {
+        if (value < 0 || value > 16384) return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected crop_padding from 0 to 16384");
+        request->crop_padding = value;
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::Lineart && key && !std::strcmp(key, "input_size")) {
         if (value < 64 || value > 1280)
             return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.lineart requires input_size 64 to 1280");

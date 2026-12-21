@@ -203,6 +203,56 @@ struct LaMa : Graph {
 };
 }
 
+void run(imaging_session &session, const imaging_request &request, imaging_result &result) {
+    const auto &mask = request.mask;
+    if (!mask.data) throw std::invalid_argument("LaMa requires a mask");
+    int left = 0, top = 0, right = mask.width, bottom = mask.height;
+    if (int pad = request.crop_padding) {
+        left = mask.width;
+        top = mask.height;
+        right = bottom = 0;
+        for (int y = 0; y < mask.height; ++y) {
+            request.check_cancelled();
+            auto row = mask.data + y * mask.stride;
+            for (int x = 0; x < mask.width; ++x) {
+                if (!row[x]) continue;
+                left = std::min(left, x);
+                top = std::min(top, y);
+                right = std::max(right, x + 1);
+                bottom = y + 1;
+            }
+        }
+        if (!right) {
+            result.image = imaging::rgb8(request.image);
+            return;
+        }
+        left = std::max(0, left - pad);
+        top = std::max(0, top - pad);
+        right = std::min(mask.width, right + pad);
+        bottom = std::min(mask.height, bottom + pad);
+    }
+
+    int width = right - left, height = bottom - top;
+    session.prepare(width, height, 0, 0);
+    if (width == mask.width && height == mask.height) {
+        session.plan->configure(*session.model, request);
+        return session.compute(request, request.image, result);
+    }
+
+    result.image = imaging::rgb8(request.image);
+    size_t stride = size_t(result.width) * 3;
+    size_t offset = top * stride + 3 * left;
+    size_t mask_offset = top * mask.stride + left;
+    imaging_request crop;
+    crop.mask = {mask.data + mask_offset, mask.size - mask_offset, mask.stride, width, height, IMAGING_GRAY8};
+    crop.image = {result.image.data() + offset, result.image.size() - offset, stride, width, height, IMAGING_RGB8};
+    session.plan->configure(*session.model, crop);
+    imaging_result filled{};
+    session.compute(request, crop.image, filled);
+    for (int y = 0; y < height; ++y)
+        std::copy_n(filled.image.data() + 3 * y * width, 3 * width, result.image.data() + offset + y * stride);
+}
+
 std::unique_ptr<Graph> build(const Weights &model, int width, int height) {
     return std::make_unique<LaMa>(model, width, height);
 }

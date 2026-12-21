@@ -74,6 +74,7 @@ int main(void) {
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.matte", &input, &req) == IMAGING_OK);
     CHECK(imaging_request_set_mask(req, &input) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "crop_padding", 32) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "trimap_radius", 0) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "trimap_radius", 16385) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "trimap_radius", 16) == IMAGING_OK);
@@ -96,6 +97,10 @@ int main(void) {
     CHECK(imaging_request_set_mask(req, &input) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.inpaint", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "crop_padding", -1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "crop_padding", 16385) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "crop_padding", 16384) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "crop_padding", 0) == IMAGING_OK);
     CHECK(imaging_request_set_mask(req, &input) == IMAGING_OK);
     imaging_image invalid = input;
     invalid.size = 9;
