@@ -21,12 +21,12 @@ struct DPT : DINOv2 {
         return interleaved(c, ggml_interpolate(c, planar(c, x), width, height, x->ne[0], 1, mode));
     }
 
-    Tensor fuse(std::array<Tensor, 4> levels, const string &head, int features) {
-        const auto base = head + "scratch.";
+    Tensor fuse(std::array<Tensor, 4> levels, int features) {
+        const string base = "head.scratch.";
         for (int i = 0; i < 4; ++i) {
             auto x = levels[i];
             int channels = x->ne[0];
-            const string name = head + "resize_layers." + std::to_string(i);
+            const string name = "head.resize_layers." + std::to_string(i);
             if (i < 2) x = transpose_conv(x, name, channels, 4 >> i);
             if (i == 3) x = conv(x, name, channels, 2);
             levels[i] = conv(x, base + "layer" + std::to_string(i + 1) + "_rn", features, 1, false);

@@ -97,7 +97,7 @@ struct DepthGraph : imaging::DPT {
             auto features = norm(spatial, "head.norm", 1e-5f);
             levels[i] = add_uv(imaging::conv1x1(c, model, features, "head.projects." + std::to_string(i), (dim / 8) << i));
         }
-        auto y = add_uv(fuse(levels, "head.", dim / 6));
+        auto y = add_uv(fuse(levels, dim / 6));
         y = ggml_relu(c, conv(y, "head.scratch.output_conv2.0", 32));
         y = ggml_exp(c, imaging::conv1x1(c, model, y, "head.scratch.output_conv2.2", 2));
         maps = resize(imaging::planar(c, y), width, height);

@@ -146,6 +146,8 @@ Use a [shared library](building.md#shared-library-for-embedding) built with CUDA
 python tests/measure_vram.py build/shared/libimaging.so models/depth-anything-3-small-f32.gguf models/moge-2-vitl-normal-f32.gguf
 ```
 
+For ViTMatte, the script generates a trimap from a binary mask with `trimap_radius=5`.
+
 The script retains the primary CUDA context on device 0 and takes a baseline before creating a session. It loads each GGUF twice in the same process, runs one 263 × 173 RGB8 input per load, then frees all imaging handles. It synchronizes the device before reading `cuMemGetInfo`. The script also samples `nvidia-smi` on GPU 0. Run it with the default CUDA device ordering and no other GPU workloads.
 
 | Field                    | Measurement in MiB                                                               |

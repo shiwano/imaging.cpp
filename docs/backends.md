@@ -21,16 +21,9 @@ The [embedding build](building.md#shared-library-for-embedding) exported exactly
 
 ## CUDA memory after unload
 
-[Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. These measurements predate the removal of Depth Anything V2. One process loaded 10 checkpoints in F16 then F32, twice per precision. No other inference engines were loaded. Initializing CUDA increased `nvidia-smi` usage by 495 MiB. The table shows `cuMemGetInfo` deltas from the initialized baseline. The same deltas held across all 40 unloads in the seven-architecture build with static ggml. In that build, `nvidia-smi` reported +1 to +4 MiB after unload.
+[Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. Each of two runs used a fresh process and loaded all 19 checkpoints in [benchmark order](../tests/benchmark.py), twice in F16 then twice in F32 per checkpoint. CUDA initialization increased `nvidia-smi` usage by 495 MiB in both runs.
 
-| Load order                                                                   | Cumulative delta after unload |
-| ---------------------------------------------------------------------------- | ----------------------------: |
-| Depth Anything V2 Small, both precisions                                     |                        +2 MiB |
-| MoGe-2 F16                                                                   |                        +2 MiB |
-| MoGe-2 F32                                                                   |                        +4 MiB |
-| BEN2, BiRefNet Lite, BiRefNet, SAM, LaMa, Real-ESRGAN AnimeVideo and General |      +4 MiB after each unload |
-
-A separate MoGe-3 ViT-L run used the same procedure. After two F16 unloads the delta was +2 MiB. After two more F32 unloads it was +4 MiB. Both counters agreed.
+In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline after unloads 1–6 (MoGe-2 F16, MoGe-2 F32 and MoGe-3 F16) and +4 MiB after unloads 7–76. Device-wide `nvidia-smi` deltas matched those values in the first run and ranged from +21 to +65 MiB in the second.
 
 ## Geometry and depth
 

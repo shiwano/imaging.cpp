@@ -19,6 +19,19 @@ struct MoGeGraph : imaging::DINOv2 {
     Tensor feature = nullptr, raw = nullptr;
     bool refining = false;
 
+    std::array<Tensor, 4> encode(Tensor &cls, Tensor image) {
+        const string base = "encoder.backbone.";
+        auto x = embed(base, image);
+        std::array<Tensor, 4> features{};
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 6; ++j) x = transform(x, base, 6 * i + j);
+            auto output = norm(x, base + "norm");
+            if (i == 3) cls = ggml_view_1d(c, output, dim, 0);
+            features[i] = ggml_view_3d(c, output, dim, w, h, output->nb[1], w * output->nb[1], output->nb[1]);
+        }
+        return features;
+    }
+
     Tensor pad_edges(Tensor x, int axis) {
         auto edge = [&](int i) {
             return ggml_view_3d(c, x, axis == 0 ? 1 : x->ne[0], axis == 1 ? 1 : x->ne[1],
@@ -69,7 +82,7 @@ struct MoGeGraph : imaging::DINOv2 {
         auto image = ggml_div(c, ggml_sub(c, resize(rgb, w * 14, h * 14, true), mean), sd);
         ggml_set_name(image, "preprocess");
         Tensor cls = nullptr;
-        auto layers = encode(cls, "encoder.backbone.", 24, image);
+        auto layers = encode(cls, image);
         Tensor encoded = nullptr;
         for (int i = 0; i < 4; ++i) {
             auto level = imaging::conv1x1(c, model, layers[i], "encoder.output_projections." + to_string(i), 1024);

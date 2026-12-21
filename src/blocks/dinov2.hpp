@@ -89,20 +89,6 @@ struct DINOv2 : Graph {
         return x;
     }
 
-    std::array<Tensor, 4> encode(Tensor &cls, const string &base, int layers, Tensor image) {
-        auto x = embed(base, image);
-        std::array<Tensor, 4> features{};
-        for (int i = 0; i < layers; ++i) {
-            x = transform(x, base, i);
-            if ((i + 1) % (layers / 4) != 0) continue;
-            auto output = norm(x, base + "norm");
-            cls = ggml_view_1d(c, output, dim, 0);
-            auto spatial = ggml_view_3d(c, output, dim, w, h, output->nb[1], w * output->nb[1], output->nb[1]);
-            features[i / (layers / 4)] = spatial;
-        }
-        return features;
-    }
-
     Tensor transpose_conv(Tensor x, const string &name, int out, int stride) {
         int in = x->ne[0], width = x->ne[1], height = x->ne[2];
         // Kernel size equals stride, so the subpixels do not overlap.

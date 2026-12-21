@@ -76,8 +76,13 @@ def measure(lib, path, used):
         )
         if task == b"image.segment":
             check(lib.imaging_request_set_box(request, 37, 18, 200, 145))
-        if task == b"image.inpaint":
+        vitmatte = (
+            lib.imaging_model_architecture(model) == b"vitmatte-small-composition-1k"
+        )
+        if task == b"image.inpaint" or vitmatte:
             check(lib.imaging_request_set_mask(request, c.byref(holes)))
+        if vitmatte:
+            check(lib.imaging_request_set_int(request, b"trimap_radius", 5))
         check(lib.imaging_session_run(session, request, c.byref(result)))
         return used()
     finally:
@@ -111,6 +116,7 @@ def main():
     for kind in ("options", "model", "session", "request", "result"):
         getattr(lib, f"imaging_{kind}_free").restype = None
     lib.imaging_options_create.restype = c.c_void_p
+    lib.imaging_model_architecture.restype = c.c_char_p
     lib.imaging_last_error.restype = c.c_char_p
     used = cuda_memory()
     baseline = used()
