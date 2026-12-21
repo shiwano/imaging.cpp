@@ -62,6 +62,40 @@ def sam(image, directory, run):
         assert diff < 0.01
 
 
+def sam2(image, directory, run):
+    sys.path.insert(0, str(root / "tests/upstream/sam2"))
+    from sam2.build_sam import build_sam2
+    from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+    model = build_sam2(
+        "configs/sam2.1/sam2.1_hiera_t.yaml",
+        directory / "sam2.1_hiera_tiny.pt",
+        device="cpu",
+        apply_postprocessing=False,
+    )
+    predictor = SAM2ImagePredictor(model)
+    predictor.set_image(np.array(image))
+    w, h = image.size
+    box = [w // 4, h // 4, w - w // 4, h - h // 4]
+    for points, rect in ((True, None), (False, box), (True, box)):
+        options = []
+        if points:
+            options += ["--point", f"{w // 2},{h // 2}", "--negative-point", "0,0"]
+        if rect:
+            options += ["--box", ",".join(map(str, rect))]
+        masks, _, _ = predictor.predict(
+            point_coords=np.array([[w // 2, h // 2], [0, 0]]) if points else None,
+            point_labels=np.array([1, 0]) if points else None,
+            box=np.array(rect) if rect else None,
+            multimask_output=False,
+        )
+        actual = np.array(Image.open(run(image, *options) / "mask.png"))
+        assert actual.shape == (h, w) and np.isin(actual, [0, 255]).all()
+        diff = np.mean(masks[0] != (actual > 0))
+        print(f"SAM 2.1 {points=} {rect=} disagreement={diff:.6f}", flush=True)
+        assert diff < 0.01
+
+
 def siglip(image, directory, run, trace, gguf):
     transformers = importlib.import_module("transformers")
     model = transformers.SiglipModel.from_pretrained(
@@ -197,6 +231,7 @@ def main():
     cases = {
         "lama": (lama, "smartywu/big-lama"),
         "siglip": (siglip, "google/siglip2-base-patch16-256"),
+        "sam2": (sam2, "facebook/sam2.1-hiera-tiny"),
         "sam": (sam, "facebook/sam-vit-base"),
     }
     parser.add_argument("--model", choices=cases)
@@ -207,7 +242,8 @@ def main():
         if args.model and args.model != key:
             continue
         directory = models / repo
-        model = directory / f"{directory.name}-{'f16' if args.f16 else 'f32'}.gguf"
+        weights = models / "shiwano/sam-gguf" if key == "sam2" else directory
+        model = weights / f"{directory.name}-{'f16' if args.f16 else 'f32'}.gguf"
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "input.png"
 

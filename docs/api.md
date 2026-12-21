@@ -61,7 +61,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.estimate` | [MoGe](models/moge.md)                                 | `depth`, `normal`, `points`, `mask`, `intrinsics` |
 | `image.estimate` | [Depth Anything 3](models/depth_anything3.md)          | `depth`, `confidence`, `points`, `intrinsics`     |
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) | `image`, `mask`                                   |
-| `image.segment`  | [SAM](models/sam.md)                                   | `mask`                                            |
+| `image.segment`  | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)               | `mask`                                            |
 | `image.inpaint`  | [LaMa](models/lama.md)                                 | `image`                                           |
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                       | `image`                                           |

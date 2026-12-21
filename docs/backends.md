@@ -143,3 +143,24 @@ RTX 5090, 256 × 170, median of three runs after one warm-up. SAM and big-lama u
 | --------- | ------------------: |
 | SAM ViT-B |       54.61 / 57.52 |
 | big-lama  |       20.06 / 19.87 |
+
+### SAM 2.1 Hiera Tiny
+
+Pixel disagreement with [SAM2ImagePredictor](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4) on 02_Office.jpg (900 × 598), single mask, optional postprocessing off. Points were (450, 299) foreground and (0, 0) background. The box was (225, 149, 675, 449).
+
+| Prompt         | Linux CPU F32 / F16 | Linux CUDA F32 / F16 |
+| -------------- | ------------------: | -------------------: |
+| Points         |   0.0000% / 0.0004% |    0.0013% / 0.0004% |
+| Box            |   0.0000% / 0.0013% |    0.0190% / 0.0134% |
+| Points and box |   0.0000% / 0.0035% |    0.0039% / 0.0072% |
+
+F16, WSL2, 16 threads, CPU fallback off. First run measures `imaging_session_run` on a fresh session after warming both models in the process. Subsequent runs alternate the box above with the same box shifted 10 px right. Times include image encoding on every request. Memory is reported by the session. Other tests ran concurrently.
+
+| Backend                    | Model      | First run (ms) | Median of 5 new prompts (ms) | Weights (MiB) | Workspace (MiB) |
+| -------------------------- | ---------- | -------------: | ---------------------------: | ------------: | --------------: |
+| Ryzen AI MAX+ 395, AVX-512 | ViT-B      |        4916.32 |                      3242.42 |         192.7 |           844.0 |
+| Ryzen AI MAX+ 395, AVX-512 | Hiera Tiny |        1763.24 |                      1535.67 |          82.9 |           346.4 |
+| RTX 5090, CUDA             | ViT-B      |          94.07 |                        77.40 |         192.6 |           844.0 |
+| RTX 5090, CUDA             | Hiera Tiny |          72.09 |                        55.07 |          82.8 |           346.4 |
+
+On CUDA, the initial box selected 32,585 pixels with ViT-B and 27,772 with Hiera Tiny (mask IoU 0.7794). Hiera Tiny passed `test-session` in F32 and F16 on Linux CPU and CUDA. Windows ROCm and Vulkan remain untested for Hiera Tiny.

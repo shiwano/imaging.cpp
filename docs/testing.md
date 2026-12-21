@@ -40,6 +40,8 @@ Except for MoGe-3, use Python 3.14 in `.venv/` with the [reference dependencies]
 | [NAFNet](models/nafnet.md) checkpoints | `huggingface.co/nyanko7/nafnet-models/`                                     |
 | NAFNet GGUF                            | `huggingface.co/shiwano/nafnet-gguf/`                                       |
 | [Real-ESRGAN](models/realesrgan.md)    | `github.com/xinntao/Real-ESRGAN/v0.2.5.0/`                                  |
+| SAM 2.1 Hiera Tiny checkpoint          | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
+| SAM 2.1 Hiera Tiny GGUF                | `huggingface.co/shiwano/sam-gguf/`                                          |
 | [SAM](models/sam.md)                   | `huggingface.co/facebook/sam-vit-base/`                                     |
 | [LaMa](models/lama.md)                 | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
 | [SigLIP 2](models/siglip.md)           | `huggingface.co/google/siglip2-base-patch16-256/`                           |
@@ -102,11 +104,12 @@ python tests/test_realesrgan.py build/cpu/imaging-cli cpu build/cpu/test-session
 
 ### SAM, LaMa, and SigLIP 2
 
-Place `config.json` beside each SAM and SigLIP 2 checkpoint. For SigLIP 2, keep `tokenizer.json` and `tokenizer_config.json` beside the checkpoint and `test-trace` beside the CLI. The LaMa comparison uses the original checkpoint and PyTorch's `torch.fft`.
+Use `--model sam2` for SAM 2.1 Tiny with `sam2.1_hiera_tiny.pt`. Place `config.json` beside each SAM ViT-B and SigLIP 2 checkpoint. For SigLIP 2, keep `tokenizer.json` and `tokenizer_config.json` beside the checkpoint and `test-trace` beside the CLI. The LaMa comparison uses the original checkpoint and PyTorch's `torch.fft`.
 
 ```sh
 python tests/compare_vision.py input.png --cli build/cpu/imaging-cli
 python tests/compare_vision.py input.png --cli build/cuda/imaging-cli --backend cuda --f16 --model sam
+python tests/compare_vision.py input.png --cli build/cuda/imaging-cli --backend cuda --f16 --model sam2
 ```
 
 ## Regression suite and benchmarks

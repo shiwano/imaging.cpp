@@ -36,7 +36,7 @@ The CLI selects the task from the GGUF architecture. It accepts one PNG, JPEG, o
 | `--refine-steps N`                                         | [MoGe-3](models/moge.md#options)                                                                      |
 | `--input-size N`                                           | [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md) |
 | `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                |
-| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM](models/sam.md)                                                                                  |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B, SAM 2.1 Tiny](models/sam.md)                                                              |
 | `--mask FILE`                                              | [LaMa](models/lama.md)                                                                                |
 
 Model guides describe accepted values, output filenames, and array layouts.

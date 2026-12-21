@@ -56,7 +56,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
-        case Family::SAM: next = sam::build(weights, width, height, cols); break;
+        case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
         case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
@@ -125,7 +125,8 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         int prompts = 0;
         if (request.task == Task::Segment) {
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");
-            prompts = int(request.points.size()) + (request.box[2] ? 2 : 1);
+            prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
+            if (!request.box[2] || model->architecture == "sam2.1-hiera-tiny") ++prompts;
         }
         if (request.task == Task::Inpaint && !request.mask.data) throw std::invalid_argument("LaMa requires a mask");
         prepare(result.width, result.height, prompts, 0);

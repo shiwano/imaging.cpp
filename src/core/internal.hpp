@@ -130,7 +130,7 @@ struct imaging_session {
 };
 
 namespace sam {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
 }
 namespace lama {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);

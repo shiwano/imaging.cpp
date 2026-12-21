@@ -16,6 +16,7 @@ cases = {
     "birefnet-lite": hf / "ZhengPeng7/BiRefNet_lite",
     "birefnet-matting": hf / "shiwano/birefnet-gguf",
     "birefnet": hf / "ZhengPeng7/BiRefNet",
+    "sam2.1-hiera-tiny": hf / "shiwano/sam-gguf",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
@@ -106,13 +107,13 @@ def main():
                 ]
                 if name == "ben2-base":
                     command += ["--input-size", "512"]
-                if name in ("sam-vit-base", "big-lama"):
+                if name in ("sam-vit-base", "sam2.1-hiera-tiny", "big-lama"):
                     from PIL import Image, ImageDraw
 
                     with Image.open(args.image) as image:
                         w, h = image.size
                     box = (w // 4, h // 4, w - w // 4, h - h // 4)
-                    if name == "sam-vit-base":
+                    if name != "big-lama":
                         command += ["--box", ",".join(map(str, box))]
                     else:
                         path = Path(directory) / "input-mask.png"

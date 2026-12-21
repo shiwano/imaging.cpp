@@ -98,9 +98,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             throw std::runtime_error("missing general.architecture");
         m.architecture = gguf_get_val_str(file.get(), id);
         const auto &arch = m.architecture;
-        if (arch == "sam-vit-base") {
+        if (arch == "sam-vit-base" || arch == "sam2.1-hiera-tiny") {
             m.family = Family::SAM;
-            sam::build(m, 64, 64, 2);
+            sam::build(m, 64, 64, 2, arch == "sam2.1-hiera-tiny");
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
