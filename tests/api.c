@@ -32,6 +32,15 @@ int main(void) {
     CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.detect_shots", NULL, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("image.embed", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.interpolate", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_frames pair[] = {frames, frames};
+    CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_OK);
+    imaging_request_free(req);
+    pair[1].width--;
+    CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    pair[1] = frames;
+    pair[1].size--;
+    CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     frames.count = 0;
     CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     frames.count = 1;
@@ -44,6 +53,7 @@ int main(void) {
     CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     uint8_t pixels[15] = {0};
     imaging_image image = {pixels, sizeof(pixels), 9, 2, 2, IMAGING_RGB8};
+    CHECK(imaging_request_create_for_task("video.interpolate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
     imaging_request_free(req);

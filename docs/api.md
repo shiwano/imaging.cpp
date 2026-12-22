@@ -52,6 +52,10 @@ Create options with `imaging_options_create`, call `imaging_options_set(options,
 Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
 Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
 
+For `video.interpolate`, call `imaging_request_create_for_frames("video.interpolate", chunks, chunk_count, &request)` with exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks. Keep both buffers alive and unchanged through the run. Each side must be 1–16384 pixels. The area after rounding both dimensions up to multiples of 128 must fit in 2²⁴ pixels.
+
+Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
+
 For `video.detect_shots`, call `imaging_request_create_for_frames("video.detect_shots", chunks, chunk_count, &request)` with a nonempty array of `imaging_frames`. Each chunk holds one or more 48 × 27 `IMAGING_FRAMES_RGB8` frames. The total frame count must fit in a positive `int`. The request copies the descriptors. Keep the pixel buffers alive and unchanged through each run.
 
 Byte strides must satisfy `row_stride >= 144` and `frame_stride >= 26 * row_stride + 144`. The minimum buffer `size` is `(count - 1) * frame_stride + 26 * row_stride + 144`. Each request processes one complete video in chunk order. Read the result with `imaging_result_get_vector(result, "probabilities", &data, &count)` for one float32 probability in [0, 1] per frame.
@@ -68,6 +72,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
 | `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |

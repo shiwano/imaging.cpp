@@ -10,10 +10,11 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2 };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate };
 
 inline Task task_for(Family family) {
+    if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
@@ -177,6 +178,9 @@ namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
 }
 namespace dinov2 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace rife {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace transnetv2 {

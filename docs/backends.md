@@ -25,6 +25,24 @@ The Linux CPU and CUDA builds exported all 44 public functions in `imaging.h` wi
 
 In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline after unloads 1–6 (MoGe-2 F16, MoGe-2 F32 and MoGe-3 F16) and +4 MiB after unloads 7–76. Device-wide `nvidia-smi` deltas matched those values in the first run and ranged from +21 to +65 MiB in the second.
 
+## video.interpolate
+
+[RIFE 4.26](models/rife.md), two identical 256 × 144 RGB8 frames from the Office segment of the TransNet V2 clip below, 10 threads, CPU fallback off. Each run produces one midpoint. First-run timings cover `imaging_session_run` in a C API probe, F32 followed by F16 in one process per device. Medians use three runs after one warm-up, excluding decode and encode. CUDA used a populated driver cache. Values are F32 / F16.
+
+| Backend and device           |          First ms |       Median ms |     Midpoints/s | Weights MiB | Workspace MiB |
+| ---------------------------- | ----------------: | --------------: | --------------: | ----------: | ------------: |
+| WSL2 CPU, Ryzen AI MAX+ 395  |   175.17 / 231.89 | 186.13 / 242.98 |     5.37 / 4.12 | 23.7 / 11.9 |   31.3 / 24.1 |
+| WSL2 CUDA, RTX 5090          |    215.90 / 21.28 |   11.89 / 13.40 |   84.09 / 74.64 | 23.6 / 11.8 |   31.3 / 24.1 |
+| Windows ROCm, Radeon 8060S   |    555.90 / 44.83 |   22.68 / 21.72 |   44.09 / 46.05 | 23.6 / 11.8 |   31.3 / 24.1 |
+| Windows Vulkan, Radeon 8060S | 1465.30 / 1073.75 |   16.04 / 15.03 |   62.33 / 66.55 | 23.6 / 11.8 |   31.3 / 24.1 |
+| Windows Vulkan, RTX 5090     |   2412.68 / 90.91 |     7.63 / 7.27 | 131.11 / 137.60 | 23.6 / 11.8 |   31.3 / 24.1 |
+
+Peak CLI RSS was 66 / 62 MiB on CPU and 580 / 554 MiB on CUDA. Device-wide CUDA usage peaked at 703 / 699 MiB. All five configurations passed [session checks](testing.md#session-checks) in both precisions. Metal was untested.
+
+[Reference comparisons](testing.md#rife) used identical decoded frames and nearest-integer RGB8 rounding. Restoring frames 1, 3, 5 and 7 of `01_dog.mp4` yielded 35.9912 dB in PyTorch, 35.9912 / 35.9873 dB on CPU and 35.9870 / 35.9870 dB on CUDA. Mean absolute RGB8 errors against PyTorch were 0.000036 / 0.002098 and 0.002378 / 0.002114 respectively.
+
+Across the 255 × 143 synthetic cases, the largest mean absolute errors were 0.000146 / 0.080552 on CPU and 0.127181 / 0.087938 on CUDA. The fast-motion case had the largest individual errors, 1 / 9 and 14 / 11 RGB8 levels respectively. Its PyTorch PSNR was 15.7655 dB.
+
 ## video.detect_shots
 
 [TransNet V2](models/transnetv2.md), WSL2, 10 threads, CPU fallback off. The input was a 120-frame variable-rate H.264 clip with 40 frames each of `02_Office.jpg`, `05_Mountain.jpg` and `07_Breads.jpg` at 256 × 144. Times cover three inference windows per run, excluding FFmpeg decoding, with one warm-up and three measured runs. Values are F32 / F16. RSS is the CLI process peak. Device memory includes concurrent workloads.

@@ -6,6 +6,8 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <csignal>
+#include <set>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -130,15 +132,23 @@ void check(imaging_status status) {
     if (status != IMAGING_OK) throw runtime_error(imaging_last_error());
 }
 
-Image read_video(const fs::path &path) {
-    if (!fs::is_regular_file(path)) throw invalid_argument("expected a video file");
-    string command = "ffmpeg -nostdin -v error -xerror -i ";
-    string options = " -map 0:V:0 -fps_mode passthrough -s 48x27 -pix_fmt rgb24 -f rawvideo pipe:1";
+imaging_request *frame_pair(const Image &a, const Image &b) {
+    auto frame = [](const Image &img) {
+        return imaging_frames{img.data.data(), img.data.size(), size_t(img.w) * 3, img.data.size(),
+                              img.w, img.h, 1, IMAGING_FRAMES_RGB8};
+    };
+    imaging_frames frames[] = {frame(a), frame(b)};
+    imaging_request *request = nullptr;
+    check(imaging_request_create_for_frames("video.interpolate", frames, 2, &request));
+    return request;
+}
+
+auto video_pipe(string command, const fs::path &path, const string &options, bool write = false) {
 #ifdef _WIN32
     auto name = fs::absolute(path).wstring();
     if (name.find_first_of(L"\"%!\r\n") != wstring::npos) throw invalid_argument("unsupported video path");
     auto cmd = wstring(command.begin(), command.end()) + L"\"" + name + L"\"" + wstring(options.begin(), options.end());
-    unique_ptr<FILE, decltype(&_pclose)> pipe(_wpopen(cmd.c_str(), L"rb"), _pclose);
+    unique_ptr<FILE, decltype(&_pclose)> pipe(_wpopen(cmd.c_str(), write ? L"wb" : L"rb"), _pclose);
 #else
     command += "'";
     for (char ch : fs::absolute(path).string()) {
@@ -146,9 +156,16 @@ Image read_video(const fs::path &path) {
         else command += ch;
     }
     command += "'" + options;
-    unique_ptr<FILE, int (*)(FILE *)> pipe(popen(command.c_str(), "r"), pclose);
+    unique_ptr<FILE, int (*)(FILE *)> pipe(popen(command.c_str(), write ? "w" : "r"), pclose);
 #endif
-    if (!pipe) throw runtime_error("cannot start ffmpeg");
+    if (!pipe) throw runtime_error("cannot start video process");
+    return pipe;
+}
+
+Image read_video(const fs::path &path) {
+    if (!fs::is_regular_file(path)) throw invalid_argument("expected a video file");
+    auto pipe = video_pipe("ffmpeg -nostdin -v error -xerror -i ", path,
+                           " -map 0:V:0 -fps_mode passthrough -s 48x27 -pix_fmt rgb24 -f rawvideo pipe:1");
     Image video{48, 27, {}};
     uint8_t block[65536];
     while (auto n = fread(block, 1, sizeof(block), pipe.get()))
@@ -306,6 +323,93 @@ int number(const string &s) {
     return n;
 }
 
+void interpolate_video(imaging_session *session, const fs::path &input, const fs::path &dir, const set<int> &cuts) {
+    if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
+    auto output = dir / "video.avi";
+    if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
+    string probe = "ffprobe -v error -select_streams V:0 -of csv=p=0 -show_entries ";
+    auto stream = video_pipe(probe + "stream=width,height,r_frame_rate,time_base:stream_side_data=rotation ", input, "");
+    int w, h, num, den, unit, base, rotation = 0;
+    if (fscanf(stream.get(), "%d,%d,%d/%d,%d/%d,%d", &w, &h, &num, &den, &unit, &base, &rotation) < 6 ||
+        stream.get_deleter()(stream.release()) || num <= 0 || num > INT_MAX / 2 || den <= 0 || unit <= 0 || base <= 0)
+        throw runtime_error("invalid video dimensions or frame rate");
+    if (rotation % 180 == 90 || rotation % 180 == -90) swap(w, h);
+    Image current{}, following{};
+    current.allocate(w, h);
+    following.allocate(w, h);
+    auto frames = video_pipe(probe + "frame=best_effort_timestamp,duration ", input, "");
+    char line[256];
+    double step = double(den) * base / (double(num) * unit);
+    long long start = 0;
+    double low = 0, high = 0;
+    int count = 0;
+    while (fgets(line, sizeof(line), frames.get())) {
+        long long pts, duration;
+        int fields = sscanf(line, "%lld,%lld", &pts, &duration);
+        if (fields < 1) continue;
+        if (!count) start = pts;
+        double drift = (double(pts) - start) - count * step;
+        low = min(low, drift);
+        high = max(high, drift);
+        if (high - low > 1.000001 ||
+            (fields == 2 && duration > 0 && abs(duration - step) > 1) || count == INT_MAX)
+            throw invalid_argument("video.interpolate requires constant frame rate");
+        ++count;
+    }
+    if (frames.get_deleter()(frames.release()) || !count) throw runtime_error("cannot read video timestamps");
+    if (!cuts.empty() && *cuts.rbegin() >= count) throw invalid_argument("cut outside video");
+    fs::create_directories(dir);
+    struct PendingVideo {
+        fs::path dir;
+        ~PendingVideo() {
+            error_code ec;
+            fs::remove(dir / "video.avi", ec);
+            fs::remove(dir, ec);
+        }
+    };
+    auto temp = dir / ".video-tmp";
+    if (!fs::create_directory(temp)) throw runtime_error("temporary directory exists: " + temp.string());
+    PendingVideo pending{temp};
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
+    auto decoder = video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
+                              " -map 0:V:0 -fps_mode passthrough -pix_fmt rgb24 -f rawvideo pipe:1");
+    auto encoder = video_pipe("ffmpeg -nostdin -n -v error -f rawvideo -pix_fmt rgb24 -s " +
+                              to_string(w) + "x" + to_string(h) + " -framerate " + to_string(num * 2) +
+                              "/" + to_string(den) + " -i pipe:0 -c:v ffv1 -pix_fmt bgr0 ", temp / "video.avi", "", true);
+    auto read = [&](Image &image) {
+        if (fread(image.data.data(), 1, image.data.size(), decoder.get()) != image.data.size())
+            throw runtime_error("incomplete video frame");
+    };
+    auto write = [&](const uint8_t *pixels) {
+        if (fwrite(pixels, 1, current.data.size(), encoder.get()) != current.data.size())
+            throw runtime_error("failed to write video frame");
+    };
+    read(current);
+    for (int i = 0; i < count; ++i) {
+        write(current.data.data());
+        if (i + 1 < count) read(following);
+        if (i + 1 == count || cuts.count(i + 1)) {
+            write(current.data.data());
+        } else {
+            unique_ptr<imaging_request, decltype(&imaging_request_free)> request(frame_pair(current, following), imaging_request_free);
+            imaging_result *r = nullptr;
+            check(imaging_session_run(session, request.get(), &r));
+            unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+            imaging_image image{};
+            check(imaging_result_get_image(r, "image", &image));
+            write(image.data);
+        }
+        swap(current, following);
+    }
+    if (fgetc(decoder.get()) != EOF || ferror(decoder.get()) || decoder.get_deleter()(decoder.release()) ||
+        encoder.get_deleter()(encoder.release()))
+        throw runtime_error("ffmpeg video conversion failed");
+    if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
+    fs::rename(temp / "video.avi", output);
+}
+
 template<size_t N>
 array<int, N> coordinates(const string &value) {
     array<int, N> point{};
@@ -327,7 +431,8 @@ int wmain(int argc, wchar_t **argv) try {
 int main(int argc, char **argv) try {
     auto argument = [&](int i) { return string(argv[i]); };
 #endif
-    string model, input, output, mask_path;
+    string model, input, output, mask_path, next_path;
+    set<int> cuts;
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
@@ -339,7 +444,7 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i video | -i image [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video [--cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -366,6 +471,8 @@ int main(int argc, char **argv) try {
         else if (key == "-o" || key == "--output") output = value;
         else if (key == "--trimap-radius") trimap_radius = number(value);
         else if (key == "--crop-padding") crop_padding = value == "0" ? 0 : number(value);
+        else if (key == "--cut") cuts.insert(number(value));
+        else if (key == "--next") next_path = value;
         else if (key == "--mask") mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
             auto p = coordinates<2>(value);
@@ -407,9 +514,26 @@ int main(int argc, char **argv) try {
     check(imaging_model_load(model.c_str(), &m));
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
     imaging_request *req = nullptr;
-    Image img{};
+    Image img{}, next{};
+    bool interpolate = imaging_model_supports(m, "video.interpolate");
+    if (!interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate");
     bool video = imaging_model_supports(m, "video.detect_shots");
-    if (video) {
+    if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
+    if (interpolate && next_path.empty()) {
+        if (text || has_box || !points.empty() || !mask_path.empty() || threshold || crop_padding >= 0 ||
+            trimap_radius || refine || refine_steps >= 0 || tokens || input_size || benchmark)
+            throw invalid_argument("incompatible video interpolation options");
+        imaging_session *session = nullptr;
+        check(imaging_session_create(m, opts.get(), &session));
+        unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
+        interpolate_video(session, input, output, cuts);
+        return 0;
+    }
+    if (interpolate) {
+        img = read_image(input, false);
+        next = read_image(next_path, false);
+        req = frame_pair(img, next);
+    } else if (video) {
         if (threshold && !(*threshold >= 0 && *threshold <= 1)) throw invalid_argument("invalid score threshold");
         img = read_video(input);
         imaging_frames frames{img.data.data(), img.data.size(), 144, 3888, 48, 27,

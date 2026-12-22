@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    "rife": hf / "shiwano/rife-gguf",
     "transnetv2": hf / "shiwano/transnetv2-gguf",
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
     "moge-3-vitl": hf / "microsoft/moge-3-vitl",
@@ -117,6 +118,8 @@ def main():
                     "--benchmark",
                     str(args.runs),
                 ]
+                if name == "rife":
+                    command += ["--next", args.image]
                 if name in ("sam3", "sam3.1"):
                     command += ["--text", "chair"]
                 if name in ("ben2-base", "vitmatte-small-composition-1k"):

@@ -29,6 +29,7 @@ set(IMAGING_SOURCES
     src/models/siglip/model.cpp
     src/models/siglip/tokenizer.cpp
     src/models/lama/model.cpp
+    src/models/rife/model.cpp
     src/models/transnetv2/model.cpp
     src/models/moge/model.cpp
     src/models/moge/geometry.cpp

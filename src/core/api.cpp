@@ -53,7 +53,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots", "video.interpolate"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -102,6 +102,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         if (arch == "sam-vit-base" || arch == "sam2.1-hiera-tiny") {
             m.family = Family::SAM;
             sam::build(m, 64, 64, 2, arch == "sam2.1-hiera-tiny");
+        } else if (arch == "rife-4.26") {
+            m.family = Family::RIFE;
+            rife::build(m, 128, 128);
         } else if (arch == "transnetv2") {
             m.family = Family::TransNetV2;
             transnetv2::build(m);
@@ -250,21 +253,30 @@ imaging_status imaging_device_memory(const imaging_session *s, size_t *available
 
 imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out) {
     return create(out, [&](imaging_request &request) {
-        if (!task || std::strcmp(task, "video.detect_shots") || !chunks || !count || count > INT_MAX)
-            throw std::invalid_argument("expected video.detect_shots and RGB8 frames");
+        bool pair = task && !std::strcmp(task, "video.interpolate");
+        if (!task || (!pair && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
+            throw std::invalid_argument("expected video task and RGB8 frames");
+        int width = pair ? chunks->width : 48, height = pair ? chunks->height : 27;
+        // Warp gathers use flattened pixel indices computed in F32.
+        if (width < 1 || height < 1 || width > 16384 || height > 16384 ||
+            int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24))
+            throw std::invalid_argument("invalid frame dimensions");
+        size_t row = width * 3;
         int total = 0;
         for (size_t i = 0; i < count; ++i) {
             const auto &f = chunks[i];
-            if (!f.data || f.format != IMAGING_FRAMES_RGB8 || f.width != 48 || f.height != 27 ||
-                f.count < 1 || f.count > INT_MAX - total || f.row_stride < 144 ||
-                f.frame_stride < 144 || (f.frame_stride - 144) / f.row_stride < 26)
-                throw std::invalid_argument("invalid 48x27 RGB8 frames or strides");
-            size_t bytes = 26 * f.row_stride + 144;
+            if (!f.data || f.format != IMAGING_FRAMES_RGB8 || f.width != width || f.height != height ||
+                f.count < 1 || f.count > INT_MAX - total || f.row_stride < row ||
+                f.frame_stride < row || (f.frame_stride - row) / f.row_stride < size_t(height - 1))
+                throw std::invalid_argument("invalid RGB8 frames or strides");
+            size_t bytes = (height - 1) * f.row_stride + row;
             if (f.size < bytes || (f.size - bytes) / f.frame_stride < size_t(f.count - 1))
                 throw std::invalid_argument("truncated RGB8 frames");
             total += f.count;
         }
-        request.task = Task::DetectShots;
+        if (pair && total != 2) throw std::invalid_argument("video.interpolate requires two frames");
+        request.task = pair ? Task::Interpolate : Task::DetectShots;
+        if (pair) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
         request.chunks.assign(chunks, chunks + count);
     });
 }
@@ -282,7 +294,9 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
     return create(out, [&](imaging_request &request) {
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
-        if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::DetectShots) throw std::invalid_argument("unknown task");
+        if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed ||
+            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 ||
             image->width > 16384 || image->height > 16384)

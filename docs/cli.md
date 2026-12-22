@@ -12,7 +12,7 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). It accepts a video file for [TransNet V2](models/transnetv2.md) (requires FFmpeg on PATH), a PNG or JPEG image, a text string, or both for SAM 3 and 3.1, creates the output directory, and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE also requires ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
 
 | Option           | Default  | Description                                                                                    |
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
@@ -34,6 +34,8 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 
 | Option                                                     | Models                                                                                                                                                                                                                      |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--next FILE`                                              | [RIFE](models/rife.md#output) second image for `image.png`. Omit for constant-rate video input and 2× frame rate `video.avi`. Use image pairs for `--benchmark`.                                                            |
+| `--cut INDEX`                                              | [RIFE](models/rife.md#output) first frame of a new shot, zero-based, greater than zero. Repeat for multiple cuts.                                                                                                           |
 | `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3 / 3.1](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`. [TransNet V2](models/transnetv2.md#output) uses the same range and default for `shots.json`. |
 | `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                                                                        |
 | `--refine-steps N`                                         | [MoGe-3](models/moge3.md#options)                                                                                                                                                                                           |

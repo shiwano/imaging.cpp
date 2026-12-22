@@ -127,6 +127,45 @@ int main(int argc, char **argv) {
         bool cpu = argc < 3 || !std::strcmp(argv[2], "cpu");
         return lifecycle(argv[1], options.get(), model, session, request, cpu, tiled);
     };
+    if (imaging_model_supports(model, "video.interpolate")) {
+        constexpr int row = 300, stride = row * 57 + 11;
+        std::vector<uint8_t> pixels(2 * stride);
+        std::fill(pixels.begin() + stride, pixels.end(), 255);
+        imaging_frames frames{pixels.data(), pixels.size(), row, stride, 99, 57, 2, IMAGING_FRAMES_RGB8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_frames("video.interpolate", &frames, 1, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *reference = nullptr;
+        CHECK(imaging_session_run(session, req, &reference) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_image rgb{};
+        CHECK(imaging_result_get_image(reference, "image", &rgb) == IMAGING_OK);
+        CHECK(rgb.width == 99 && rgb.height == 57 && rgb.format == IMAGING_RGB8);
+        std::vector<uint8_t> saved(rgb.data, rgb.data + rgb.size);
+        frames.count = 1;
+        imaging_frames pair[] = {frames, frames};
+        for (int i : {0, 1}) {
+            pair[1].data = pixels.data() + i * stride;
+            pair[1].size = stride;
+            CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_OK);
+            imaging_result *other = nullptr;
+            CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
+            if (i) CHECK(compare(reference, other) == 0);
+            else {
+                imaging_image black{};
+                CHECK(imaging_result_get_image(other, "image", &black) == IMAGING_OK);
+                CHECK(std::memcmp(saved.data(), black.data, black.size));
+                CHECK(std::all_of(black.data, black.data + black.size, [](uint8_t v) { return !v; }));
+            }
+            imaging_request_free(req);
+            imaging_result_free(other);
+        }
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(std::equal(saved.begin(), saved.end(), rgb.data));
+        imaging_result_free(reference);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.detect_shots")) {
         constexpr int stride = 4000, count = 101;
         std::vector<uint8_t> pixels(count * stride);

@@ -31,6 +31,8 @@ Except for MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` wit
 
 | Guide                                                  | Directory relative to `../ggen/models/`                                     |
 | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [RIFE 4.26](models/rife.md) checkpoint                 | `huggingface.co/hzwer/RIFE/RIFEv4.26_0921/`                                 |
+| RIFE GGUF                                              | `huggingface.co/shiwano/rife-gguf/rife-{f32,f16}.gguf`                      |
 | [TransNet V2](models/transnetv2.md) PyTorch checkpoint | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`              |
 | TransNet V2 GGUF                                       | `huggingface.co/shiwano/transnetv2-gguf/`                                   |
 | [RF-DETR Nano](models/rf_detr.md) checkpoint           | `huggingface.co/Roboflow/rf-detr-nano/`                                     |
@@ -110,6 +112,15 @@ python tests/compare_ben2.py input.png --cli build/cuda/imaging-cli --backend cu
 python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
+```
+
+### RIFE
+
+Install FFmpeg and ffprobe. Keep the extracted [4.26 checkpoint and Python files](models/rife.md#convert-weights) together. The comparison checks a static pair, panning, occlusion, fast motion, two cuts, fractional fps, PTS, frame count and duration. It restores four odd frames from the first nine frames of the SAM 2 demo `01_dog.mp4` at 256 × 144 and reports RGB8 PSNR and error against PyTorch.
+
+```sh
+.venv/bin/python tests/compare_rife.py tests/upstream/moge/example_images/02_Office.jpg
+.venv/bin/python tests/compare_rife.py tests/upstream/moge/example_images/02_Office.jpg --backend cuda --f16
 ```
 
 ### TransNet V2
