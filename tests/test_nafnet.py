@@ -73,7 +73,9 @@ class NAFNet(nn.Module):
         for i in reversed(range(4)):
             dim = width << i
             self.ups.append(
-                nn.Sequential(nn.Conv2d(2 * dim, 4 * dim, 1, bias=False), nn.PixelShuffle(2))
+                nn.Sequential(
+                    nn.Conv2d(2 * dim, 4 * dim, 1, bias=False), nn.PixelShuffle(2)
+                )
             )
             self.decoders.append(blocks(i, 2 if sidd else 1))
 
@@ -97,11 +99,17 @@ def run(args, path, dataset, width):
     name = f"NAFNet-{dataset}-width{width}"
     if args.real:
         checkpoint = hf / "nyanko7/nafnet-models" / f"{name}.pth"
-        net.load_state_dict(torch.load(checkpoint, weights_only=True, map_location="cpu")["params"])
+        net.load_state_dict(
+            torch.load(checkpoint, weights_only=True, map_location="cpu")["params"]
+        )
         precision = "f16" if args.f16 else "f32"
         model = hf / "shiwano/nafnet-gguf" / f"{name.lower()}-{precision}.gguf"
     else:
         checkpoint, model = path / "fixture.pth", path / "fixture.gguf"
+        if args.backend == "cuda" and args.f16 and dataset == "SIDD":
+            # The gate exceeds F16 range, but the residual branch contributes zero.
+            net.get_parameter("encoders.0.0.conv4.bias").fill_(300)
+            net.get_parameter("encoders.0.0.gamma").zero_()
         torch.save({"params": net.state_dict()}, checkpoint)
         subprocess.run(
             [sys.executable, root / "scripts/convert/nafnet.py", checkpoint, model]
@@ -115,21 +123,60 @@ def run(args, path, dataset, width):
     else:
         w = 401 if dataset == "GoPro" else 31
         rgb = np.random.default_rng(7).integers(0, 256, size=(19, w, 3), dtype=np.uint8)
-    Image.fromarray(rgb).save(path / "in.png")
-    output = path / "out"
-    subprocess.run(
-        [args.cli, "-m", model, "-i", path / "in.png", "-o", output, "--backend", args.backend],
-        check=True,
-    )
+    actual = infer(args, path, model, rgb, "out")
     expected = net(torch.from_numpy(rgb).permute(2, 0, 1)[None].float() / 255)
     expected = (expected[0].permute(1, 2, 0).clamp(0, 1) * 255).round().numpy()
-    actual = np.array(Image.open(output / "image.png"))
-    np.testing.assert_equal(actual.shape, rgb.shape)
-    error = np.abs(expected - actual)
+    compare(name, actual, expected, args.backend == "cpu" and not args.f16)
+
+
+def infer(args, path, model, rgb, output):
+    Image.fromarray(rgb).save(path / "in.png")
+    subprocess.run(
+        [
+            args.cli,
+            "-m",
+            model,
+            "-i",
+            path / "in.png",
+            "-o",
+            path / output,
+            "--backend",
+            args.backend,
+        ],
+        check=True,
+    )
+    return np.array(Image.open(path / output / "image.png"))
+
+
+def compare(name, actual, expected, strict=False):
+    np.testing.assert_equal(actual.shape, expected.shape)
+    error = np.abs(expected.astype(np.float32) - actual)
     print(name, "RGB8 MAE", error.mean(), "max", error.max(), flush=True)
-    strict = args.backend == "cpu" and not args.f16
     assert error.mean() < (0.01 if strict else 0.5)
     assert error.max() <= (1 if strict else 6)
+
+
+def large(args, path, dataset, width):
+    name = f"nafnet-{dataset.lower()}-width{width}"
+    rng = np.random.default_rng(42)
+    with Image.open(args.real) as image:
+        source = image.convert("RGB")
+    for w, h in [(1280, 768), (1920, 1080)]:
+        if dataset == "SIDD":
+            rgb = np.asarray(source.resize((640, 384)).resize((w, h)), dtype=float)
+            rgb = rgb + rng.normal(0, 25, (h, w, 1))
+        else:
+            rgb = np.asarray(source.resize((w, h)), dtype=float)
+            blurred = np.zeros_like(rgb)
+            for i in range(-7, 8):
+                blurred += np.roll(rgb, i, axis=1)
+            rgb = blurred / 15
+        rgb = rgb.clip(0, 255).round().astype(np.uint8)
+        results = []
+        for precision in ("f32", "f16"):
+            model = hf / "shiwano/nafnet-gguf" / f"{name}-{precision}.gguf"
+            results.append(infer(args, path, model, rgb, f"{h}-{precision}"))
+        compare(f"{name} {w}x{h}", results[1], results[0])
 
 
 def main():
@@ -139,13 +186,21 @@ def main():
     parser.add_argument("session")
     parser.add_argument("--real", type=Path, metavar="IMAGE")
     parser.add_argument("--f16", action="store_true")
+    parser.add_argument(
+        "--large",
+        action="store_true",
+        help="compare CUDA F16 and F32 at 1280x768 and 1920x1080",
+    )
     args = parser.parse_args()
+    if args.large and (not args.real or args.backend != "cuda" or args.f16):
+        parser.error("--large requires cuda and --real IMAGE and runs both precisions")
     torch.set_num_threads(4)
     torch.manual_seed(42)
-    for width in ([32, 64] if args.real else [32]):
+    for width in [32, 64] if args.real else [32]:
         for dataset in ("SIDD", "GoPro"):
             with tempfile.TemporaryDirectory() as directory:
-                run(args, Path(directory), dataset, width)
+                test = large if args.large else run
+                test(args, Path(directory), dataset, width)
 
 
 if __name__ == "__main__":

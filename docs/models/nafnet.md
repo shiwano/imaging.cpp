@@ -6,12 +6,12 @@ Use [NAFNet](https://github.com/megvii-research/NAFNet) for image denoising (SID
 
 Save one GGUF under `models/` and run the [CPU build](../building.md#cpu) from the repository root.
 
-| Task | Checkpoint | F16 weights |
-| --- | --- | --- |
-| `image.denoise` | SIDD | [`nafnet-sidd-width32-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-sidd-width32-f16.gguf) |
-| `image.denoise` | SIDD | [`nafnet-sidd-width64-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-sidd-width64-f16.gguf) |
-| `image.deblur` | GoPro | [`nafnet-gopro-width32-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-gopro-width32-f16.gguf) |
-| `image.deblur` | GoPro | [`nafnet-gopro-width64-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-gopro-width64-f16.gguf) |
+| Task            | Checkpoint | F16 weights                                                                                                              |
+| --------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `image.denoise` | SIDD       | [`nafnet-sidd-width32-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-sidd-width32-f16.gguf)   |
+| `image.denoise` | SIDD       | [`nafnet-sidd-width64-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-sidd-width64-f16.gguf)   |
+| `image.deblur`  | GoPro      | [`nafnet-gopro-width32-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-gopro-width32-f16.gguf) |
+| `image.deblur`  | GoPro      | [`nafnet-gopro-width64-f16.gguf`](https://huggingface.co/shiwano/nafnet-gguf/resolve/main/nafnet-gopro-width64-f16.gguf) |
 
 ```sh
 build/cpu/imaging-cli -m models/nafnet-sidd-width32-f16.gguf -i noisy.png -o output/denoise
@@ -22,7 +22,13 @@ build/cpu/imaging-cli -m models/nafnet-gopro-width32-f16.gguf -i blurry.png -o o
 
 `image.png` is RGB8 at the input resolution. The runtime zero-pads the right and bottom edges to multiples of 16 and crops the result. SIDD uses global average pooling. GoPro uses NAFNetLocal with a 384 px window at full resolution.
 
-Inference processes the whole image. At 1920 × 1080, CUDA F16 workspace is 1.65 GiB for width32 and 3.14 GiB for width64. On CUDA and ROCm, the padded image must contain fewer than 33,554,432 pixels for width32 or 16,777,216 for width64.
+Inference processes the whole image. At 1920 × 1080, the CUDA F16 graph workspace is 1.75 GiB for width32 and 3.24 GiB for width64.
+
+CUDA and ROCm require fewer than 33,554,432 padded pixels for width32 or 16,777,216 for width64. These are indexing limits. Available VRAM can impose a lower limit.
+
+CUDA returns `IMAGING_ERR_OUT_OF_MEMORY` if the estimated workspace and temporary buffers exceed available memory during graph preparation. Both width64 F16 checkpoints ran at 4096 × 4080 on an otherwise idle 32 GiB RTX 5090. The width64 F32 workspace can exceed 32 GiB at that resolution.
+
+Non-finite RGB output returns `IMAGING_ERR_RUNTIME`.
 
 ## Convert weights
 

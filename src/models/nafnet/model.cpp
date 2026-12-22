@@ -83,29 +83,44 @@ struct NAFNet : Graph {
         return imaging::pixel_shuffle_2x(c, y);
     }
 
-    NAFNet(const Weights &model, int width, int height, Family family, int channels)
+    NAFNet(const Weights &model, int width, int height, Family family, int channels, bool cuda)
         : Graph(model, width, height, 0, 0), local(family == Family::NAFNetGoPro) {
         rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, width, height, 3);
         ggml_set_input(rgb);
         auto input = ggml_pad(c, rgb, (16 - width % 16) % 16, (16 - height % 16) % 16, 0, 0);
-        auto x = imaging::conv3x3(c, model, input, "intro", channels);
+        auto x = imaging::conv2d(c, model, input, "intro", channels, {3, 1, 1, cuda}, true);
         ggml_tensor *skip[4];
         const int sidd[] = {2, 2, 4, 8}, gopro[] = {1, 1, 1, 28};
         for (int i = 0; i < 4; ++i) {
             auto index = std::to_string(i);
             skip[i] = blocks(x, "encoders." + index, local ? gopro[i] : sidd[i], i);
             channels *= 2;
-            x = imaging::conv2d(c, model, imaging::planar(c, skip[i]), "downs." + index, channels, {2, 2, 0}, true);
+            x = imaging::conv2d(c, model, imaging::planar(c, skip[i]), "downs." + index, channels, {2, 2, 0, cuda}, true);
         }
         x = blocks(x, "middle_blks", local ? 1 : 12, 4);
         for (int i = 0; i < 4; ++i) {
             x = ggml_add(c, up(x, i), skip[3 - i]);
             x = blocks(x, "decoders." + std::to_string(i), local ? 1 : 2, 3 - i);
         }
-        auto residual = imaging::conv3x3(c, model, imaging::planar(c, x), "ending", 3);
+        auto features = imaging::planar(c, x);
+        auto kernel = model.matrix("ending.weight", 3, 3, features->ne[2], 3);
+        ggml_tensor *residual;
+        // F32 GEMM would expand the entire 3x3 im2col buffer into CUDA scratch memory.
+        if (cuda && kernel->type == GGML_TYPE_F16) {
+            auto y = ggml_conv_2d_direct(c, kernel, features, 1, 1, 1, 1, 1, 1);
+            residual = ggml_add(c, imaging::interleaved(c, y), model.tensor("ending.bias", 3));
+        } else {
+            residual = imaging::conv3x3(c, model, features, "ending", 3);
+        }
         output = ggml_add(c, residual, ggml_permute(c, input, 1, 2, 0, 3));
         ggml_set_output(output);
         ggml_build_forward_expand(graph, output);
+        if (!cuda) return;
+        // The gated activations and their projections can exceed the F16 range.
+        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+            auto node = ggml_graph_node(graph, i);
+            if (node->op == GGML_OP_MUL_MAT) ggml_prec_set_acc(node, GGML_PREC_F32);
+        }
     }
 
     void populate(const Weights &, const imaging_image &image) override {
@@ -119,14 +134,44 @@ struct NAFNet : Graph {
         result.image.resize(size_t(width) * height * 3);
         for (int y = 0; y < height; ++y) {
             auto row = values.data() + y * output->ne[1] * 3;
-            for (int i = 0; i < width * 3; ++i)
+            for (int i = 0; i < width * 3; ++i) {
+                if (!std::isfinite(row[i])) throw std::runtime_error("non-finite NAFNet output");
                 result.image[y * width * 3 + i] = uint8_t(std::nearbyint(std::clamp(row[i], 0.f, 1.f) * 255));
+            }
         }
     }
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, Family family, int channels) {
-    return std::make_unique<NAFNet>(model, width, height, family, channels);
+size_t cuda_scratch(ggml_cgraph *graph) {
+    // The direct ending convolution stages a zero-padded F16 input outside the graph allocator.
+    for (int i = ggml_graph_n_nodes(graph) - 1; i >= 0; --i) {
+        auto node = ggml_graph_node(graph, i);
+        if (node->op != GGML_OP_CONV_2D) continue;
+        auto x = node->src[1];
+        return sizeof(ggml_fp16_t) * (x->ne[0] + 2) * (x->ne[1] + 2) * x->ne[2];
+    }
+    return 0;
+}
+
+void check_memory(const imaging_session &session, ggml_cgraph *graph) {
+    auto backend = session.backend.get();
+    ggml_gallocr_ptr probe(ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend)));
+    if (!probe) throw std::bad_alloc();
+    size_t workspace;
+    ggml_gallocr_reserve_n_size(probe.get(), graph, nullptr, nullptr, &workspace);
+
+    size_t available, total;
+    ggml_backend_dev_memory(ggml_backend_get_device(backend), &available, &total);
+    if (session.allocator) available += ggml_gallocr_get_buffer_size(session.allocator.get(), 0);
+    // ggml's legacy CUDA pool reserves 5% extra on a cache miss.
+    size_t scratch = cuda_scratch(graph);
+    size_t extra = scratch <= session.nafnet_cuda_scratch ? 0 : scratch + scratch / 20;
+    // Allow for cuBLAS initialization, weight conversions and pool granularity.
+    if (workspace + extra + (64u << 20) > available) throw std::bad_alloc();
+}
+
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, Family family, int channels, bool cuda) {
+    return std::make_unique<NAFNet>(model, width, height, family, channels, cuda);
 }
 }

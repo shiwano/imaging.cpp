@@ -139,7 +139,7 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                    arch == "nafnet-sidd-width64" || arch == "nafnet-gopro-width64") {
             m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;
             m.channels = arch.find("width32") != std::string::npos ? 32 : 64;
-            nafnet::build(m, 16, 16, m.family, m.channels);
+            nafnet::build(m, 16, 16, m.family, m.channels, false);
         } else if (arch == "real-cugan-x2-conservative" || arch == "real-cugan-x4-conservative") {
             m.family = Family::RealCUGAN;
             m.sr.scale = arch == "real-cugan-x2-conservative" ? 2 : 4;

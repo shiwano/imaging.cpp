@@ -164,11 +164,12 @@ The reference runs TEDDetector and LineartStandardDetector from comfyui_controln
 
 ### NAFNet
 
-Compare all four checkpoints with PyTorch on a 405 × 389 image.
+Compare all four checkpoints with PyTorch on a 405 × 389 image. `--large` compares CUDA F16 and F32 at 1280 × 768 and 1920 × 1080 using noisy and motion-blurred inputs.
 
 ```sh
 python tests/test_nafnet.py build/cpu/imaging-cli cpu build/cpu/test-session --real input.png
 python tests/test_nafnet.py build/cuda/imaging-cli cuda build/cuda/test-session --real input.png --f16
+python tests/test_nafnet.py build/cuda/imaging-cli cuda build/cuda/test-session --real input.png --large
 ```
 
 ### Real-CUGAN

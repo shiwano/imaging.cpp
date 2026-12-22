@@ -70,9 +70,12 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
             next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
             break;
         case Family::NAFNetSIDD:
-        case Family::NAFNetGoPro:
-            next = nafnet::build(weights, width, height, model->family, model->channels);
+        case Family::NAFNetGoPro: {
+            bool cuda = !std::strcmp(options.backend, "CUDA");
+            next = nafnet::build(weights, width, height, model->family, model->channels, cuda);
+            if (cuda) nafnet::check_memory(*this, next->graph);
             break;
+        }
         case Family::RealCUGAN: next = real_cugan::build(weights, width, height, model->sr.scale, cols); break;
         case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->sr); break;
         case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
@@ -193,7 +196,10 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
                 throw std::invalid_argument("image too large for NAFNet depthwise convolution");
         }
         prepare(result.width, result.height, 0, 0);
-        return compute(request, request.image, result);
+        compute(request, request.image, result);
+        if (!std::strcmp(options.backend, "CUDA"))
+            nafnet_cuda_scratch = std::max(nafnet_cuda_scratch, nafnet::cuda_scratch(plan->graph));
+        return;
     }
     if (model->family == Family::RealCUGAN) return real_cugan::upscale(*this, request, result);
     if (request.task == Task::Upscale) return realesrgan::upscale(*this, request, result);

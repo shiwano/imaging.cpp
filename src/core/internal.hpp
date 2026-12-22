@@ -157,6 +157,7 @@ struct imaging_session {
     std::shared_ptr<Weights> device_model;
     sam3::ImageCache sam3_cache;
     bytetrack::Tracker tracker;
+    size_t nafnet_cuda_scratch = 0;
     ggml_gallocr_ptr allocator;
     ggml_backend_sched_ptr scheduler;
     std::unique_ptr<Graph> plan;
@@ -215,7 +216,9 @@ namespace anyline {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace nafnet {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels);
+size_t cuda_scratch(ggml_cgraph *graph);
+void check_memory(const imaging_session &session, ggml_cgraph *graph);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, Family family, int channels, bool cuda);
 }
 namespace real_cugan {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int scale, int pass);
