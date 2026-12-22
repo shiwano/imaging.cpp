@@ -224,6 +224,8 @@ The [PyTorch comparison](testing.md#sam-3) used Transformers 5.9.0 on CPU F32. F
 | CPU     | 1.00000 / 0.99973 |                            0 / 0 |      <0.000001 / 0.000113 |
 | CUDA    | 0.99973 / 0.99984 |                            1 / 1 |       0.000128 / 0.000007 |
 
+CLIP token IDs matched `tokenizers` 0.22.2 for all 26 prompts with both GGUF precisions. On `02_Office.jpg`, PyTorch and CUDA F32 / F16 returned no instances for `椅子` and one for `CHAIR` surrounded by U+3000 spaces.
+
 On CUDA, `elephant` returned no instances in either precision. On CUDA F16, `car` on `03_Traffic.jpg` (2048 × 1365) matched all 15 detections in score order, with minimum mask IoU 0.99258, maximum score difference 0.00368 and maximum box edge difference 1 px. The CUDA F16 session reported the same weight and workspace sizes for 0, 1 and 15 detections. Each returned mask uses one additional byte per input pixel. CUDA passed `test-session` in both precisions.
 
 With embedding reuse on the RTX 5090 (WSL2, CUDA), each pair of `imaging_session_run` calls toggled one RGB bit in `02_Office.jpg` before the first call and changed only the prompt for the second. Prompt order alternated between `chair` then `elephant` and the reverse. Medians cover 10 pairs after two warm-up pairs.

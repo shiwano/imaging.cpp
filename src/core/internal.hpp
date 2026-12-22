@@ -165,6 +165,7 @@ struct imaging_session {
 };
 
 namespace sam3 {
+bool valid_prompt(const char *, size_t);
 void load(imaging_model &, const gguf_context *);
 std::vector<int32_t> tokenize(const Tokenizer &, const std::string &);
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens, ImageCache &, bool reuse);

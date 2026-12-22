@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
                 bytes = count * sizeof(*values);
                 if (!i) {
                     auto original = pixels;
-                    if (sam3) CHECK(imaging_request_set_text(req, "black dog", 9) == IMAGING_OK);
+                    if (sam3) CHECK(imaging_request_set_text(req, "\xe9\xbb\x92\xe3\x81\x84\xe7\x8a\xac", 9) == IMAGING_OK);
                     else std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);

@@ -1,5 +1,6 @@
 #include "core/internal.hpp"
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 
@@ -13,14 +14,29 @@ void require(bool test, const char *message) {
 }
 }
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t **args) try {
+    std::vector<std::string> strings(argc);
+    std::vector<char *> argv(argc);
+    for (int i = 0; i < argc; ++i) {
+        auto utf8 = std::filesystem::path(args[i]).u8string();
+        strings[i].assign(utf8.begin(), utf8.end());
+        argv[i] = strings[i].data();
+    }
+#else
 int main(int argc, char **argv) try {
+#endif
     if (argc >= 4 && !std::strcmp(argv[2], "--tokenize")) {
         imaging_model *m;
         check(imaging_model_load(argv[1], &m));
         std::unique_ptr<imaging_model> model(m);
-        require(bool(m->siglip), "expected SigLIP 2");
+        require(m->siglip || m->tokenizer, "expected SigLIP 2 or SAM 3");
+        auto print = [](const auto &ids) {
+            for (int id : ids) std::cout << id << ' ';
+        };
         for (int i = 3; i < argc; ++i) {
-            for (int id : siglip::tokenize(*m->siglip, argv[i])) std::cout << id << ' ';
+            if (m->tokenizer) print(sam3::tokenize(*m->tokenizer, argv[i]));
+            else print(siglip::tokenize(*m->siglip, argv[i]));
             std::cout << '\n';
         }
         return 0;
@@ -120,6 +136,7 @@ int main(int argc, char **argv) try {
         std::ofstream output(std::string(name) + ".f32", std::ios::binary);
         require(bool(output.write(reinterpret_cast<const char *>(data.data()), ggml_nbytes(tensor))), name);
     }
+    return 0;
 } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;

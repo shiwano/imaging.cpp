@@ -90,6 +90,12 @@ int main(void) {
     CHECK(imaging_request_set_text(req, NULL, 0) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_text(req, " ", 1) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_text(req, "a\0b", 3) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "\t\n\xc2\xa0\xe3\x80\x80", 7) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "a\xe3\x81", 3) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "\xc0\xaf", 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "\xed\xa0\x80", 3) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "\xf4\x90\x80\x80", 4) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "\t\xe7\x8c\xab", 4) == IMAGING_OK);
     CHECK(imaging_request_set_text(req, "chair", 5) == IMAGING_OK);
     CHECK(imaging_request_add_point(req, 0, 1, 1) == IMAGING_OK);
     CHECK(imaging_request_add_point(req, 1, 0, 0) == IMAGING_OK);

@@ -29,7 +29,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ] &&
             files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[] | .filename, .previous_filename // empty') &&
             [ "$(wc -l <<<"$files")" -lt 300 ] &&
-            ! grep -qE '^(src/|include/|external/ggml(/|$)|CMakeLists\.txt$|flake\.(nix|lock)$|\.gitmodules$|\.github/workflows/|tests/check_exports\.py$)' <<<"$files"; then
+            ! grep -qE '^(src/|include/|external/|CMakeLists\.txt$|flake\.(nix|lock)$|\.gitmodules$|\.github/workflows/|tests/check_exports\.py$)' <<<"$files"; then
             gpu=false
           fi
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"

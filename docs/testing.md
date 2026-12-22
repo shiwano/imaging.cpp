@@ -115,7 +115,7 @@ Save `config.json` and `model.safetensors` from [9f20157](https://huggingface.co
 
 ```sh
 python -m venv --without-pip --system-site-packages .venv-rf-detr
-uv pip install --python .venv-rf-detr/bin/python pillow transformers==5.9.0 safetensors
+uv pip install --python .venv-rf-detr/bin/python pillow transformers==5.9.0 tokenizers==0.22.2 safetensors
 .venv-rf-detr/bin/python tests/compare_rf_detr.py input.jpg --backend cpu
 .venv-rf-detr/bin/python tests/compare_rf_detr.py input.jpg --backend cuda --f16 --sam
 ```
@@ -172,6 +172,7 @@ python tests/compare_dinov2.py tests/upstream/moge/example_images/02_Office.jpg 
 Use the Transformers 5.9.0 environment from the RF-DETR comparison. Keep `config.json`, `model.safetensors` and `tokenizer.json` together. The default comparison requires a chair detection. Repeat `--text` for additional prompts.
 
 ```sh
+.venv-rf-detr/bin/python tests/compare_sam3_tokens.py build/cuda/test-trace
 .venv-rf-detr/bin/python tests/compare_sam3.py tests/upstream/moge/example_images/02_Office.jpg --backend cuda --f16
 ```
 

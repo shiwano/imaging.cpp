@@ -15,7 +15,10 @@ if(IMAGING_BUILD_SHARED AND NOT BUILD_SHARED_LIBS)
 endif()
 add_subdirectory("${IMAGING_GGML_SOURCE_DIR}" ggml EXCLUDE_FROM_ALL)
 
+set_source_files_properties(external/utf8proc/utf8proc.c src/models/sam3/tokenizer.cpp
+    PROPERTIES COMPILE_DEFINITIONS UTF8PROC_STATIC INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/external/utf8proc")
 set(IMAGING_SOURCES
+    external/utf8proc/utf8proc.c
     src/core/api.cpp
     src/core/backend.cpp
     src/io/image.cpp
@@ -89,6 +92,9 @@ if(IMAGING_BUILD_TESTS)
     add_executable(test-session tests/session.cpp)
     target_link_libraries(test-session PRIVATE imaging Threads::Threads)
     add_executable(test-trace tests/trace.cpp ${IMAGING_SOURCES})
+    if(MINGW)
+        target_link_options(test-trace PRIVATE -municode)
+    endif()
     target_compile_features(test-trace PRIVATE cxx_std_17)
     target_compile_definitions(test-trace PRIVATE IMAGING_VERSION="${PROJECT_VERSION}")
     target_include_directories(test-trace PRIVATE src include)

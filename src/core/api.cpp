@@ -275,13 +275,8 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
 imaging_status imaging_request_set_text(imaging_request *r, const char *text, size_t size) {
     if (!r || r->task != Task::Segment || !text || !size || size > 512)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a segmentation prompt of 1 to 512 bytes");
-    bool content = false;
-    for (size_t i = 0; i < size; ++i) {
-        if (text[i] < 32 || text[i] > 126)
-            return fail(IMAGING_ERR_INVALID_ARGUMENT, "SAM 3 requires printable ASCII");
-        content |= text[i] != ' ';
-    }
-    if (!content) return fail(IMAGING_ERR_INVALID_ARGUMENT, "empty segmentation prompt");
+    if (!sam3::valid_prompt(text, size))
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a nonblank UTF-8 prompt without NUL");
     try {
         r->text.assign(text, size);
         return IMAGING_OK;
