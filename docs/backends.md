@@ -205,7 +205,7 @@ Peak RSS covers the CLI process. Device peak covers the entire RTX 5090 during t
 
 ### SAM 3
 
-[Text-prompted segmentation](models/sam3.md) on `02_Office.jpg` (900 × 598), prompt `chair`, threshold 0.5, 10 CPU threads, CPU fallback off. F32 / F16. GPU medians use three runs after one warm-up. CPU uses one timed run after one warm-up. Measurements overlapped other tests. Memory columns report session weights and workspace in MiB and exclude host result buffers.
+[Text-prompted segmentation](models/sam3.md) before embedding reuse, on `02_Office.jpg` (900 × 598), prompt `chair`, threshold 0.5, 10 CPU threads, CPU fallback off. F32 / F16. GPU medians use three runs after one warm-up. CPU uses one timed run after one warm-up. Measurements overlapped other tests. Memory columns report session weights and workspace in MiB and exclude host result buffers.
 
 | Platform | Device                     | Backend |  Latency (ms) | Weights (MiB) | Workspace (MiB) |
 | -------- | -------------------------- | ------- | ------------: | ------------: | --------------: |
@@ -225,6 +225,15 @@ The [PyTorch comparison](testing.md#sam-3) used Transformers 5.9.0 on CPU F32. F
 | CUDA    | 0.99973 / 0.99984 |                            1 / 1 |       0.000128 / 0.000007 |
 
 On CUDA, `elephant` returned no instances in either precision. On CUDA F16, `car` on `03_Traffic.jpg` (2048 × 1365) matched all 15 detections in score order, with minimum mask IoU 0.99258, maximum score difference 0.00368 and maximum box edge difference 1 px. The CUDA F16 session reported the same weight and workspace sizes for 0, 1 and 15 detections. Each returned mask uses one additional byte per input pixel. CUDA passed `test-session` in both precisions.
+
+With embedding reuse on the RTX 5090 (WSL2, CUDA), each pair of `imaging_session_run` calls toggled one RGB bit in `02_Office.jpg` before the first call and changed only the prompt for the second. Prompt order alternated between `chair` then `elephant` and the reverse. Medians cover 10 pairs after two warm-up pairs.
+
+| Weights | Changed image (ms) | Same image, new prompt (ms) | Workspace (MiB) |
+| ------- | -----------------: | --------------------------: | --------------: |
+| F32     |             248.77 |                       61.14 |         1786.18 |
+| F16     |             231.36 |                       61.73 |         1780.37 |
+
+Workspace stayed constant across calls and included the 20.25 MiB embedding. The host RGB8 copy used another 1,614,600 bytes. In both precisions, `test-session` matched detections and masks byte for byte between a prompt change and a fresh run after `imaging_trim_pools`.
 
 ### SAM 2.1 Hiera Tiny
 

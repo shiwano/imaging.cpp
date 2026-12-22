@@ -136,11 +136,22 @@ struct Graph {
     virtual void read(imaging_result &result) const = 0;
 };
 
+namespace sam3 {
+struct ImageCache {
+    ggml_context_ptr context;
+    ggml_backend_buffer_ptr buffer;
+    ggml_tensor *embedding = nullptr;
+    std::vector<uint8_t> pixels;
+    int width = 0, height = 0;
+};
+}
+
 struct imaging_session {
     const imaging_model *model;
     imaging_options options;
     ggml_backend_ptr backend, cpu;
     std::shared_ptr<Weights> device_model;
+    sam3::ImageCache sam3_cache;
     ggml_gallocr_ptr allocator;
     ggml_backend_sched_ptr scheduler;
     std::unique_ptr<Graph> plan;
@@ -156,7 +167,8 @@ struct imaging_session {
 namespace sam3 {
 void load(imaging_model &, const gguf_context *);
 std::vector<int32_t> tokenize(const Tokenizer &, const std::string &);
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens, ImageCache &, bool reuse);
+void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);

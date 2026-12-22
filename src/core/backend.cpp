@@ -58,7 +58,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     switch (model->family) {
         case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
         case Family::Anyline: next = anyline::build(weights, width, height); break;
-        case Family::SAM3: next = sam3::build(weights, width, height, cols); break;
+        case Family::SAM3: next = sam3::build(weights, width, height, cols, sam3_cache, rows != 0); break;
         case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::DINOv2: next = dinov2::build(weights, width, height); break;
@@ -142,7 +142,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         if (model->family == Family::SAM3) {
             if (request.text.empty() || !request.points.empty() || request.box[2])
                 throw std::invalid_argument("SAM 3 requires only a text prompt");
-            prompts = int(sam3::tokenize(*model->tokenizer, request.text).size());
+            return sam3::run(*this, request, result);
         } else if (request.task == Task::Segment) {
             if (!request.text.empty() || request.threshold_set)
                 throw std::invalid_argument("text and score threshold require SAM 3");

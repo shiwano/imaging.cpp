@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
                 bytes = count * sizeof(*values);
                 if (!i) {
                     auto original = pixels;
-                    if (sam3) CHECK(imaging_request_set_text(req, "dog", 3) == IMAGING_OK);
+                    if (sam3) CHECK(imaging_request_set_text(req, "black dog", 9) == IMAGING_OK);
                     else std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
@@ -209,9 +209,22 @@ int main(int argc, char **argv) {
                     size_t n;
                     CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK);
                     CHECK(n != count || std::memcmp(data, other, bytes));
+                    if (sam3) {
+                        CHECK(imaging_trim_pools(session) == IMAGING_OK);
+                        CHECK(imaging_session_workspace_memory(session) == 0);
+                        imaging_result *fresh = nullptr;
+                        CHECK(imaging_session_run(session, req, &fresh) == IMAGING_OK);
+                        CHECK(compare(changed, fresh) == 0);
+                        imaging_result_free(fresh);
+                        imaging_result_free(changed);
+                        CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
+                        std::fill(pixels.begin(), pixels.end(), 0);
+                        CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+                        CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK);
+                        CHECK(n != count || std::memcmp(data, other, bytes));
+                    }
                     imaging_result_free(changed);
                     std::copy(original.begin(), original.end(), pixels.begin());
-                    if (sam3) CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
                     CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
                     CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK && !other && !n);

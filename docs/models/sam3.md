@@ -6,13 +6,15 @@ Segment instances of one concept in a still image. Save [sam3-f16.gguf](https://
 build/cpu/imaging-cli -m models/sam3-f16.gguf -i input.jpg --text "chair" -o output/sam3
 ```
 
-| Field | Value |
-| --- | --- |
-| Task | `image.segment` |
-| GGUF architecture | `sam3` |
-| Weights | [SAM License](../../licenses/SAM3.txt), including use and redistribution restrictions |
+| Field             | Value                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| Task              | `image.segment`                                                                       |
+| GGUF architecture | `sam3`                                                                                |
+| Weights           | [SAM License](../../licenses/SAM3.txt), including use and redistribution restrictions |
 
 Supply an English noun phrase (printable ASCII, up to 512 bytes and 30 CLIP tokens). The tokenizer is embedded in the GGUF. Point and box prompts are unsupported. For the C API, call `imaging_request_set_text(request, "chair", 5)` on the image request.
+
+A session reuses the last image embedding across text prompts and score thresholds. Changing the image dimensions or RGB values replaces the cache. Alpha and row padding are ignored. `imaging_trim_pools` clears the cache. Session workspace includes the 20.25 MiB F32 embedding. The session also keeps a host RGB8 copy (3 bytes per pixel).
 
 ## Output
 

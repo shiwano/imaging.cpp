@@ -12,7 +12,9 @@ using T = ggml_tensor *;
 using std::string, std::to_string;
 
 struct Detector : Graph {
-    T rgb, ids, boxes, logits, presence, masks;
+    ImageCache &cache;
+    T rgb = nullptr, encoded_image = nullptr;
+    T ids, boxes, logits, presence, masks;
     float threshold = 0.5f;
 
     T linear(T x, const string &name, int out = 256) {
@@ -78,7 +80,8 @@ struct Detector : Graph {
             x = ggml_add(c, x, local ? windows(y, true) : y);
             x = ggml_add(c, x, mlp(norm(x, p + ".layer_norm2", 1e-6f), p, 4736));
         }
-        return ggml_reshape_3d(c, x, 1024, 72, 72);
+        ggml_set_output(x);
+        return x;
     }
 
     T pyramid(T x, int level) {
@@ -223,8 +226,10 @@ struct Detector : Graph {
         return ggml_sigmoid(c, ggml_mul_mat(c, x, queries));
     }
 
-    Detector(const Weights &m, int width, int height, int tokens) : Graph(m, width, height, tokens, 0) {
-        auto backbone = vision();
+    Detector(const Weights &m, int width, int height, int tokens, ImageCache &cache, bool reuse)
+        : Graph(m, width, height, tokens, reuse), cache(cache) {
+        if (!reuse) encoded_image = vision();
+        auto backbone = ggml_reshape_3d(c, reuse ? cache.embedding : encoded_image, 1024, 72, 72);
         auto pos = model.tensor("pos", 256, 5184);
         auto text = prompt();
         auto encoded = encode(imaging::rows(c, pyramid(backbone, 2)), pos, text);
@@ -242,8 +247,9 @@ struct Detector : Graph {
         threshold = req.score_threshold;
     }
 
-    void populate(const Weights &, const imaging_image &image) override {
-        auto pixels = imaging::resize_rgb(imaging::rgb8(image), width, height, 1008, 1008, false);
+    void populate(const Weights &, const imaging_image &) override {
+        if (!rgb) return;
+        auto pixels = imaging::resize_rgb(cache.pixels, width, height, 1008, 1008, false);
         constexpr int n = 1008*1008;
         std::vector<float> data(n*3);
         for (int i = 0; i < n; ++i)
@@ -252,6 +258,7 @@ struct Detector : Graph {
     }
 
     void read(imaging_result &r) const override {
+        if (encoded_image) ggml_backend_tensor_copy(encoded_image, cache.embedding);
         float scores[200], coords[800], present;
         ggml_backend_tensor_get(logits, scores, 0, sizeof(scores));
         ggml_backend_tensor_get(boxes, coords, 0, sizeof(coords));
@@ -303,7 +310,30 @@ struct Detector : Graph {
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, int tokens) {
-    return std::make_unique<Detector>(model, width, height, tokens);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, int tokens, ImageCache &cache, bool reuse) {
+    return std::make_unique<Detector>(model, width, height, tokens, cache, reuse);
+}
+
+void run(imaging_session &session, const imaging_request &request, imaging_result &result) {
+    auto tokens = tokenize(*session.model->tokenizer, request.text);
+    auto &cache = session.sam3_cache;
+    if (!cache.buffer) {
+        cache.context.reset(ggml_init({ggml_tensor_overhead(), nullptr, true}));
+        if (!cache.context) throw std::bad_alloc();
+        cache.embedding = ggml_new_tensor_2d(cache.context.get(), GGML_TYPE_F32, 1024, 5184);
+        cache.buffer.reset(ggml_backend_alloc_ctx_tensors(cache.context.get(), session.backend.get()));
+        if (!cache.buffer) throw std::bad_alloc();
+    }
+    auto pixels = imaging::rgb8(request.image);
+    bool reuse = cache.width == result.width && cache.height == result.height && cache.pixels == pixels;
+    session.prepare(result.width, result.height, int(tokens.size()), reuse);
+    session.plan->configure(*session.model, request);
+    if (!reuse) {
+        cache.width = 0;
+        cache.pixels = std::move(pixels);
+    }
+    session.compute(request, request.image, result);
+    cache.width = result.width;
+    cache.height = result.height;
 }
 }

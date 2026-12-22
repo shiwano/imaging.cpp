@@ -107,7 +107,8 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "sam3") {
             m.family = Family::SAM3;
             sam3::load(m, file.get());
-            sam3::build(m, 64, 64, 3);
+            sam3::ImageCache cache;
+            sam3::build(m, 64, 64, 3, cache, false);
         } else if (arch == "dinov2-small") {
             m.family = Family::DINOv2;
             dinov2::build(m, 224, 224);
@@ -214,21 +215,24 @@ size_t imaging_session_weight_memory(const imaging_session *s) {
 }
 size_t imaging_session_workspace_memory(const imaging_session *s) {
     if (!s) return 0;
-    if (s->scheduler) return ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
-    return s->allocator ? ggml_gallocr_get_buffer_size(s->allocator.get(), 0) : 0;
+    size_t bytes = s->sam3_cache.buffer ? ggml_backend_buffer_get_size(s->sam3_cache.buffer.get()) : 0;
+    if (s->scheduler) bytes += ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
+    if (s->allocator) bytes += ggml_gallocr_get_buffer_size(s->allocator.get(), 0);
+    return bytes;
 }
 size_t imaging_session_memory(const imaging_session *s) {
     return imaging_session_weight_memory(s) + imaging_session_workspace_memory(s);
 }
 imaging_status imaging_trim_pools(imaging_session *s) {
     if (!s) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing session");
-    if (!s->plan && !s->allocator && !s->scheduler) return IMAGING_OK;
+    if (!s->plan && !s->allocator && !s->scheduler && !s->sam3_cache.buffer) return IMAGING_OK;
     ggml_backend_ptr fresh(ggml_backend_dev_init(ggml_backend_get_device(s->backend.get()), nullptr));
     if (!fresh) return fail(IMAGING_ERR_NOT_AVAILABLE, "cannot reset backend pools");
     if (!s->device_model) ggml_backend_cpu_set_n_threads(fresh.get(), s->options.threads);
     s->scheduler.reset();
     s->plan.reset();
     s->allocator.reset();
+    s->sam3_cache = {};
     s->cpu.reset();
     s->backend = std::move(fresh);
     return IMAGING_OK;
