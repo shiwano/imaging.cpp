@@ -1,5 +1,6 @@
 #pragma once
 #include "imaging.h"
+#include "models/rf_detr/bytetrack.hpp"
 #include <ggml-cpp.h>
 #include <array>
 #include <atomic>
@@ -155,6 +156,7 @@ struct imaging_session {
     ggml_backend_ptr backend, cpu;
     std::shared_ptr<Weights> device_model;
     sam3::ImageCache sam3_cache;
+    bytetrack::Tracker tracker;
     ggml_gallocr_ptr allocator;
     ggml_backend_sched_ptr scheduler;
     std::unique_ptr<Graph> plan;

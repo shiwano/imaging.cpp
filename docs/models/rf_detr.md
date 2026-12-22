@@ -4,7 +4,7 @@
 
 ## Quick start
 
-Save [rf-detr-nano-f16.gguf](https://huggingface.co/shiwano/rf-detr-gguf/resolve/main/rf-detr-nano-f16.gguf) under `models/`.
+Save [rf-detr-nano-f16.gguf](https://huggingface.co/shiwano/rf-detr-gguf/resolve/main/rf-detr-nano-f16.gguf) or [rf-detr-nano-f32.gguf](https://huggingface.co/shiwano/rf-detr-gguf/resolve/main/rf-detr-nano-f32.gguf) under `models/`. Both files support detection and tracking.
 
 ```sh
 build/cpu/imaging-cli -m models/rf-detr-nano-f16.gguf -i input.jpg -o output/detect --score-threshold 0.5
@@ -21,6 +21,30 @@ build/cpu/imaging-cli -m models/rf-detr-nano-f16.gguf -i input.jpg -o output/det
 - `box` is `[x0, y0, x1, y1]` in original image pixels, measured from the top left. Left and top round down. Right and bottom round up and are exclusive. Boxes are clipped to the image. Empty boxes are discarded.
 - `class_id` indexes [Roboflow's COCO label map](https://huggingface.co/Roboflow/rf-detr-nano/blob/9f201577d9415f0378084748d27e68586e6b3600/config.json).
 - `score` is the sigmoid probability. The model selects the top 300 query/class pairs and keeps scores strictly above `--score-threshold` (0–1, default 0.5), in descending order. No NMS is applied.
+
+## Video tracking
+
+Use [ByteTrack](https://github.com/FoundationVision/ByteTrack) with the same GGUF. Install ffmpeg and ffprobe on PATH.
+
+```sh
+build/cpu/imaging-cli -m models/rf-detr-nano-f32.gguf -i input.mp4 --track -o output/track
+```
+
+`tracks.json` contains one entry per decoded frame in presentation order. Frame indices start at zero. Boxes are Kalman-filtered floating-point pixel coordinates in the same order as detections and may extend beyond the image. Scores come from the current detection.
+
+```json
+[
+  {
+    "frame": 0,
+    "tracks": [{ "track_id": 1, "class_id": 1, "score": 0.91, "box": [12, 20, 64, 108] }]
+  },
+  { "frame": 1, "tracks": [] }
+]
+```
+
+- Match within each `class_id`. First match active and lost tracks at `score > 0.5` using cost `1 - IoU × score` up to 0.8. Match remaining active tracks at `0.1 < score < 0.5` using IoU ≥ 0.5.
+- Confirm tentative tracks on the next frame with an unmatched high-score detection at cost ≤ 0.7. Discard unconfirmed tracks after a miss. Remaining detections with `score >= 0.6` start tracks. Only the first frame confirms new tracks immediately.
+- Emit confirmed matches only. Keep lost tracks through 30 consecutive misses and discard them on the 31st miss. IDs start at 1 across all classes and are never reused within a video. Each CLI run or [C API reset](../api.md#tracking) starts a new sequence.
 
 ## SAM masks
 

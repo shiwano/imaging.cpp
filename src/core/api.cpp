@@ -62,7 +62,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
     return 0;
 }
 
-uint32_t imaging_abi_version() { return 0x10003; }
+uint32_t imaging_abi_version() { return 0x10004; }
 const char *imaging_build_version() { return IMAGING_VERSION; }
 const char *imaging_last_error() { return error; }
 
@@ -213,6 +213,38 @@ imaging_status imaging_session_create(const imaging_model *m, const imaging_opti
         configure_backend(s);
     });
 }
+imaging_status imaging_session_reset_tracks(imaging_session *s) {
+    if (!s || s->model->family != Family::RFDetr)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "tracking requires RF-DETR");
+    s->tracker = {};
+    return IMAGING_OK;
+}
+
+imaging_status imaging_session_update_tracks(imaging_session *s, const imaging_detection *data, size_t count,
+                                             const imaging_track **tracks, size_t *track_count) {
+    if (!s || s->model->family != Family::RFDetr || !tracks || !track_count || (count && !data) || count > 300)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected RF-DETR detections and track outputs");
+    for (size_t i = 0; i < count; ++i) {
+        const auto &d = data[i];
+        if (d.x0 < 0 || d.y0 < 0 || d.x1 <= d.x0 || d.y1 <= d.y0 || d.class_id < 0 ||
+            !(d.score >= 0 && d.score <= 1))
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid detection");
+    }
+    try {
+        auto next = s->tracker;
+        next.update(data, count);
+        s->tracker = std::move(next);
+        const auto &output = s->tracker.output;
+        *tracks = output.empty() ? nullptr : output.data();
+        *track_count = output.size();
+        return IMAGING_OK;
+    } catch (const std::bad_alloc &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "allocation failed");
+    } catch (const std::exception &e) {
+        return fail(IMAGING_ERR_RUNTIME, e.what());
+    }
+}
+
 void imaging_session_free(imaging_session *s) { delete s; }
 
 size_t imaging_session_weight_memory(const imaging_session *s) {

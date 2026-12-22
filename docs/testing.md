@@ -131,6 +131,15 @@ Install FFmpeg and [convert the checkpoint](models/transnetv2.md#convert-weights
 .venv/bin/python tests/compare_transnetv2.py tests/upstream/moge/example_images/02_Office.jpg --search
 ```
 
+### ByteTrack
+
+Use the Python 3.14 reference environment and `make setup-references`. Compare identical detections with the upstream tracker per class for crossing, occlusion, empty frames, exit, overlapping classes and threshold boundaries. Check IDs and filtered boxes per frame and byte equality across reset, session recreation and model reload.
+
+```sh
+.venv/bin/python tests/compare_bytetrack.py --backend cpu
+.venv/bin/python tests/compare_bytetrack.py --backend cuda --f16
+```
+
 ### RF-DETR Nano
 
 Save `config.json` and `model.safetensors` from [9f20157](https://huggingface.co/Roboflow/rf-detr-nano/tree/9f201577d9415f0378084748d27e68586e6b3600). Use the Nix development shell (Python 3.14, PyTorch 2.12 and NumPy) with a separate environment for Transformers 5.

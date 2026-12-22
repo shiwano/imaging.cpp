@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "bytetrack": (
+        "FoundationVision/ByteTrack",
+        "d1bf0191adff59bc8fcfeaa0b33d3d1642552a99",
+    ),
     "rife": ("hzwer/Practical-RIFE", "bbfd2ea90910789a860ea3e2b32a240cd577b75e"),
     "transnetv2": ("soCzech/TransNetV2", "85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed"),
     "real_cugan": ("bilibili/ailab", "2799af78ef105b414cc4b796c67c8511acdcdf6f"),

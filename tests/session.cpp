@@ -211,6 +211,31 @@ int main(int argc, char **argv) {
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
     bool detect = imaging_model_supports(model, "image.detect");
+    if (detect) {
+        imaging_session *other = nullptr;
+        CHECK(imaging_session_create(model, options.get(), &other) == IMAGING_OK);
+        imaging_detection d{10, 10, 50, 90, 1, .9f};
+        const imaging_track *tracks;
+        size_t n;
+        auto update = [&](imaging_session *s, size_t count) {
+            return imaging_session_update_tracks(s, count ? &d : nullptr, count, &tracks, &n);
+        };
+        CHECK(imaging_session_update_tracks(session, nullptr, 1, &tracks, &n) == IMAGING_ERR_INVALID_ARGUMENT);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        imaging_track first = *tracks;
+        d.score = .3f;
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        CHECK(update(other, 1) == IMAGING_OK && !n && !tracks);
+        for (int i = 0; i < 30; ++i) CHECK(update(session, 0) == IMAGING_OK && !n);
+        d.score = .9f;
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        for (int i = 0; i < 31; ++i) CHECK(update(session, 0) == IMAGING_OK && !n);
+        CHECK(update(session, 1) == IMAGING_OK && !n);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 2);
+        CHECK(imaging_session_reset_tracks(session) == IMAGING_OK);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && !std::memcmp(&first, tracks, sizeof(first)));
+        imaging_session_free(other);
+    }
     bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
     if (segment || inpaint || embed || denoise || deblur || lineart || detect) {
         auto task = detect ? "image.detect" : segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :

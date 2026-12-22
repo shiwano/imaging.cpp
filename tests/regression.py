@@ -45,6 +45,11 @@ def main():
         ("compare_dinov2.py", standard),
         ("compare_vision.py", standard),
     ]
+    library = cli.with_name("libimaging.so")
+    if library.is_file():
+        cases.append(
+            ("compare_bytetrack.py", ["--library", library, "--backend", args.backend])
+        )
     for script, options in cases:
         python = (
             args.rf_detr_python

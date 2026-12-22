@@ -323,6 +323,68 @@ int number(const string &s) {
     return n;
 }
 
+void track_video(imaging_session *session, const fs::path &input, const fs::path &dir) {
+    if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
+    fs::create_directories(dir);
+    auto output = dir / "tracks.json";
+    if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
+    auto stream = video_pipe("ffprobe -v error -select_streams V:0 -of csv=p=0 -show_entries "
+                             "stream=width,height:stream_side_data=rotation ", input, "");
+    int w, h, rotation = 0;
+    if (fscanf(stream.get(), "%d,%d,%d", &w, &h, &rotation) < 2 || stream.get_deleter()(stream.release()))
+        throw runtime_error("invalid video dimensions");
+    if (rotation % 180 == 90 || rotation % 180 == -90) swap(w, h);
+    Image frame{};
+    frame.allocate(w, h);
+    imaging_image rgb{frame.data.data(), frame.data.size(), size_t(w) * 3, w, h, IMAGING_RGB8};
+    imaging_request *req = nullptr;
+    check(imaging_request_create_for_task("image.detect", &rgb, &req));
+    unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+    check(imaging_request_set_score_threshold(req, .1f));
+    auto decoder = video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
+                              " -map 0:V:0 -fps_mode passthrough -s " + to_string(w) + "x" + to_string(h) +
+                              " -pix_fmt rgb24 -f rawvideo pipe:1");
+    auto temp = dir / ".tracks-tmp";
+    if (!fs::create_directory(temp)) throw runtime_error("temporary directory exists");
+    struct Pending {
+        fs::path dir;
+        ~Pending() {
+            error_code ec;
+            fs::remove(dir / "tracks.json", ec);
+            fs::remove(dir, ec);
+        }
+    } pending{temp};
+    ofstream file(temp / "tracks.json");
+    file.exceptions(ios::failbit | ios::badbit);
+    file << setprecision(9) << "[";
+    int index = 0;
+    while (size_t bytes = fread(frame.data.data(), 1, frame.data.size(), decoder.get())) {
+        if (bytes != frame.data.size()) throw runtime_error("incomplete video frame");
+        imaging_result *r = nullptr;
+        check(imaging_session_run(session, req, &r));
+        unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+        const imaging_detection *data;
+        const imaging_track *tracks;
+        size_t count, n;
+        check(imaging_result_get_detections(r, "detections", &data, &count));
+        check(imaging_session_update_tracks(session, data, count, &tracks, &n));
+        if (index) file << ",";
+        file << "{\"frame\":" << index++ << ",\"tracks\":[";
+        for (size_t i = 0; i < n; ++i) {
+            const auto &t = tracks[i];
+            if (i) file << ",";
+            file << "{\"track_id\":" << t.track_id << ",\"class_id\":" << t.class_id << ",\"score\":" << t.score
+                 << ",\"box\":[" << t.x0 << "," << t.y0 << "," << t.x1 << "," << t.y1 << "]}";
+        }
+        file << "]}";
+    }
+    if (ferror(decoder.get()) || decoder.get_deleter()(decoder.release()) || !index)
+        throw runtime_error("ffmpeg failed to decode video");
+    file << "]\n";
+    file.close();
+    fs::create_hard_link(temp / "tracks.json", output);
+}
+
 void interpolate_video(imaging_session *session, const fs::path &input, const fs::path &dir, const set<int> &cuts) {
     if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
     auto output = dir / "video.avi";
@@ -436,7 +498,7 @@ int main(int argc, char **argv) try {
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
-    bool has_box = false;
+    bool has_box = false, track = false;
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
     optional<float> threshold;
@@ -444,8 +506,12 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i video [--cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video [--track | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
+        }
+        if (key == "--track") {
+            track = true;
+            continue;
         }
         if (key == "--cpu-fallback") {
             fallback = true;
@@ -519,14 +585,16 @@ int main(int argc, char **argv) try {
     if (!interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate");
     bool video = imaging_model_supports(m, "video.detect_shots");
     if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
-    if (interpolate && next_path.empty()) {
+    if (track && !imaging_model_supports(m, "image.detect")) throw invalid_argument("--track requires RF-DETR");
+    if (track || (interpolate && next_path.empty())) {
         if (text || has_box || !points.empty() || !mask_path.empty() || threshold || crop_padding >= 0 ||
             trimap_radius || refine || refine_steps >= 0 || tokens || input_size || benchmark)
-            throw invalid_argument("incompatible video interpolation options");
+            throw invalid_argument("incompatible video options");
         imaging_session *session = nullptr;
         check(imaging_session_create(m, opts.get(), &session));
         unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
-        interpolate_video(session, input, output, cuts);
+        if (track) track_video(session, input, output);
+        else interpolate_video(session, input, output, cuts);
         return 0;
     }
     if (interpolate) {

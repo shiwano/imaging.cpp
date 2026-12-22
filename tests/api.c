@@ -6,7 +6,9 @@
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
 
 int main(void) {
-    CHECK(imaging_abi_version() == 0x10003);
+    CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_abi_version() == 0x10004);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;

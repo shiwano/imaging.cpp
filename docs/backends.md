@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 44 public functions in `imaging.h` with ABI 1.0.3. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 46 public functions in `imaging.h` with ABI 1.0.4. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -359,3 +359,14 @@ Peak RSS covers the CLI process. Device peak covers the entire RTX 5090 during t
 The [PyTorch comparison](testing.md#rf-detr-nano) found two chairs in the office and one person touching the image edges in a 255 × 210 photo. Counts and class IDs matched on CPU and CUDA. Maximum absolute score errors were 0.000001 / 0.002180 on CPU and 0.001783 / 0.005532 on CUDA. All integer box edges matched except one 1 px difference on CUDA F16.
 
 On CUDA F16 a black 311 × 207 image returned zero detections. SAM ViT-B produced separate masks for the chairs (14,605 and 11,936 foreground pixels) and the person (9,801). Reusing one SAM session through the C API reproduced both CLI chair masks byte for byte.
+
+#### ByteTrack
+
+First 16 frames of [palace.mp4](https://github.com/FoundationVision/ByteTrack/blob/d1bf0191adff59bc8fcfeaa0b33d3d1642552a99/videos/palace.mp4), 640 × 360 RGB8, one frame per update, detector threshold 0.1. Linux (WSL2), four threads, CPU fallback off. One C API pass from the first inference through tracking, excluding decode and file I/O. FPS includes first-frame latency. F32 / F16.
+
+| Device, backend                    | First frame (s) |         FPS | Peak process RSS (MiB) |
+| ---------------------------------- | --------------: | ----------: | ---------------------: |
+| Ryzen AI MAX+ 395, CPU without AVX |     2.61 / 2.89 | 0.38 / 0.31 |               131 / 83 |
+| RTX 5090, CUDA                     |   11.94 / 15.27 | 1.31 / 1.03 |              663 / 678 |
+
+Per-class IDs and boxes matched upstream ByteTrack on the same detections (176 / 177 outputs per backend). [Synthetic sequences](testing.md#bytetrack) matched on all 78 frames. Tracking on ROCm, Vulkan and Metal remains untested.

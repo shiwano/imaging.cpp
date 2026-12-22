@@ -106,6 +106,12 @@ Call `imaging_request_cancel(request)` from another thread or from the callback.
 
 The CPU backend checks for cancellation between operations. GPU work already submitted finishes before cancellation takes effect. The runtime also checks at stage and tile boundaries and between MoGe-3 refinement steps. An interrupted run returns `IMAGING_ERR_CANCELLED` and a NULL result. Cancellation after the final check does not invalidate a completed result.
 
+## Tracking
+
+For [RF-DETR Nano](models/rf_detr.md#video-tracking), set the `image.detect` request score threshold to `0.1f`. Pass the array from `imaging_result_get_detections` to `imaging_session_update_tracks(session, data, count, &tracks, &track_count)` once per frame in presentation order. Use the same pixel coordinate system throughout. Pass at most 300 detections. Pass NULL and zero for an empty frame. Running inference alone does not advance the tracker.
+
+The session owns the returned `const imaging_track *` until its next successful update, reset or destruction. Zero tracks returns NULL and a count of zero. Failed updates preserve tracking state. Serialize updates and resets with session runs. Call `imaging_session_reset_tracks(session)` on seek or video change.
+
 ## Results
 
 For detection, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
@@ -126,4 +132,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.3 is `0x010003`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.4 is `0x010004`) and `imaging_build_version()` for the build identifier.
