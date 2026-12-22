@@ -167,14 +167,19 @@ int main(int argc, char **argv) {
             }
         }
         if (segment || inpaint) CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
-        if (sam3) CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
-        else if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
+        if (sam3) {
+            constexpr char digits[] = "1234567890123456789012345678901";
+            CHECK(imaging_request_set_text(req, digits, 31) == IMAGING_OK);
+            CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            CHECK(imaging_request_set_text(req, digits, 30) == IMAGING_OK);
+        } else if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
         if (inpaint) {
             CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
             CHECK(verify(req) == 0);
             CHECK(imaging_request_set_int(req, "crop_padding", 7) == IMAGING_OK);
         }
         CHECK(verify(req) == 0);
+        if (sam3) CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
         if (embed) {
             imaging_request *text;
             CHECK(imaging_request_create_for_text("text.embed", "Cat", 3, &text) == IMAGING_OK);

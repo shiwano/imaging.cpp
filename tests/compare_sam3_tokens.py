@@ -7,11 +7,35 @@ from tokenizers import Tokenizer
 root = Path(__file__).resolve().parents[1]
 models = root.parent / "ggen/models/huggingface.co"
 prompts = [
-    "chair", "Chair's legs", "椅子", "赤い車", "白い　ねこ。", "猫🐱犬", "東京タワー１２３",
-    "がっこう", "か\u3099っこう", "ＡＢＣとabc", "犬's collar", "🧑‍🔧", "CAFÉ", "CAFE\u0301",
-    "İstanbul", "ΟΣ", "Кошка", "한글", "한글", "قطة ١٢", "a\t\n猫\u00a0dog",
-    "a\ua7ceb", "\ua7d2\ua7d4", "a\U00016ea0b",
-    "!!<|startoftext|>猫<|endoftext|>", "猫<|ENDOFTEXT|>犬",
+    "1" * 29,
+    "1" * 30,
+    "猫 " * 10,
+    "chair",
+    "Chair's legs",
+    "椅子",
+    "赤い車",
+    "白い　ねこ。",
+    "猫🐱犬",
+    "東京タワー１２３",
+    "がっこう",
+    "か\u3099っこう",
+    "ＡＢＣとabc",
+    "犬's collar",
+    "🧑‍🔧",
+    "CAFÉ",
+    "CAFE\u0301",
+    "İstanbul",
+    "ΟΣ",
+    "Кошка",
+    "한글",
+    "한글",
+    "قطة ١٢",
+    "a\t\n猫\u00a0dog",
+    "a\ua7ceb",
+    "\ua7d2\ua7d4",
+    "a\U00016ea0b",
+    "!!<|startoftext|>猫<|endoftext|>",
+    "猫<|ENDOFTEXT|>犬",
 ]
 
 
@@ -24,8 +48,12 @@ def main():
     expected = [tokenizer.encode(prompt).ids for prompt in prompts]
     for precision in ("f32", "f16"):
         weights = models / f"shiwano/sam3-gguf/sam3-{precision}.gguf"
-        lines = subprocess.check_output([args.trace, weights, "--tokenize", *prompts], text=True)
-        for prompt, ids, line in zip(prompts, expected, lines.splitlines(), strict=True):
+        lines = subprocess.check_output(
+            [args.trace, weights, "--tokenize", *prompts], text=True
+        )
+        for prompt, ids, line in zip(
+            prompts, expected, lines.splitlines(), strict=True
+        ):
             actual = list(map(int, line.split()))
             assert actual == ids, (prompt, actual, ids)
         print(precision, len(prompts), "prompts matched")

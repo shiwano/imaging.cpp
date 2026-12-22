@@ -12,7 +12,9 @@ build/cpu/imaging-cli -m models/sam3-f16.gguf -i input.jpg --text "chair" -o out
 | GGUF architecture | `sam3`                                                                                |
 | Weights           | [SAM License](../../licenses/SAM3.txt), including use and redistribution restrictions |
 
-Supply a nonblank UTF-8 noun phrase without NUL (up to 512 bytes and 30 CLIP tokens). The tokenizer is embedded in the GGUF. Point and box prompts are unsupported. For the C API, call `imaging_request_set_text(request, "chair", 5)` on the image request.
+Supply a nonblank UTF-8 noun phrase without NUL. The tokenizer is embedded in the GGUF. Point and box prompts are unsupported. For the C API, call `imaging_request_set_text(request, "chair", 5)` on the image request.
+
+`imaging_request_set_text` accepts up to 512 bytes. The model's 32 positions include the start and end tokens, leaving 30 CLIP tokens for the prompt. Longer prompts cause `imaging_session_run` to return `IMAGING_ERR_INVALID_ARGUMENT` with a null result. The CLI exits with an error. Neither interface truncates the prompt.
 
 A session reuses the last image embedding across text prompts and score thresholds. Changing the image dimensions or RGB values replaces the cache. Alpha and row padding are ignored. `imaging_trim_pools` clears the cache. Session workspace includes the 20.25 MiB F32 embedding. The session also keeps a host RGB8 copy (3 bytes per pixel).
 
