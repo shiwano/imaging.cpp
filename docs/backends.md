@@ -179,6 +179,30 @@ RTX 5090, 256 × 170, median of three runs after one warm-up. SAM and big-lama u
 | SAM ViT-B |       54.61 / 57.52 |
 | big-lama  |       20.06 / 19.87 |
 
+### DINOv2 Small
+
+[Reference comparison](testing.md#dinov2-small) against Transformers v4.57.3 on CPU F32. The gallery included `02_Office.jpg` and four frames per SAM 2 demo video at 1/8, 3/8, 5/8 and 7/8 of the frame count. All 21 queries matched the PyTorch top three in order on Linux CPU and CUDA in both precisions. Each query excluded itself.
+
+| Minimum embedding cosine |  Linux CPU | Linux CUDA |
+| ------------------------ | ---------: | ---------: |
+| F32                      | 0.99999988 | 0.99999768 |
+| F16                      | 0.99999809 | 0.99998671 |
+
+On CUDA F16, both DINOv2 Small and SigLIP 2 Base 256 returned the other three frames from the same video for all 20 frame queries. The two models agreed on the first neighbor for 12/21 queries. Across the ten MoGe examples and two Depth Anything 3 SOH views, the models agreed on 4/12 first neighbors and shared 17/36 top-three entries. Both ranked the other SOH view first in each direction. DINOv2 matched the PyTorch top three in order for all 12 queries.
+
+Office photo (900 × 598 RGB8), 224 × 224 center crop, 10 threads, CPU fallback off. Median of three runs after one warm-up. Linux (WSL2) used the CLI, Windows used the C API. Session workspace was 3.8 MiB for both precisions on all devices.
+
+| Platform | Device, backend                     |     Median (ms) | Weights (MiB) | Peak RSS (MiB) | Device peak (MiB) |
+| -------- | ----------------------------------- | --------------: | ------------: | -------------: | ----------------: |
+| Linux    | Ryzen AI MAX+ 395, CPU without AVX  | 375.61 / 474.26 |   82.6 / 41.6 |        98 / 58 |                 — |
+| Linux    | Ryzen AI MAX+ 395, CPU with AVX-512 |   59.85 / 47.87 |   82.6 / 41.6 |        98 / 58 |                 — |
+| Linux    | RTX 5090, CUDA                      |     6.45 / 6.95 |   82.5 / 41.6 |      597 / 626 |         789 / 749 |
+| Windows  | Radeon 8060S, ROCm                  |    12.10 / 9.52 |   82.5 / 41.6 |              — |                 — |
+| Windows  | Radeon 8060S, Vulkan                |    9.48 / 10.09 |   82.5 / 41.6 |              — |                 — |
+| Windows  | RTX 5090, Vulkan                    |     7.95 / 6.56 |   82.5 / 41.6 |              — |                 — |
+
+Peak RSS covers the CLI process. Device peak covers the entire RTX 5090 during the CUDA run. Both precisions passed `test-session` on all listed devices. Metal remains untested.
+
 ### SAM 2.1 Hiera Tiny
 
 Pixel disagreement for [SAM 2.1 Hiera Tiny](models/sam2_1.md) with [SAM2ImagePredictor](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4) on 02_Office.jpg (900 × 598), single mask, optional postprocessing off. Points were (450, 299) foreground and (0, 0) background. The box was (225, 149, 675, 449).

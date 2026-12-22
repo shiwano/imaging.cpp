@@ -53,6 +53,8 @@ Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [refere
 | SAM 2.1 Hiera Tiny GGUF                         | `huggingface.co/shiwano/sam-gguf/`                                          |
 | [SAM ViT-B](models/sam.md)                      | `huggingface.co/facebook/sam-vit-base/`                                     |
 | [LaMa](models/lama.md)                          | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
+| [DINOv2 Small](models/dinov2.md) checkpoint     | `huggingface.co/facebook/dinov2-small/`                                     |
+| DINOv2 Small GGUF                               | `huggingface.co/shiwano/dinov2-gguf/`                                       |
 | [SigLIP 2](models/siglip2.md)                   | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
 ### MoGe-2
@@ -152,6 +154,15 @@ Compare all five checkpoints against untiled PyTorch output. The test checks RGB
 ```sh
 python tests/test_realesrgan.py build/cpu/imaging-cli cpu build/cpu/test-session --real
 python tests/test_realesrgan.py build/cuda/imaging-cli cuda build/cuda/test-session --real --f16
+```
+
+### DINOv2 Small
+
+Keep `config.json` and `preprocessor_config.json` beside `model.safetensors`. Use `--retrieval video` for four frames from each SAM 2 demo video or `--retrieval photos` for the MoGe examples and two Depth Anything 3 views of the same scene. Each gallery includes the input image. The script excludes self-matches and prints the top three neighbors for PyTorch, DINOv2 and SigLIP 2. Both GGUF models use the same precision.
+
+```sh
+python tests/compare_dinov2.py input.png --cli build/cpu/imaging-cli
+python tests/compare_dinov2.py tests/upstream/moge/example_images/02_Office.jpg --cli build/cuda/imaging-cli --backend cuda --f16 --retrieval video
 ```
 
 ### SAM, LaMa, and SigLIP 2

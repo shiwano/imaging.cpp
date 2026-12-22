@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, SigLIP, Anyline, RFDetr };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, DINOv2, SigLIP, Anyline, RFDetr };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect };
 
 inline Task task_for(Family family) {
@@ -22,7 +22,7 @@ inline Task task_for(Family family) {
     if (family == Family::ViTMatte || family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
     if (family == Family::SAM) return Task::Segment;
     if (family == Family::LaMa) return Task::Inpaint;
-    if (family == Family::SigLIP) return Task::Embed;
+    if (family == Family::DINOv2 || family == Family::SigLIP) return Task::Embed;
     return Task::Estimate;
 }
 
@@ -108,6 +108,7 @@ struct imaging_result {
     int width, height;
     std::optional<LogitParams> logit_params;
     std::vector<imaging_detection> detections;
+    void read_embedding(ggml_tensor *output);
     std::vector<float> depth, confidence, normal, points, embedding;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
@@ -149,6 +150,9 @@ struct imaging_session {
 
 namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
+}
+namespace dinov2 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace lama {
 void run(imaging_session &, const imaging_request &, imaging_result &);

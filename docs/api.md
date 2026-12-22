@@ -68,7 +68,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
 | `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`  | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
-| `image.embed`    | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
+| `image.embed`    | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 
 For `image.detect`, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).

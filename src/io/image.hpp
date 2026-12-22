@@ -7,6 +7,7 @@ float cubic(float x);
 std::vector<uint8_t> rgb8(const imaging_image &image);
 std::vector<uint8_t> lanczos_rgb(const std::vector<uint8_t> &pixels, int width, int height, int size);
 std::vector<uint8_t> resize_rgb(const std::vector<uint8_t> &pixels, int width, int height, int w, int h, bool bicubic);
+std::vector<uint8_t> center_crop_rgb(const std::vector<uint8_t> &pixels, int width, int height, int edge, int crop);
 std::vector<uint8_t> bilinear_rgb(const std::vector<uint8_t> &pixels, int width, int height, int size);
 std::vector<uint8_t> bicubic_mask(const std::vector<uint8_t> &pixels, int size, int width, int height);
 std::vector<float> planar_rgb(const imaging_image &image);

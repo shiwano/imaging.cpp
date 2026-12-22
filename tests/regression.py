@@ -37,6 +37,7 @@ def main():
         ("test_nafnet.py", [cli, args.backend, session, "--real", args.image]),
         ("compare_real_cugan.py", standard),
         ("test_realesrgan.py", [cli, args.backend, session, "--real"]),
+        ("compare_dinov2.py", standard),
         ("compare_vision.py", standard),
     ]
     for script, options in cases:

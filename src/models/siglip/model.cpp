@@ -64,12 +64,7 @@ struct Siglip : imaging::Transformer {
 
     void read(imaging_result &r) const override {
         r.logit_params = cfg.logit_params;
-        r.embedding.resize(cfg.vision.dim);
-        ggml_backend_tensor_get(output, r.embedding.data(), 0, ggml_nbytes(output));
-        double sum = 0;
-        for (double v : r.embedding) sum += v * v;
-        if (!std::isfinite(sum) || sum == 0) throw std::runtime_error("invalid SigLIP 2 embedding");
-        for (float &v : r.embedding) v /= std::sqrt(sum);
+        r.read_embedding(output);
     }
 };
 }

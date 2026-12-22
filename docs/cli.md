@@ -28,6 +28,8 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | `--benchmark N`  | Off      | Measure N runs after one warm-up               |
 | `-h`, `--help`   |          | Show usage                                     |
 
+[DINOv2 Small](models/dinov2.md) and [SigLIP 2](models/siglip2.md) write `embedding.npy` with 384 and 768 float32 elements respectively.
+
 ## Model options
 
 | Option                                                     | Models                                                                                                                                                              |

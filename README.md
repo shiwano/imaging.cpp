@@ -34,6 +34,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes GGUF down
 | [NAFNet](docs/models/nafnet.md)                    | Denoising and deblurring          | SIDD and GoPro, width32 / width64                            | RGB image at the input resolution                          |
 | [Real-CUGAN](docs/models/real_cugan.md)            | Anime super-resolution            | Conservative 2× and 4×                                       | RGB image at 2× or 4× the input resolution                 |
 | [Real-ESRGAN](docs/models/realesrgan.md)           | Super-resolution                  | x2plus, x4plus, x4plus_anime_6B, General x4v3, AnimeVideo v3 | RGB image at 2× or 4× the input resolution                 |
+| [DINOv2](docs/models/dinov2.md)                    | Image embedding                   | Small, 14×14 patches, 224 px                                 | 384-dimensional vector                                     |
 | [SigLIP 2](docs/models/siglip2.md)                 | Image and text embedding          | Base, 16×16 patches, 256 px                                  | 768-dimensional vector                                     |
 
 **Which model would you like to see next?** Open a GitHub issue with a link to the model and a brief description of your use case. Pull requests are welcome too.

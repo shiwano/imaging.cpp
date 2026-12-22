@@ -24,14 +24,15 @@ double sinc(double x) {
 
 // Match Pillow's 8-bit rounding between the two separable passes.
 template<int channels, int radius>
-std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count, int size, bool vertical) {
-    if (length == size) return src;
+std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count, int size, bool vertical, int crop = 0) {
+    int output = crop ? crop : size;
+    if (length == output && length == size) return src;
     constexpr int unit = 1 << 22;
     double scale = double(length) / size, filter = std::max(1., scale);
-    std::vector<uint8_t> dst(size_t(size) * count * channels);
+    std::vector<uint8_t> dst(size_t(output) * count * channels);
     int step = vertical ? count * channels : channels;
-    for (int i = 0; i < size; ++i) {
-        double center = (i + 0.5) * scale;
+    for (int i = 0; i < output; ++i) {
+        double center = (i + (size - output) / 2 + 0.5) * scale;
         int first = std::max(0, int(center - radius * filter + 0.5));
         int end = std::min(length, int(center + radius * filter + 0.5));
         std::vector<double> weights;
@@ -52,7 +53,7 @@ std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count
         for (double v : weights) coeff.push_back(int(std::round(unit * v / sum)));
         for (int j = 0; j < count; ++j) {
             auto p = src.data() + j * (vertical ? channels : length * channels) + step * first;
-            auto q = dst.data() + j * (vertical ? channels : size * channels) + step * i;
+            auto q = dst.data() + j * (vertical ? channels : output * channels) + step * i;
             for (int k = 0; k < channels; ++k) {
                 int value = unit / 2;
                 for (size_t l = 0; l < coeff.size(); ++l) value += coeff[l] * p[l * step + k];
@@ -67,6 +68,12 @@ std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count
 std::vector<uint8_t> resize_rgb(const std::vector<uint8_t> &pixels, int width, int height, int w, int h, bool bicubic) {
     if (bicubic) return pass<3, 2>(pass<3, 2>(pixels, width, height, w, false), height, w, h, true);
     return pass<3, 1>(pass<3, 1>(pixels, width, height, w, false), height, w, h, true);
+}
+
+std::vector<uint8_t> center_crop_rgb(const std::vector<uint8_t> &pixels, int width, int height, int edge, int crop) {
+    int shortest = std::min(width, height);
+    auto rows = pass<3, 2>(pixels, width, height, width * edge / shortest, false, crop);
+    return pass<3, 2>(rows, height, crop, height * edge / shortest, true, crop);
 }
 
 std::vector<uint8_t> bilinear_rgb(const std::vector<uint8_t> &pixels, int width, int height, int size) {

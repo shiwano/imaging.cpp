@@ -60,6 +60,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::Anyline: next = anyline::build(weights, width, height); break;
         case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
+        case Family::DINOv2: next = dinov2::build(weights, width, height); break;
         case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
         case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
         case Family::DepthAnything3:
@@ -120,6 +121,15 @@ void imaging_session::install(std::unique_ptr<Graph> next, decltype(&ggml_backen
         if (!allocator || !ggml_gallocr_alloc_graph(allocator.get(), graph)) throw std::bad_alloc();
     }
     plan = std::move(next);
+}
+
+void imaging_result::read_embedding(ggml_tensor *output) {
+    embedding.resize(ggml_nelements(output));
+    ggml_backend_tensor_get(output, embedding.data(), 0, ggml_nbytes(output));
+    double sum = 0;
+    for (double v : embedding) sum += v * v;
+    if (!std::isfinite(sum) || sum == 0) throw std::runtime_error("invalid embedding");
+    for (float &v : embedding) v /= std::sqrt(sum);
 }
 
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {

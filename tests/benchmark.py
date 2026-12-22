@@ -19,6 +19,7 @@ cases = {
     "sam2.1-hiera-tiny": hf / "shiwano/sam-gguf",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
+    "dinov2-small": hf / "shiwano/dinov2-gguf",
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
     "vitmatte-small-composition-1k": hf / "shiwano/vitmatte-gguf",
     "ben2-base": hf / "PramaLLC/BEN2",

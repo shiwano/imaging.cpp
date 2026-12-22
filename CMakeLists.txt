@@ -20,6 +20,7 @@ set(IMAGING_SOURCES
     src/core/backend.cpp
     src/io/image.cpp
     src/models/sam/model.cpp
+    src/models/dinov2/model.cpp
     src/models/siglip/model.cpp
     src/models/siglip/tokenizer.cpp
     src/models/lama/model.cpp

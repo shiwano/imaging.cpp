@@ -174,10 +174,10 @@ int main(int argc, char **argv) {
         }
         CHECK(verify(req) == 0);
         if (embed) {
-            CHECK(imaging_model_supports(model, "text.embed"));
             imaging_request *text;
             CHECK(imaging_request_create_for_text("text.embed", "Cat", 3, &text) == IMAGING_OK);
-            CHECK(verify(text) == 0);
+            if (imaging_model_supports(model, "text.embed")) CHECK(verify(text) == 0);
+            else CHECK(imaging_session_run(session, text, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
             imaging_request_free(text);
         }
         std::vector<uint8_t> saved;
@@ -221,6 +221,23 @@ int main(int argc, char **argv) {
                 CHECK(imaging_result_get_vector(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(float);
+                if (!imaging_model_supports(model, "text.embed")) {
+                    CHECK(count == 384);
+                    float scale, bias;
+                    CHECK(imaging_result_get_logit_params(r, &scale, &bias) == IMAGING_ERR_NOT_AVAILABLE);
+                }
+                if (!i) {
+                    auto original = pixels;
+                    std::fill(pixels.begin(), pixels.end(), 0);
+                    imaging_result *changed = nullptr;
+                    CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+                    const float *other;
+                    size_t n;
+                    CHECK(imaging_result_get_vector(changed, name, &other, &n) == IMAGING_OK);
+                    CHECK(n == count && std::memcmp(data, other, bytes));
+                    imaging_result_free(changed);
+                    std::copy(original.begin(), original.end(), pixels.begin());
+                }
             } else {
                 CHECK(info.width == (lineart ? 88 : 23) && info.height == (lineart ? 65 : 17));
                 CHECK(info.format == (segment || lineart ? IMAGING_GRAY8 : IMAGING_RGB8));

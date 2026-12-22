@@ -104,6 +104,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
+        } else if (arch == "dinov2-small") {
+            m.family = Family::DINOv2;
+            dinov2::build(m, 224, 224);
         } else if (arch == "siglip2") {
             m.family = Family::SigLIP;
             siglip::load(m, file.get());
@@ -380,7 +383,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
-    if (r->family == Family::SigLIP) return "embedding";
+    if (task_for(r->family) == Task::Embed) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
     return r->family == Family::MoGe ? names[index] : "image";
 }
@@ -398,7 +401,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (std::strcmp(imaging_result_name(r, i), name)) continue;
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
-        else if (r->family == Family::SigLIP) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
+        else if (task_for(r->family) == Task::Embed) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->family == Family::RFDetr) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
         else if (r->family == Family::Anyline) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (!std::strcmp(name, "image")) *out = {IMAGING_RGB8, r->width, r->height, 3};
