@@ -4,11 +4,11 @@
 
 ## Quick start
 
-Save [rife-f16.gguf](https://huggingface.co/shiwano/rife-gguf/resolve/main/rife-f16.gguf) under `models/`.
+Save [rife-f32.gguf](https://huggingface.co/shiwano/rife-gguf/resolve/main/rife-f32.gguf) (recommended) or [rife-f16.gguf](https://huggingface.co/shiwano/rife-gguf/resolve/main/rife-f16.gguf) (smaller file and workspace) under `models/`.
 
 ```sh
-build/cpu/imaging-cli -m models/rife-f16.gguf -i first.png --next second.png -o output/pair
-build/cpu/imaging-cli -m models/rife-f16.gguf -i input.mp4 -o output/video
+build/cpu/imaging-cli -m models/rife-f32.gguf -i first.png --next second.png -o output/pair
+build/cpu/imaging-cli -m models/rife-f32.gguf -i input.mp4 -o output/video
 ```
 
 ## Output
@@ -34,11 +34,12 @@ Inputs are divided by 255 and zero-padded on the right and bottom to multiples o
 
 ## Convert weights
 
-Use Python with PyTorch and NumPy. From the imaging.cpp root, run the following commands. Omit `--f16` and change the output filename to `rife-f32.gguf` for F32.
+Use Python with PyTorch and NumPy. From the imaging.cpp root, run the following commands.
 
 ```sh
 curl -fLO https://huggingface.co/hzwer/RIFE/resolve/01fdc7e97404120c243c3ea7b427046e5dc7643e/RIFEv4.26_0921.zip
 unzip RIFEv4.26_0921.zip
+python scripts/convert/rife.py RIFEv4.26_0921/flownet.pkl rife-f32.gguf
 python scripts/convert/rife.py RIFEv4.26_0921/flownet.pkl rife-f16.gguf --f16
 ```
 
