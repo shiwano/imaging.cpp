@@ -12,21 +12,21 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). It accepts a PNG or JPEG image, a text string, or both for SAM 3, creates the output directory, and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). It accepts a PNG or JPEG image, a text string, or both for SAM 3 and 3.1, creates the output directory, and refuses to overwrite result files.
 
-| Option           | Default  | Description                                                                              |
-| ---------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `-m`, `--model`  | Required | GGUF file                                                                                |
-| `-i`, `--input`  |          | Input image, required except for `text.embed`                                            |
-| `--text`         |          | Text for [SigLIP 2](models/siglip2.md) or a prompt with `-i` for [SAM 3](models/sam3.md) |
-| `-o`, `--output` | Required | Output directory                                                                         |
-| `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`                                              |
-| `--device`       | 0        | Backend device index                                                                     |
-| `--threads`      | 4        | CPU thread count                                                                         |
-| `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU                                                |
-| `--verbose`      | Off      | Write backend settings and ggml logs to stderr                                           |
-| `--benchmark N`  | Off      | Measure N runs after one warm-up                                                         |
-| `-h`, `--help`   |          | Show usage                                                                               |
+| Option           | Default  | Description                                                                                    |
+| ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `-m`, `--model`  | Required | GGUF file                                                                                      |
+| `-i`, `--input`  |          | Input image, required except for `text.embed`                                                  |
+| `--text`         |          | Text for [SigLIP 2](models/siglip2.md) or a prompt with `-i` for [SAM 3 / 3.1](models/sam3.md) |
+| `-o`, `--output` | Required | Output directory                                                                               |
+| `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`                                                    |
+| `--device`       | 0        | Backend device index                                                                           |
+| `--threads`      | 4        | CPU thread count                                                                               |
+| `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU                                                      |
+| `--verbose`      | Off      | Write backend settings and ggml logs to stderr                                                 |
+| `--benchmark N`  | Off      | Measure N runs after one warm-up                                                               |
+| `-h`, `--help`   |          | Show usage                                                                                     |
 
 [DINOv2 Small](models/dinov2.md) and [SigLIP 2](models/siglip2.md) write `embedding.npy` with 384 and 768 float32 elements respectively.
 
@@ -34,7 +34,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 
 | Option                                                     | Models                                                                                                                                                              |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`.                                            |
+| `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3 / 3.1](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`.                                      |
 | `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                |
 | `--refine-steps N`                                         | [MoGe-3](models/moge3.md#options)                                                                                                                                   |
 | `--input-size N`                                           | [Anyline](models/anyline.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) |

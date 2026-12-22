@@ -24,12 +24,11 @@ def main():
     standard = [args.image, "--cli", cli, "--backend", args.backend]
     matte = [*standard, "--input-size", str(args.input_size or 512)]
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
+    office = tests / "upstream/moge/example_images/02_Office.jpg"
     cases = [
         ("compare_rf_detr.py", standard),
-        (
-            "compare_sam3.py",
-            [tests / "upstream/moge/example_images/02_Office.jpg", *standard[1:]],
-        ),
+        ("compare_sam3.py", [office, *standard[1:]]),
+        ("compare_sam3.py", [office, *standard[1:], "--model", "sam3.1"]),
         ("compare_anyline.py", standard),
         ("compare_moge.py", [*standard, "--trace"]),
         ("compare_vitmatte.py", matte),

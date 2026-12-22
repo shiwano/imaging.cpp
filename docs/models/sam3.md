@@ -1,6 +1,6 @@
-# SAM 3
+# SAM 3 and SAM 3.1
 
-Segment instances of one concept in a still image. Save [sam3-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolve/main/sam3-f16.gguf) under `models/`.
+Segment instances of one concept in a still image. Save [sam3-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolve/main/sam3-f16.gguf) under `models/` for SAM 3. For SAM 3.1, use [sam3.1-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolve/main/sam3.1-f16.gguf) with the same options. Both GGUFs contain only the still-image detector and tokenizer.
 
 ```sh
 build/cpu/imaging-cli -m models/sam3-f16.gguf -i input.jpg --text "chair" -o output/sam3
@@ -29,10 +29,11 @@ Use `imaging_result_get_detections(result, "detections", &data, &count)`. For ea
 
 ## Convert weights
 
-Save `model.safetensors` and `tokenizer.json` from [facebook/sam3](https://huggingface.co/facebook/sam3/tree/3c879f39826c281e95690f02c7821c4de09afae7) in `models/sam3/`. Access to the original checkpoint requires approval.
+Save `model.safetensors` and `tokenizer.json` from [facebook/sam3](https://huggingface.co/facebook/sam3/tree/3c879f39826c281e95690f02c7821c4de09afae7) in `models/sam3/`. For [facebook/sam3.1](https://huggingface.co/facebook/sam3.1/tree/daa63191845a41281374e725f4c9e51c7a824460), save `sam3.1_multiplex.pt` and its `tokenizer.json` in `models/sam3.1/`. Both checkpoints require access approval.
 
 ```sh
 python scripts/convert/sam3.py models/sam3/model.safetensors models/sam3-f16.gguf --f16
+python scripts/convert/sam3.py models/sam3.1/sam3.1_multiplex.pt models/sam3.1-f16.gguf --f16
 ```
 
 Omit `--f16` for F32. Redistribution requires the [SAM License](../../licenses/SAM3.txt) and a copy of its terms.

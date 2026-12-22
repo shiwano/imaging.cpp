@@ -239,6 +239,22 @@ With embedding reuse on the RTX 5090 (WSL2, CUDA), each pair of `imaging_session
 
 Workspace stayed constant across calls and included the 20.25 MiB embedding. The host RGB8 copy used another 1,614,600 bytes. In both precisions, `test-session` matched detections and masks byte for byte between a prompt change and a fresh run after `imaging_trim_pools`.
 
+### SAM 3.1
+
+[Still-image detector](models/sam3.md), `02_Office.jpg`, `chair`, threshold 0.5, 10 threads, CPU fallback off. F32 / F16. After one warm-up, WSL2 reused the image embedding for one CPU run and three CUDA runs. Windows used the C API build predating embedding reuse for three runs. GPU times are medians. Other workloads ran concurrently.
+
+| Platform | Device                     | Backend | Latency (ms) | Weights (MiB) | Workspace (MiB) |
+| -------- | -------------------------- | ------- | -----------: | ------------: | --------------: |
+| WSL2     | Ryzen AI MAX+ 395, AVX-512 | CPU     |  6161 / 5494 |   3194 / 1613 |     1786 / 1780 |
+| WSL2     | RTX 5090                   | CUDA    |  58.9 / 61.8 |   3193 / 1613 |     1786 / 1780 |
+| Windows  | RTX 5090                   | Vulkan  |    227 / 220 |   3193 / 1613 |     1948 / 1942 |
+| Windows  | Radeon 8060S               | Vulkan  |  1683 / 1448 |   3193 / 1613 |     1948 / 1942 |
+| Windows  | Radeon 8060S               | ROCm    |  6252 / 3092 |   3193 / 1613 |     1766 / 1760 |
+
+Peak process RSS was 5002 / 4144 MiB on CPU and 3834 / 2317 MiB on CUDA. Device-wide CUDA peaks including other processes were 29298 / 27794 MiB. Metal was untested.
+
+The [Transformers 5.9.0 comparison](testing.md#sam-3) used the SAM 3.1 detector in `Sam3Model`. CPU and CUDA returned one chair in both precisions, with mask IoU above 0.9998. CUDA returned no elephants and matched all 15 cars in `03_Traffic.jpg`. For cars, minimum mask IoU was 0.99858 / 0.99107, maximum score error 0.00153 / 0.00794 and maximum box edge error 1 / 3 px. F16 reversed ranks 14 and 15. Both precisions passed CUDA `test-session` and all 29 tokenizer comparisons.
+
 ### SAM 2.1 Hiera Tiny
 
 Pixel disagreement for [SAM 2.1 Hiera Tiny](models/sam2_1.md) with [SAM2ImagePredictor](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4) on 02_Office.jpg (900 × 598), single mask, optional postprocessing off. Points were (450, 299) foreground and (0, 0) background. The box was (225, 149, 675, 449).

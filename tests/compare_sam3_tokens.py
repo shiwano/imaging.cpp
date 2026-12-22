@@ -42,12 +42,15 @@ prompts = [
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("trace", type=Path)
+    parser.add_argument("--model", choices=("sam3", "sam3.1"), default="sam3")
     args = parser.parse_args()
-    tokenizer = Tokenizer.from_file(str(models / "facebook/sam3/tokenizer.json"))
+    tokenizer = Tokenizer.from_file(
+        str(models / f"facebook/{args.model}/tokenizer.json")
+    )
     tokenizer.no_padding()
     expected = [tokenizer.encode(prompt).ids for prompt in prompts]
     for precision in ("f32", "f16"):
-        weights = models / f"shiwano/sam3-gguf/sam3-{precision}.gguf"
+        weights = models / f"shiwano/sam3-gguf/{args.model}-{precision}.gguf"
         lines = subprocess.check_output(
             [args.trace, weights, "--tokenize", *prompts], text=True
         )

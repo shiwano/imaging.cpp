@@ -62,7 +62,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.estimate` | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
 | `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
 | `image.segment`  | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
-| `image.segment`  | [SAM 3](models/sam3.md)                                                                | `detections`, `mask_0`, `mask_1`, …               |
+| `image.segment`  | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
 | `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `image.detect`   | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
@@ -72,9 +72,9 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.embed`    | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
 | `text.embed`     | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 
-For SAM 3, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
+For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 
-For `image.detect` and SAM 3, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).
+For `image.detect` and SAM 3 / 3.1, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).
 
 For LaMa, pass a matching `IMAGING_GRAY8` mask to `imaging_request_set_mask`. Set [`crop_padding`](models/lama.md#mask-crop) with `imaging_request_set_int` to process the masked region with a margin.
 
