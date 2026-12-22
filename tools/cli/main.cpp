@@ -142,6 +142,8 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         const imaging_detection *data;
         size_t count;
         check(imaging_result_get_detections(result, "detections", &data, &count));
+        for (size_t i = 1; i < imaging_result_count(result); ++i)
+            require_new((string(imaging_result_name(result, i)) + ".png").c_str());
         ofstream file(dir / "detections.json");
         file.exceptions(ios::badbit | ios::failbit);
         file << setprecision(9) << "[";
@@ -152,6 +154,11 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         }
         file << "\n]\n";
         file.close();
+        for (size_t i = 1; i < imaging_result_count(result); ++i) {
+            auto name = imaging_result_name(result, i);
+            check(imaging_result_get_image(result, name, &mask_image));
+            write_png(dir / (string(name) + ".png"), image, mask_image.data, PNG_FORMAT_GRAY);
+        }
         return;
     }
     if (first == "mask") {
@@ -271,7 +278,7 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i image | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i image [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -322,8 +329,8 @@ int main(int argc, char **argv) try {
         else if (key == "--device") device = value;
         else throw invalid_argument("unknown option: " + key);
     }
-    if (model.empty() || input.empty() != text.has_value() || output.empty())
-        throw invalid_argument("required: -m, either -i or --text, and -o");
+    if (model.empty() || (input.empty() && !text) || output.empty())
+        throw invalid_argument("required: -m, -i or --text, and -o");
     unique_ptr<imaging_options, decltype(&imaging_options_free)> opts(imaging_options_create(), imaging_options_free);
     if (!opts) throw bad_alloc();
     if (imaging_options_set(opts.get(), "backend", backend.c_str()) ||
@@ -340,7 +347,7 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
     imaging_request *req = nullptr;
     Image img{};
-    if (text) {
+    if (input.empty()) {
         check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
     } else {
         auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
@@ -359,8 +366,9 @@ int main(int argc, char **argv) try {
         check(imaging_request_create_for_task(task, &rgb, &req));
     }
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
-    if (imaging_model_supports(m, "image.segment") && !has_box && points.empty())
-        throw invalid_argument("SAM requires a point or box");
+    if (!input.empty() && text) check(imaging_request_set_text(req, text->data(), text->size()));
+    if (imaging_model_supports(m, "image.segment") && !text && !has_box && points.empty())
+        throw invalid_argument("expected a point, box or text prompt");
     bool vitmatte = string(imaging_model_architecture(m)) == "vitmatte-small-composition-1k";
     if ((imaging_model_supports(m, "image.inpaint") || vitmatte) != !mask_path.empty())
         throw invalid_argument("--mask is required exclusively for LaMa and ViTMatte");

@@ -58,6 +58,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     switch (model->family) {
         case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
         case Family::Anyline: next = anyline::build(weights, width, height); break;
+        case Family::SAM3: next = sam3::build(weights, width, height, cols); break;
         case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::DINOv2: next = dinov2::build(weights, width, height); break;
@@ -138,7 +139,13 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::Inpaint) return lama::run(*this, request, result);
     if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed || request.task == Task::TextEmbed) {
         int prompts = 0;
-        if (request.task == Task::Segment) {
+        if (model->family == Family::SAM3) {
+            if (request.text.empty() || !request.points.empty() || request.box[2])
+                throw std::invalid_argument("SAM 3 requires only a text prompt");
+            prompts = int(sam3::tokenize(*model->tokenizer, request.text).size());
+        } else if (request.task == Task::Segment) {
+            if (!request.text.empty() || request.threshold_set)
+                throw std::invalid_argument("text and score threshold require SAM 3");
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");
             prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
             if (!request.box[2] || model->architecture == "sam2.1-hiera-tiny") ++prompts;

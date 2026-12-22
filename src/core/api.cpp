@@ -61,7 +61,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
     return 0;
 }
 
-uint32_t imaging_abi_version() { return 0x10001; }
+uint32_t imaging_abi_version() { return 0x10002; }
 const char *imaging_build_version() { return IMAGING_VERSION; }
 const char *imaging_last_error() { return error; }
 
@@ -104,6 +104,10 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
+        } else if (arch == "sam3") {
+            m.family = Family::SAM3;
+            sam3::load(m, file.get());
+            sam3::build(m, 64, 64, 3);
         } else if (arch == "dinov2-small") {
             m.family = Family::DINOv2;
             dinov2::build(m, 224, 224);
@@ -264,9 +268,28 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
     });
 }
 
+imaging_status imaging_request_set_text(imaging_request *r, const char *text, size_t size) {
+    if (!r || r->task != Task::Segment || !text || !size || size > 512)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a segmentation prompt of 1 to 512 bytes");
+    bool content = false;
+    for (size_t i = 0; i < size; ++i) {
+        if (text[i] < 32 || text[i] > 126)
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "SAM 3 requires printable ASCII");
+        content |= text[i] != ' ';
+    }
+    if (!content) return fail(IMAGING_ERR_INVALID_ARGUMENT, "empty segmentation prompt");
+    try {
+        r->text.assign(text, size);
+        return IMAGING_OK;
+    } catch (const std::bad_alloc &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "allocation failed");
+    }
+}
+
 imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
-    if (!r || r->task != Task::Detect || !(threshold >= 0 && threshold <= 1))
-        return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.detect requires a score threshold in [0, 1]");
+    if (!r || (r->task != Task::Detect && r->task != Task::Segment) || !(threshold >= 0 && threshold <= 1))
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected detection or segmentation score threshold in [0, 1]");
+    r->threshold_set = true;
     r->score_threshold = threshold;
     return IMAGING_OK;
 }
@@ -374,6 +397,7 @@ constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsic
 constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsics"};
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
+    if (r->family == Family::SAM3) return 1 + r->mask_names.size();
     if (task_for(r->family) == Task::Matte) return 2;
     if (r->family == Family::DepthAnything3) return std::size(da3_names);
     return r->family == Family::MoGe ? std::size(names) : 1;
@@ -381,6 +405,7 @@ size_t imaging_result_count(const imaging_result *r) {
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::DepthAnything3) return da3_names[index];
+    if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
     if (task_for(r->family) == Task::Embed) return "embedding";
@@ -402,7 +427,8 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (task_for(r->family) == Task::Embed) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
-        else if (r->family == Family::RFDetr) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
+        else if (r->family == Family::SAM3 && i) *out = {IMAGING_GRAY8, r->width, r->height, 1};
+        else if (r->family == Family::RFDetr || r->family == Family::SAM3) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
         else if (r->family == Family::Anyline) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (!std::strcmp(name, "image")) *out = {IMAGING_RGB8, r->width, r->height, 3};
         else if (!std::strcmp(name, "intrinsics")) *out = {IMAGING_F32_MATRIX, 3, 3, 1};
@@ -435,7 +461,7 @@ imaging_status imaging_result_get_logit_params(const imaging_result *r, float *l
 
 imaging_status imaging_result_get_detections(const imaging_result *r, const char *name, const imaging_detection **data, size_t *count) {
     if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing detections output");
-    if (r->family != Family::RFDetr || std::strcmp(name, "detections"))
+    if ((r->family != Family::RFDetr && r->family != Family::SAM3) || std::strcmp(name, "detections"))
         return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown detections");
     *data = r->detections.empty() ? nullptr : r->detections.data();
     *count = r->detections.size();
@@ -451,6 +477,15 @@ imaging_status imaging_result_get_vector(const imaging_result *r, const char *na
 }
 imaging_status imaging_result_get_image(const imaging_result *r, const char *name, imaging_image *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or image");
+    if (r->family == Family::SAM3) {
+        for (size_t i = 0; i < r->mask_names.size(); ++i) {
+            if (r->mask_names[i] != name) continue;
+            size_t n = size_t(r->width) * r->height;
+            *out = {r->mask.data() + n * i, n, size_t(r->width), r->width, r->height, IMAGING_GRAY8};
+            return IMAGING_OK;
+        }
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown instance mask");
+    }
     if (!r->mask.empty() && !std::strcmp(name, "mask")) {
         *out = {r->mask.data(), r->mask.size(), size_t(r->width), r->width, r->height, IMAGING_GRAY8};
         return IMAGING_OK;

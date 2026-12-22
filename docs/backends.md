@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 42 public functions in `imaging.h` with ABI 1.0.1. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 43 public functions in `imaging.h` with ABI 1.0.2. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -202,6 +202,29 @@ Office photo (900 × 598 RGB8), 224 × 224 center crop, 10 threads, CPU fallback
 | Windows  | RTX 5090, Vulkan                    |     7.95 / 6.56 |   82.5 / 41.6 |              — |                 — |
 
 Peak RSS covers the CLI process. Device peak covers the entire RTX 5090 during the CUDA run. Both precisions passed `test-session` on all listed devices. Metal remains untested.
+
+### SAM 3
+
+[Text-prompted segmentation](models/sam3.md) on `02_Office.jpg` (900 × 598), prompt `chair`, threshold 0.5, 10 CPU threads, CPU fallback off. F32 / F16. GPU medians use three runs after one warm-up. CPU uses one timed run after one warm-up. Measurements overlapped other tests. Memory columns report session weights and workspace in MiB and exclude host result buffers.
+
+| Platform | Device                     | Backend |  Latency (ms) | Weights (MiB) | Workspace (MiB) |
+| -------- | -------------------------- | ------- | ------------: | ------------: | --------------: |
+| WSL2     | Ryzen AI MAX+ 395, AVX-512 | CPU     | 40587 / 33168 |   3194 / 1613 |     1766 / 1760 |
+| WSL2     | RTX 5090                   | CUDA    |     271 / 253 |   3193 / 1613 |     1766 / 1760 |
+| Windows  | RTX 5090                   | Vulkan  |     209 / 200 |   3193 / 1613 |     1948 / 1942 |
+| Windows  | Radeon 8060S               | Vulkan  |   1508 / 1573 |   3193 / 1613 |     1948 / 1942 |
+| Windows  | Radeon 8060S               | ROCm    |   4047 / 1856 |   3193 / 1613 |     1766 / 1760 |
+
+Windows used the C API with the same RGB8 buffer. Metal was untested. Linux peak process RSS was 4993 / 4136 MiB on CPU and 3845 / 2321 MiB on CUDA. Device-wide CUDA peak usage was 9714 / 4255 MiB.
+
+The [PyTorch comparison](testing.md#sam-3) used Transformers 5.9.0 on CPU F32. For `chair`, all four comparisons returned one instance. CPU F32 used AVX-512 and CPU F16 used the portable build.
+
+| Backend |          Mask IoU | Maximum box edge difference (px) | Absolute score difference |
+| ------- | ----------------: | -------------------------------: | ------------------------: |
+| CPU     | 1.00000 / 0.99973 |                            0 / 0 |      <0.000001 / 0.000113 |
+| CUDA    | 0.99973 / 0.99984 |                            1 / 1 |       0.000128 / 0.000007 |
+
+On CUDA, `elephant` returned no instances in either precision. On CUDA F16, `car` on `03_Traffic.jpg` (2048 × 1365) matched all 15 detections in score order, with minimum mask IoU 0.99258, maximum score difference 0.00368 and maximum box edge difference 1 px. The CUDA F16 session reported the same weight and workspace sizes for 0, 1 and 15 detections. Each returned mask uses one additional byte per input pixel. CUDA passed `test-session` in both precisions.
 
 ### SAM 2.1 Hiera Tiny
 

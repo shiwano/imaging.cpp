@@ -102,6 +102,7 @@ IMAGING_API imaging_status imaging_trim_pools(imaging_session *session);
 IMAGING_API imaging_status imaging_device_memory(const imaging_session *session, size_t *available, size_t *total);
 IMAGING_API imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out);
 IMAGING_API imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out);
+IMAGING_API imaging_status imaging_request_set_text(imaging_request *request, const char *text, size_t size);
 IMAGING_API imaging_status imaging_request_set_score_threshold(imaging_request *request, float threshold);
 IMAGING_API imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value);
 IMAGING_API imaging_status imaging_request_add_point(imaging_request *request, int x, int y, int foreground);

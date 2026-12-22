@@ -17,6 +17,7 @@ cases = {
     "birefnet-matting": hf / "shiwano/birefnet-gguf",
     "birefnet": hf / "ZhengPeng7/BiRefNet",
     "sam2.1-hiera-tiny": hf / "shiwano/sam-gguf",
+    "sam3": hf / "shiwano/sam3-gguf",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
     "dinov2-small": hf / "shiwano/dinov2-gguf",
@@ -114,6 +115,8 @@ def main():
                     "--benchmark",
                     str(args.runs),
                 ]
+                if name == "sam3":
+                    command += ["--text", "chair"]
                 if name in ("ben2-base", "vitmatte-small-composition-1k"):
                     command += ["--input-size", "512"]
                 if name in (

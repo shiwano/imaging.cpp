@@ -27,7 +27,7 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. The command reuses matching checkouts and verifies the SHA-256 of BEN2 and BiRefNet sources. Comparison outputs go to `tests/reference/`.
 
-Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
+Except for MoGe-3, RF-DETR Nano and SAM 3, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
 | Guide                                           | Directory relative to `../ggen/models/`                                     |
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
@@ -49,6 +49,8 @@ Except for MoGe-3 and RF-DETR Nano, use Python 3.14 in `.venv/` with the [refere
 | Real-CUGAN GGUF                                 | `huggingface.co/shiwano/real-cugan-gguf/`                                   |
 | [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
 | Real-ESRGAN GGUF                                | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
+| [SAM 3](models/sam3.md) checkpoint              | `huggingface.co/facebook/sam3/`                                             |
+| SAM 3 GGUF                                      | `huggingface.co/shiwano/sam3-gguf/`                                         |
 | [SAM 2.1 Tiny](models/sam2_1.md) checkpoint     | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
 | SAM 2.1 Hiera Tiny GGUF                         | `huggingface.co/shiwano/sam-gguf/`                                          |
 | [SAM ViT-B](models/sam.md)                      | `huggingface.co/facebook/sam-vit-base/`                                     |
@@ -163,6 +165,14 @@ Keep `config.json` and `preprocessor_config.json` beside `model.safetensors`. Us
 ```sh
 python tests/compare_dinov2.py input.png --cli build/cpu/imaging-cli
 python tests/compare_dinov2.py tests/upstream/moge/example_images/02_Office.jpg --cli build/cuda/imaging-cli --backend cuda --f16 --retrieval video
+```
+
+### SAM 3
+
+Use the Transformers 5.9.0 environment from the RF-DETR comparison. Keep `config.json`, `model.safetensors` and `tokenizer.json` together. The default comparison requires a chair detection. Repeat `--text` for additional prompts.
+
+```sh
+.venv-rf-detr/bin/python tests/compare_sam3.py tests/upstream/moge/example_images/02_Office.jpg --backend cuda --f16
 ```
 
 ### SAM, LaMa, and SigLIP 2

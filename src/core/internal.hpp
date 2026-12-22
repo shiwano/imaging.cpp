@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, LaMa, DINOv2, SigLIP, Anyline, RFDetr };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr };
 enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect };
 
 inline Task task_for(Family family) {
@@ -20,7 +20,7 @@ inline Task task_for(Family family) {
     if (family == Family::NAFNetGoPro) return Task::Deblur;
     if (family == Family::RealESRGAN || family == Family::RealCUGAN) return Task::Upscale;
     if (family == Family::ViTMatte || family == Family::BEN2 || family == Family::BiRefNet) return Task::Matte;
-    if (family == Family::SAM) return Task::Segment;
+    if (family == Family::SAM || family == Family::SAM3) return Task::Segment;
     if (family == Family::LaMa) return Task::Inpaint;
     if (family == Family::DINOv2 || family == Family::SigLIP) return Task::Embed;
     return Task::Estimate;
@@ -49,9 +49,12 @@ struct Config {
 };
 }
 
+namespace sam3 { struct Tokenizer; }
+
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
+    std::shared_ptr<sam3::Tokenizer> tokenizer;
     std::shared_ptr<siglip::Config> siglip;
     realesrgan::Config sr{};
     int channels = 0;
@@ -90,6 +93,7 @@ struct imaging_request {
     imaging_image mask{};
     imaging_image image{};
     Task task = Task::Estimate;
+    bool threshold_set = false;
     float score_threshold = 0.5f;
     int tokens = 0;
     int refine_steps = -1;
@@ -107,6 +111,7 @@ struct imaging_result {
     bool refine_foreground = false;
     int width, height;
     std::optional<LogitParams> logit_params;
+    std::vector<std::string> mask_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
     std::vector<float> depth, confidence, normal, points, embedding;
@@ -148,6 +153,11 @@ struct imaging_session {
     void execute(const imaging_request &request, imaging_result &result);
 };
 
+namespace sam3 {
+void load(imaging_model &, const gguf_context *);
+std::vector<int32_t> tokenize(const Tokenizer &, const std::string &);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens);
+}
 namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
 }

@@ -134,10 +134,11 @@ int main(int argc, char **argv) {
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
     bool detect = imaging_model_supports(model, "image.detect");
+    bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
     if (segment || inpaint || embed || denoise || deblur || lineart || detect) {
         auto task = detect ? "image.detect" : segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
                     denoise ? "image.denoise" : lineart ? "image.lineart" : "image.deblur";
-        auto name = detect ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
+        auto name = detect || sam3 ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
         mask[26] = 255;
@@ -146,7 +147,7 @@ int main(int argc, char **argv) {
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
-        if (detect) CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+        if (detect || sam3) CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
         if (lineart) CHECK(imaging_request_set_int(req, "input_size", 65) == IMAGING_OK);
         if (denoise || deblur) {
             bool sidd = std::strstr(imaging_model_architecture(model), "sidd") != nullptr;
@@ -166,7 +167,8 @@ int main(int argc, char **argv) {
             }
         }
         if (segment || inpaint) CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
-        if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
+        if (sam3) CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
+        else if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
         if (inpaint) {
             CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
             CHECK(verify(req) == 0);
@@ -183,22 +185,24 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> saved;
         for (int i = 0; i < 2; ++i) {
             CHECK(imaging_session_run(session, req, &r) == IMAGING_OK);
-            CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), name));
+            CHECK((sam3 || imaging_result_count(r) == 1) && !std::strcmp(imaging_result_name(r, 0), name));
             imaging_output_info info;
             CHECK(imaging_result_info(r, name, &info) == IMAGING_OK);
             const uint8_t *data;
             size_t bytes;
-            if (detect) {
+            if (detect || sam3) {
                 const imaging_detection *values;
                 size_t count;
                 CHECK(info.format == IMAGING_DETECTIONS && info.width > 0 && info.width <= 300);
                 CHECK(imaging_result_get_detections(r, "image", &values, &count) == IMAGING_ERR_NOT_AVAILABLE);
                 CHECK(imaging_result_get_detections(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
+                if (sam3) CHECK(imaging_result_count(r) == count + 1);
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(*values);
                 if (!i) {
                     auto original = pixels;
-                    std::fill(pixels.begin(), pixels.end(), 0);
+                    if (sam3) CHECK(imaging_request_set_text(req, "dog", 3) == IMAGING_OK);
+                    else std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
                     const imaging_detection *other;
@@ -207,6 +211,7 @@ int main(int argc, char **argv) {
                     CHECK(n != count || std::memcmp(data, other, bytes));
                     imaging_result_free(changed);
                     std::copy(original.begin(), original.end(), pixels.begin());
+                    if (sam3) CHECK(imaging_request_set_text(req, "cat", 3) == IMAGING_OK);
                     CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
                     CHECK(imaging_result_get_detections(changed, name, &other, &n) == IMAGING_OK && !other && !n);

@@ -1,0 +1,34 @@
+# SAM 3
+
+Segment instances of one concept in a still image. Save [sam3-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolve/main/sam3-f16.gguf) under `models/`.
+
+```sh
+build/cpu/imaging-cli -m models/sam3-f16.gguf -i input.jpg --text "chair" -o output/sam3
+```
+
+| Field | Value |
+| --- | --- |
+| Task | `image.segment` |
+| GGUF architecture | `sam3` |
+| Weights | [SAM License](../../licenses/SAM3.txt), including use and redistribution restrictions |
+
+Supply an English noun phrase (printable ASCII, up to 512 bytes and 30 CLIP tokens). The tokenizer is embedded in the GGUF. Point and box prompts are unsupported. For the C API, call `imaging_request_set_text(request, "chair", 5)` on the image request.
+
+## Output
+
+`--score-threshold S` or `imaging_request_set_score_threshold` accepts a value in [0, 1] (default 0.5). The score is the product of the query and presence probabilities. The CLI writes:
+
+- `detections.json` with up to 200 detections above the threshold, sorted by decreasing score with query order breaking ties. Each entry has `score`, `class_id` (0 for the supplied concept), and `box` ([x0, y0, x1, y1] in original pixels, top-left origin, exclusive upper bounds). An empty array means no match.
+- `mask_0.png`, `mask_1.png`, … in detection order. Each mask is GRAY8 at the original resolution, with 255 for foreground and 0 for background. Masks may overlap.
+
+Use `imaging_result_get_detections(result, "detections", &data, &count)`. For each zero-based detection index `i`, pass `imaging_result_name(result, i + 1)` to `imaging_result_get_image`. Names, detections and mask buffers remain valid until `imaging_result_free`. With no matches the result has one output, `detections`, with a null data pointer and zero count.
+
+## Convert weights
+
+Save `model.safetensors` and `tokenizer.json` from [facebook/sam3](https://huggingface.co/facebook/sam3/tree/3c879f39826c281e95690f02c7821c4de09afae7) in `models/sam3/`. Access to the original checkpoint requires approval.
+
+```sh
+python scripts/convert/sam3.py models/sam3/model.safetensors models/sam3-f16.gguf --f16
+```
+
+Omit `--f16` for F32. Redistribution requires the [SAM License](../../licenses/SAM3.txt) and a copy of its terms.

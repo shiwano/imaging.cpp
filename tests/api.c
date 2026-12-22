@@ -6,7 +6,7 @@
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
 
 int main(void) {
-    CHECK(imaging_abi_version() == 0x10001);
+    CHECK(imaging_abi_version() == 0x10002);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -87,6 +87,10 @@ int main(void) {
     CHECK(imaging_request_set_int(req, "input_size", 1024) == IMAGING_OK);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.segment", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_text(req, NULL, 0) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, " ", 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "a\0b", 3) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_text(req, "chair", 5) == IMAGING_OK);
     CHECK(imaging_request_add_point(req, 0, 1, 1) == IMAGING_OK);
     CHECK(imaging_request_add_point(req, 1, 0, 0) == IMAGING_OK);
     CHECK(imaging_request_add_point(req, 2, 0, 0) == IMAGING_ERR_INVALID_ARGUMENT);

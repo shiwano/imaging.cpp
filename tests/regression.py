@@ -26,6 +26,10 @@ def main():
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     cases = [
         ("compare_rf_detr.py", standard),
+        (
+            "compare_sam3.py",
+            [tests / "upstream/moge/example_images/02_Office.jpg", *standard[1:]],
+        ),
         ("compare_anyline.py", standard),
         ("compare_moge.py", [*standard, "--trace"]),
         ("compare_vitmatte.py", matte),
@@ -42,7 +46,9 @@ def main():
     ]
     for script, options in cases:
         python = (
-            args.rf_detr_python if script == "compare_rf_detr.py" else sys.executable
+            args.rf_detr_python
+            if script in ("compare_rf_detr.py", "compare_sam3.py")
+            else sys.executable
         )
         command = [python, tests / script, *options, *precision]
         print(*command, flush=True)
