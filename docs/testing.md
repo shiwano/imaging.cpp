@@ -29,36 +29,38 @@ Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. 
 
 Except for MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
-| Guide                                           | Directory relative to `../ggen/models/`                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------- |
-| [RF-DETR Nano](models/rf_detr.md) checkpoint    | `huggingface.co/Roboflow/rf-detr-nano/`                                     |
-| RF-DETR Nano GGUF                               | `huggingface.co/shiwano/rf-detr-gguf/`                                      |
-| [MoGe-3](models/moge3.md)                       | `huggingface.co/microsoft/moge-3-vitl/`                                     |
-| [MoGe-2](models/moge2.md)                       | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
-| [ViTMatte-S](models/vitmatte.md) checkpoint     | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
-| ViTMatte-S GGUF                                 | `huggingface.co/shiwano/vitmatte-gguf/`                                     |
-| [BEN2](models/ben2.md)                          | `huggingface.co/PramaLLC/BEN2/`                                             |
-| [BiRefNet](models/birefnet.md)                  | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
-| BiRefNet-matting checkpoint                     | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
-| BiRefNet-matting GGUF                           | `huggingface.co/shiwano/birefnet-gguf/`                                     |
-| [Anyline](models/anyline.md) checkpoint         | `huggingface.co/TheMistoAI/MistoLine/Anyline/`                              |
-| Anyline GGUF                                    | `huggingface.co/shiwano/anyline-gguf/`                                      |
-| [NAFNet](models/nafnet.md) checkpoints          | `huggingface.co/nyanko7/nafnet-models/`                                     |
-| NAFNet GGUF                                     | `huggingface.co/shiwano/nafnet-gguf/`                                       |
-| [Real-CUGAN](models/real_cugan.md) checkpoints  | `github.com/bilibili/ailab/Real-CUGAN/updated_weights/`                     |
-| Real-CUGAN GGUF                                 | `huggingface.co/shiwano/real-cugan-gguf/`                                   |
-| [Real-ESRGAN](models/realesrgan.md) checkpoints | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
-| Real-ESRGAN GGUF                                | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
-| [SAM 3](models/sam3.md) checkpoint              | `huggingface.co/facebook/sam3/`                                             |
-| [SAM 3.1](models/sam3.md) checkpoint            | `huggingface.co/facebook/sam3.1/`                                           |
-| SAM 3 / 3.1 GGUF                                | `huggingface.co/shiwano/sam3-gguf/`                                         |
-| [SAM 2.1 Tiny](models/sam2_1.md) checkpoint     | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
-| SAM 2.1 Hiera Tiny GGUF                         | `huggingface.co/shiwano/sam-gguf/`                                          |
-| [SAM ViT-B](models/sam.md)                      | `huggingface.co/facebook/sam-vit-base/`                                     |
-| [LaMa](models/lama.md)                          | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
-| [DINOv2 Small](models/dinov2.md) checkpoint     | `huggingface.co/facebook/dinov2-small/`                                     |
-| DINOv2 Small GGUF                               | `huggingface.co/shiwano/dinov2-gguf/`                                       |
-| [SigLIP 2](models/siglip2.md)                   | `huggingface.co/google/siglip2-base-patch16-256/`                           |
+| Guide                                                  | Directory relative to `../ggen/models/`                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [TransNet V2](models/transnetv2.md) PyTorch checkpoint | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`              |
+| TransNet V2 GGUF                                       | `huggingface.co/shiwano/transnetv2-gguf/`                                   |
+| [RF-DETR Nano](models/rf_detr.md) checkpoint           | `huggingface.co/Roboflow/rf-detr-nano/`                                     |
+| RF-DETR Nano GGUF                                      | `huggingface.co/shiwano/rf-detr-gguf/`                                      |
+| [MoGe-3](models/moge3.md)                              | `huggingface.co/microsoft/moge-3-vitl/`                                     |
+| [MoGe-2](models/moge2.md)                              | `huggingface.co/microsoft/moge-2-vitl-normal/`                              |
+| [ViTMatte-S](models/vitmatte.md) checkpoint            | `huggingface.co/hustvl/vitmatte-small-composition-1k/`                      |
+| ViTMatte-S GGUF                                        | `huggingface.co/shiwano/vitmatte-gguf/`                                     |
+| [BEN2](models/ben2.md)                                 | `huggingface.co/PramaLLC/BEN2/`                                             |
+| [BiRefNet](models/birefnet.md)                         | `huggingface.co/ZhengPeng7/{BiRefNet,BiRefNet_lite}/`                       |
+| BiRefNet-matting checkpoint                            | `huggingface.co/ZhengPeng7/BiRefNet-matting/`                               |
+| BiRefNet-matting GGUF                                  | `huggingface.co/shiwano/birefnet-gguf/`                                     |
+| [Anyline](models/anyline.md) checkpoint                | `huggingface.co/TheMistoAI/MistoLine/Anyline/`                              |
+| Anyline GGUF                                           | `huggingface.co/shiwano/anyline-gguf/`                                      |
+| [NAFNet](models/nafnet.md) checkpoints                 | `huggingface.co/nyanko7/nafnet-models/`                                     |
+| NAFNet GGUF                                            | `huggingface.co/shiwano/nafnet-gguf/`                                       |
+| [Real-CUGAN](models/real_cugan.md) checkpoints         | `github.com/bilibili/ailab/Real-CUGAN/updated_weights/`                     |
+| Real-CUGAN GGUF                                        | `huggingface.co/shiwano/real-cugan-gguf/`                                   |
+| [Real-ESRGAN](models/realesrgan.md) checkpoints        | `github.com/xinntao/Real-ESRGAN/<release>/`                                 |
+| Real-ESRGAN GGUF                                       | `huggingface.co/shiwano/realesrgan-gguf/`                                   |
+| [SAM 3](models/sam3.md) checkpoint                     | `huggingface.co/facebook/sam3/`                                             |
+| [SAM 3.1](models/sam3.md) checkpoint                   | `huggingface.co/facebook/sam3.1/`                                           |
+| SAM 3 / 3.1 GGUF                                       | `huggingface.co/shiwano/sam3-gguf/`                                         |
+| [SAM 2.1 Tiny](models/sam2_1.md) checkpoint            | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
+| SAM 2.1 Hiera Tiny GGUF                                | `huggingface.co/shiwano/sam-gguf/`                                          |
+| [SAM ViT-B](models/sam.md)                             | `huggingface.co/facebook/sam-vit-base/`                                     |
+| [LaMa](models/lama.md)                                 | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
+| [DINOv2 Small](models/dinov2.md) checkpoint            | `huggingface.co/facebook/dinov2-small/`                                     |
+| DINOv2 Small GGUF                                      | `huggingface.co/shiwano/dinov2-gguf/`                                       |
+| [SigLIP 2](models/siglip2.md)                          | `huggingface.co/google/siglip2-base-patch16-256/`                           |
 
 ### MoGe-2
 
@@ -108,6 +110,14 @@ python tests/compare_ben2.py input.png --cli build/cuda/imaging-cli --backend cu
 python tests/compare_birefnet.py input.png --cli build/cpu/imaging-cli
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --standard
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
+```
+
+### TransNet V2
+
+Install FFmpeg and [convert the checkpoint](models/transnetv2.md#convert-weights). The comparison covers a static clip, a seven-frame clip, hard cuts and a fade across the 50-frame stride. Add `--search` to rank shot midpoints with SigLIP 2 and save thumbnails and `search.json` under `tests/reference/`. This requires `huggingface.co/shiwano/siglip-gguf/siglip2-base-patch16-256-f16.gguf`.
+
+```sh
+.venv/bin/python tests/compare_transnetv2.py tests/upstream/moge/example_images/02_Office.jpg --search
 ```
 
 ### RF-DETR Nano

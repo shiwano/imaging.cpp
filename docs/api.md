@@ -52,25 +52,30 @@ Create options with `imaging_options_create`, call `imaging_options_set(options,
 Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
 Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
 
+For `video.detect_shots`, call `imaging_request_create_for_frames("video.detect_shots", chunks, chunk_count, &request)` with a nonempty array of `imaging_frames`. Each chunk holds one or more 48 × 27 `IMAGING_FRAMES_RGB8` frames. The total frame count must fit in a positive `int`. The request copies the descriptors. Keep the pixel buffers alive and unchanged through each run.
+
+Byte strides must satisfy `row_stride >= 144` and `frame_stride >= 26 * row_stride + 144`. The minimum buffer `size` is `(count - 1) * frame_stride + 26 * row_stride + 144`. Each request processes one complete video in chunk order. Read the result with `imaging_result_get_vector(result, "probabilities", &data, &count)` for one float32 probability in [0, 1] per frame.
+
 For `text.embed`, call `imaging_request_create_for_text("text.embed", text, size, &request)`. The request copies `size` bytes of UTF-8. An empty string is valid.
 
 Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
 
-| Task             | Models                                                                                 | Result names                                      |
-| ---------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `image.estimate` | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                   | `depth`, `normal`, `points`, `mask`, `intrinsics` |
-| `image.estimate` | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
-| `image.matte`    | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
-| `image.segment`  | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
-| `image.segment`  | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
-| `image.inpaint`  | [LaMa](models/lama.md)                                                                 | `image`                                           |
-| `image.detect`   | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
-| `image.lineart`  | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
-| `image.denoise`  | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
-| `image.deblur`   | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
-| `image.upscale`  | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
-| `image.embed`    | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
-| `text.embed`     | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
+| Task                 | Models                                                                                 | Result names                                      |
+| -------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `image.estimate`     | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                   | `depth`, `normal`, `points`, `mask`, `intrinsics` |
+| `image.estimate`     | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
+| `image.matte`        | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
+| `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
+| `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
+| `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
+| `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
+| `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
+| `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
+| `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
+| `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
+| `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
+| `text.embed`         | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 
@@ -116,4 +121,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.2 is `0x010002`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.3 is `0x010003`) and `imaging_build_version()` for the build identifier.

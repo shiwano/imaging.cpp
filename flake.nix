@@ -42,6 +42,7 @@
             pkgs.mkShell {
               packages = with pkgs; [
                 cmake
+                ffmpeg
                 ninja
                 pkg-config
                 python

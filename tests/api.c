@@ -6,7 +6,7 @@
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
 
 int main(void) {
-    CHECK(imaging_abi_version() == 0x10002);
+    CHECK(imaging_abi_version() == 0x10003);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -25,8 +25,26 @@ int main(void) {
     imaging_session *s = NULL;
     CHECK(imaging_session_create(NULL, opts, &s) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request *req = NULL;
+    uint8_t video[3888] = {0};
+    imaging_frames frames = {video, sizeof(video), 144, 3888, 48, 27, 1, IMAGING_FRAMES_RGB8};
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_OK);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.detect_shots", NULL, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("image.embed", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    frames.count = 0;
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    frames.count = 1;
+    frames.size--;
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    frames.size = frames.frame_stride = frames.row_stride = SIZE_MAX;
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    frames.row_stride = 144;
+    frames.count = 2;
+    CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     uint8_t pixels[15] = {0};
     imaging_image image = {pixels, sizeof(pixels), 9, 2, 2, IMAGING_RGB8};
+    CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.detect", &image, &req) == IMAGING_OK);

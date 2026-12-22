@@ -37,7 +37,8 @@ typedef enum imaging_format {
     IMAGING_F32_MAP,
     IMAGING_F32_MATRIX,
     IMAGING_F32_VECTOR,
-    IMAGING_DETECTIONS
+    IMAGING_DETECTIONS,
+    IMAGING_FRAMES_RGB8
 } imaging_format;
 
 typedef enum imaging_depth_kind {
@@ -53,6 +54,13 @@ typedef struct imaging_image {
     int height;
     imaging_format format;
 } imaging_image;
+
+typedef struct imaging_frames {
+    const uint8_t *data;
+    size_t size, row_stride, frame_stride;
+    int width, height, count;
+    imaging_format format;
+} imaging_frames;
 
 typedef struct imaging_output_info {
     imaging_format format;
@@ -100,6 +108,7 @@ IMAGING_API size_t imaging_session_weight_memory(const imaging_session *session)
 IMAGING_API size_t imaging_session_workspace_memory(const imaging_session *session);
 IMAGING_API imaging_status imaging_trim_pools(imaging_session *session);
 IMAGING_API imaging_status imaging_device_memory(const imaging_session *session, size_t *available, size_t *total);
+IMAGING_API imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out);
 IMAGING_API imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out);
 IMAGING_API imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out);
 IMAGING_API imaging_status imaging_request_set_text(imaging_request *request, const char *text, size_t size);

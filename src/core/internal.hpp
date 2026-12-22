@@ -10,10 +10,11 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2 };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots };
 
 inline Task task_for(Family family) {
+    if (family == Family::TransNetV2) return Task::DetectShots;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
@@ -90,6 +91,7 @@ struct imaging_request {
     std::vector<Point> points;
     std::array<int, 4> box{};
     std::string text;
+    std::vector<imaging_frames> chunks;
     imaging_image mask{};
     imaging_image image{};
     Task task = Task::Estimate;
@@ -114,7 +116,7 @@ struct imaging_result {
     std::vector<std::string> mask_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
-    std::vector<float> depth, confidence, normal, points, embedding;
+    std::vector<float> depth, confidence, normal, points, embedding, probabilities;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     Family family = Family::MoGe;
@@ -176,6 +178,10 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts
 }
 namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace transnetv2 {
+void run(imaging_session &, const imaging_request &, imaging_result &);
+std::unique_ptr<Graph> build(const Weights &);
 }
 namespace lama {
 void run(imaging_session &, const imaging_request &, imaging_result &);

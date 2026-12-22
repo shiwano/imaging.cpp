@@ -20,6 +20,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes GGUF down
 
 | Family                                             | Task                              | Variants                                                     | Output                                                     |
 | -------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| [TransNet V2](docs/models/transnetv2.md)           | Shot boundary detection           | Single-frame head                                            | Frame probabilities and shot intervals                     |
 | [MoGe-2](docs/models/moge2.md)                     | 3D geometry estimation            | ViT-L Normal                                                 | Metric depth, normals, 3D points, mask, camera intrinsics  |
 | [MoGe-3](docs/models/moge3.md)                     | 3D geometry estimation            | ViT-L                                                        | Metric depth, normals, 3D points, mask, camera intrinsics  |
 | [Depth Anything 3](docs/models/depth_anything3.md) | 3D geometry estimation            | Small, Base                                                  | Relative Z depth, confidence, 3D points, camera intrinsics |

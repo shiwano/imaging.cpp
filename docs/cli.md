@@ -12,12 +12,12 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). It accepts a PNG or JPEG image, a text string, or both for SAM 3 and 3.1, creates the output directory, and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). It accepts a video file for [TransNet V2](models/transnetv2.md) (requires FFmpeg on PATH), a PNG or JPEG image, a text string, or both for SAM 3 and 3.1, creates the output directory, and refuses to overwrite result files.
 
 | Option           | Default  | Description                                                                                    |
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
 | `-m`, `--model`  | Required | GGUF file                                                                                      |
-| `-i`, `--input`  |          | Input image, required except for `text.embed`                                                  |
+| `-i`, `--input`  |          | Input image or video, required except for `text.embed`                                         |
 | `--text`         |          | Text for [SigLIP 2](models/siglip2.md) or a prompt with `-i` for [SAM 3 / 3.1](models/sam3.md) |
 | `-o`, `--output` | Required | Output directory                                                                               |
 | `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`                                                    |
@@ -32,17 +32,17 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 
 ## Model options
 
-| Option                                                     | Models                                                                                                                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3 / 3.1](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`.                                      |
-| `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                |
-| `--refine-steps N`                                         | [MoGe-3](models/moge3.md#options)                                                                                                                                   |
-| `--input-size N`                                           | [Anyline](models/anyline.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) |
-| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                              |
-| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                                                                                  |
-| `--trimap-radius N`                                        | [ViTMatte](models/vitmatte.md)                                                                                                                                      |
-| `--crop-padding N`                                         | [LaMa](models/lama.md#mask-crop)                                                                                                                                    |
-| `--mask FILE`                                              | [LaMa](models/lama.md), [ViTMatte](models/vitmatte.md)                                                                                                              |
+| Option                                                     | Models                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3 / 3.1](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`. [TransNet V2](models/transnetv2.md#output) uses the same range and default for `shots.json`. |
+| `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                                                                        |
+| `--refine-steps N`                                         | [MoGe-3](models/moge3.md#options)                                                                                                                                                                                           |
+| `--input-size N`                                           | [Anyline](models/anyline.md), [Depth Anything 3](models/depth_anything3.md), [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md)                                                         |
+| `--refine-foreground`                                      | [BEN2](models/ben2.md)                                                                                                                                                                                                      |
+| `--point X,Y`, `--negative-point X,Y`, `--box X0,Y0,X1,Y1` | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                                                                                                                                          |
+| `--trimap-radius N`                                        | [ViTMatte](models/vitmatte.md)                                                                                                                                                                                              |
+| `--crop-padding N`                                         | [LaMa](models/lama.md#mask-crop)                                                                                                                                                                                            |
+| `--mask FILE`                                              | [LaMa](models/lama.md), [ViTMatte](models/vitmatte.md)                                                                                                                                                                      |
 
 Model guides describe accepted values, output filenames, and array layouts.
 

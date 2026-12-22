@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 43 public functions in `imaging.h` with ABI 1.0.2. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 44 public functions in `imaging.h` with ABI 1.0.3. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -24,6 +24,20 @@ The Linux CPU and CUDA builds exported all 43 public functions in `imaging.h` wi
 [Measurement procedure](testing.md#cuda-memory-after-unload). WSL2, RTX 5090, device 0, 16 threads. Each of two runs used a fresh process and loaded all 19 checkpoints in [benchmark order](../tests/benchmark.py), twice in F16 then twice in F32 per checkpoint. CUDA initialization increased `nvidia-smi` usage by 495 MiB in both runs.
 
 In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline after unloads 1–6 (MoGe-2 F16, MoGe-2 F32 and MoGe-3 F16) and +4 MiB after unloads 7–76. Device-wide `nvidia-smi` deltas matched those values in the first run and ranged from +21 to +65 MiB in the second.
+
+## video.detect_shots
+
+[TransNet V2](models/transnetv2.md), WSL2, 10 threads, CPU fallback off. The input was a 120-frame variable-rate H.264 clip with 40 frames each of `02_Office.jpg`, `05_Mountain.jpg` and `07_Breads.jpg` at 256 × 144. Times cover three inference windows per run, excluding FFmpeg decoding, with one warm-up and three measured runs. Values are F32 / F16. RSS is the CLI process peak. Device memory includes concurrent workloads.
+
+| Device                             |          Median ms | Weights MiB | Workspace MiB |   RSS MiB | Device peak MiB |
+| ---------------------------------- | -----------------: | ----------: | ------------: | --------: | --------------: |
+| Ryzen AI MAX+ 395, CPU without AVX | 9844.67 / 13534.50 | 29.1 / 14.6 | 435.1 / 245.7 | 475 / 556 |               — |
+| Ryzen AI MAX+ 395, AVX-512         |  1873.28 / 1917.69 | 29.1 / 14.6 | 435.1 / 245.7 | 475 / 556 |               — |
+| RTX 5090, CUDA                     |      29.67 / 27.43 | 29.0 / 14.5 | 435.1 / 245.7 | 658 / 644 |      2192 / 950 |
+
+Across the four [PyTorch comparisons](testing.md#transnet-v2), the maximum absolute probability error was 7.46e-8 / 1.21e-4 on portable CPU and 9.80e-5 / 1.85e-4 on CUDA (rounded up). All shot intervals matched. Splitting 101 frames at 1, 49, 50 or 76 produced byte-identical probabilities.
+
+The pinned ggml revision implements direct 3D convolution on CPU, CUDA/HIP, Vulkan and Metal. TransNet V2 uses spatial 3 × 3 and dilated temporal 1 × 3 kernels with `IM2COL` and `MUL_MAT`. ROCm, Vulkan and Metal are untested for this model.
 
 ## Geometry and depth
 

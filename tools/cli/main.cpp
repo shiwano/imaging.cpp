@@ -3,6 +3,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -129,7 +130,63 @@ void check(imaging_status status) {
     if (status != IMAGING_OK) throw runtime_error(imaging_last_error());
 }
 
-void save(const fs::path &dir, const Image &image, const imaging_result *result) {
+Image read_video(const fs::path &path) {
+    if (!fs::is_regular_file(path)) throw invalid_argument("expected a video file");
+    string command = "ffmpeg -nostdin -v error -xerror -i ";
+    string options = " -map 0:V:0 -fps_mode passthrough -s 48x27 -pix_fmt rgb24 -f rawvideo pipe:1";
+#ifdef _WIN32
+    auto name = fs::absolute(path).wstring();
+    if (name.find_first_of(L"\"%!\r\n") != wstring::npos) throw invalid_argument("unsupported video path");
+    auto cmd = wstring(command.begin(), command.end()) + L"\"" + name + L"\"" + wstring(options.begin(), options.end());
+    unique_ptr<FILE, decltype(&_pclose)> pipe(_wpopen(cmd.c_str(), L"rb"), _pclose);
+#else
+    command += "'";
+    for (char ch : fs::absolute(path).string()) {
+        if (ch == '\'') command += "'\\''";
+        else command += ch;
+    }
+    command += "'" + options;
+    unique_ptr<FILE, int (*)(FILE *)> pipe(popen(command.c_str(), "r"), pclose);
+#endif
+    if (!pipe) throw runtime_error("cannot start ffmpeg");
+    Image video{48, 27, {}};
+    uint8_t block[65536];
+    while (auto n = fread(block, 1, sizeof(block), pipe.get()))
+        video.data.insert(video.data.end(), block, block + n);
+    if (ferror(pipe.get()) || pipe.get_deleter()(pipe.release()) != 0 || video.data.empty() ||
+        video.data.size() % 3888 || video.data.size() / 3888 > INT_MAX)
+        throw runtime_error("ffmpeg failed to decode video");
+    return video;
+}
+
+void write_shots(const fs::path &path, const imaging_result *result, float threshold) {
+    const float *data;
+    size_t count;
+    check(imaging_result_get_vector(result, "probabilities", &data, &count));
+    ofstream file(path);
+    file.exceptions(ios::badbit | ios::failbit);
+    file << setprecision(9) << "{\"threshold\":" << threshold << ",\"probabilities\":[";
+    for (size_t i = 0; i < count; ++i) file << (i ? "," : "") << data[i];
+    file << "],\"shots\":[";
+    bool first = true, previous = false;
+    auto append = [&](size_t start, size_t end) {
+        file << (first ? "" : ",") << "[" << start << "," << end << "]";
+        first = false;
+    };
+    size_t start = 0;
+    for (size_t i = 0; i < count; ++i) {
+        bool boundary = data[i] > threshold;
+        if (previous && !boundary) start = i;
+        if (!previous && boundary && i) append(start, i);
+        previous = boundary;
+    }
+    if (!previous) append(start, count - 1);
+    if (first) append(0, count - 1);
+    file << "]}\n";
+    file.close();
+}
+
+void save(const fs::path &dir, const Image &image, const imaging_result *result, float threshold) {
     fs::create_directories(dir);
     imaging_image mask_image{};
     auto mask = imaging_result_get_image(result, "mask", &mask_image) == IMAGING_OK ? mask_image.data : nullptr;
@@ -137,6 +194,10 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result)
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
+    if (first == "probabilities") {
+        require_new("shots.json");
+        return write_shots(dir / "shots.json", result, threshold);
+    }
     if (first == "detections") {
         require_new("detections.json");
         const imaging_detection *data;
@@ -278,7 +339,7 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i image [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video | -i image [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--cpu-fallback") {
@@ -347,7 +408,14 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
     imaging_request *req = nullptr;
     Image img{};
-    if (input.empty()) {
+    bool video = imaging_model_supports(m, "video.detect_shots");
+    if (video) {
+        if (threshold && !(*threshold >= 0 && *threshold <= 1)) throw invalid_argument("invalid score threshold");
+        img = read_video(input);
+        imaging_frames frames{img.data.data(), img.data.size(), 144, 3888, 48, 27,
+                              int(img.data.size() / 3888), IMAGING_FRAMES_RGB8};
+        check(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req));
+    } else if (input.empty()) {
         check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
     } else {
         auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
@@ -388,7 +456,7 @@ int main(int argc, char **argv) try {
         imaging_image gray{mask.data(), mask.size(), size_t(pixels.w), pixels.w, pixels.h, IMAGING_GRAY8};
         if (imaging_request_set_mask(req, &gray)) throw invalid_argument(imaging_last_error());
     }
-    if ((threshold && imaging_request_set_score_threshold(req, *threshold)) ||
+    if ((!video && threshold && imaging_request_set_score_threshold(req, *threshold)) ||
         (crop_padding >= 0 && imaging_request_set_int(req, "crop_padding", crop_padding)) ||
         (trimap_radius && imaging_request_set_int(req, "trimap_radius", trimap_radius)) ||
         (refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
@@ -413,7 +481,7 @@ int main(int argc, char **argv) try {
         unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
         if (i > 0) times.push_back(chrono::duration<double, milli>(end - start).count());
         if (i == benchmark) {
-            save(output, img, r);
+            save(output, img, r, threshold.value_or(.5f));
             break;
         }
     }

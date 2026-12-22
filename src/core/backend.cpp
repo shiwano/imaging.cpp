@@ -56,6 +56,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
+        case Family::TransNetV2: next = transnetv2::build(weights); break;
         case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
         case Family::Anyline: next = anyline::build(weights, width, height); break;
         case Family::SAM3: next = sam3::build(weights, width, height, cols, sam3_cache, rows != 0); break;
@@ -136,6 +137,7 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task))
         throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::DetectShots) return transnetv2::run(*this, request, result);
     if (request.task == Task::Inpaint) return lama::run(*this, request, result);
     if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed || request.task == Task::TextEmbed) {
         int prompts = 0;

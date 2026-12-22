@@ -1,6 +1,7 @@
 #include "internal.hpp"
 #include <ggml-cpu.h>
 #include <charconv>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 
@@ -52,7 +53,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -61,7 +62,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
     return 0;
 }
 
-uint32_t imaging_abi_version() { return 0x10002; }
+uint32_t imaging_abi_version() { return 0x10003; }
 const char *imaging_build_version() { return IMAGING_VERSION; }
 const char *imaging_last_error() { return error; }
 
@@ -101,6 +102,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         if (arch == "sam-vit-base" || arch == "sam2.1-hiera-tiny") {
             m.family = Family::SAM;
             sam::build(m, 64, 64, 2, arch == "sam2.1-hiera-tiny");
+        } else if (arch == "transnetv2") {
+            m.family = Family::TransNetV2;
+            transnetv2::build(m);
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
@@ -244,6 +248,27 @@ imaging_status imaging_device_memory(const imaging_session *s, size_t *available
     return *total ? IMAGING_OK : fail(IMAGING_ERR_NOT_AVAILABLE, "device memory unavailable");
 }
 
+imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out) {
+    return create(out, [&](imaging_request &request) {
+        if (!task || std::strcmp(task, "video.detect_shots") || !chunks || !count || count > INT_MAX)
+            throw std::invalid_argument("expected video.detect_shots and RGB8 frames");
+        int total = 0;
+        for (size_t i = 0; i < count; ++i) {
+            const auto &f = chunks[i];
+            if (!f.data || f.format != IMAGING_FRAMES_RGB8 || f.width != 48 || f.height != 27 ||
+                f.count < 1 || f.count > INT_MAX - total || f.row_stride < 144 ||
+                f.frame_stride < 144 || (f.frame_stride - 144) / f.row_stride < 26)
+                throw std::invalid_argument("invalid 48x27 RGB8 frames or strides");
+            size_t bytes = 26 * f.row_stride + 144;
+            if (f.size < bytes || (f.size - bytes) / f.frame_stride < size_t(f.count - 1))
+                throw std::invalid_argument("truncated RGB8 frames");
+            total += f.count;
+        }
+        request.task = Task::DetectShots;
+        request.chunks.assign(chunks, chunks + count);
+    });
+}
+
 imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out) {
     return create(out, [&](imaging_request &request) {
         if (!task || std::strcmp(task, "text.embed") || !text || size > request.text.max_size())
@@ -257,7 +282,7 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
     return create(out, [&](imaging_request &request) {
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
-        if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed) throw std::invalid_argument("unknown task");
+        if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::DetectShots) throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 ||
             image->width > 16384 || image->height > 16384)
@@ -405,6 +430,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
+    if (r->family == Family::TransNetV2) return "probabilities";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
     if (task_for(r->family) == Task::Embed) return "embedding";
@@ -425,6 +451,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         if (std::strcmp(imaging_result_name(r, i), name)) continue;
         if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
+        else if (r->family == Family::TransNetV2) *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
         else if (task_for(r->family) == Task::Embed) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->family == Family::SAM3 && i) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (r->family == Family::RFDetr || r->family == Family::SAM3) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
@@ -469,6 +496,11 @@ imaging_status imaging_result_get_detections(const imaging_result *r, const char
 
 imaging_status imaging_result_get_vector(const imaging_result *r, const char *name, const float **data, size_t *count) {
     if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing vector output");
+    if (!r->probabilities.empty() && !std::strcmp(name, "probabilities")) {
+        *data = r->probabilities.data();
+        *count = r->probabilities.size();
+        return IMAGING_OK;
+    }
     if (r->embedding.empty() || std::strcmp(name, "embedding")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown vector");
     *data = r->embedding.data();
     *count = r->embedding.size();
