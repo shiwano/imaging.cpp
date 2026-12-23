@@ -34,8 +34,8 @@ struct MoGeGraph : imaging::DINOv2 {
 
     Tensor pad_edges(Tensor x, int axis) {
         auto edge = [&](int i) {
-            return ggml_view_3d(c, x, axis == 0 ? 1 : x->ne[0], axis == 1 ? 1 : x->ne[1],
-                                x->ne[2], x->nb[1], x->nb[2], i * x->nb[axis]);
+            return ggml_view_3d(c, x, axis == 0 ? 1 : x->ne[0], axis == 1 ? 1 : x->ne[1], x->ne[2], x->nb[1], x->nb[2],
+                                i * x->nb[axis]);
         };
         auto left = ggml_concat(c, edge(0), x, axis);
         return ggml_concat(c, left, edge(x->ne[axis] - 1), axis);

@@ -23,8 +23,8 @@ struct Anyline : Graph {
         for (int i = 0; i < (level == 3 ? 2 : 1); ++i) {
             int channels = level == 3 && !i ? 16 : 1;
             x = smish(imaging::conv1x1(c, model, x, name + std::to_string(3 * i), channels));
-            auto y = imaging::conv2d(c, model, imaging::planar(c, x), name + std::to_string(3 * i + 2),
-                                     4 * channels, {kernel, 1, kernel / 2}, true);
+            auto y = imaging::conv2d(c, model, imaging::planar(c, x), name + std::to_string(3 * i + 2), 4 * channels,
+                                     {kernel, 1, kernel / 2}, true);
             int cols = x->ne[1], rows = x->ne[2];
             y = imaging::interleaved(c, ggml_reshape_4d(c, y, 2, 2, channels, cols * rows));
             y = ggml_reshape_4d(c, y, 2 * channels, 2, cols, rows);
@@ -159,10 +159,8 @@ std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int he
             std::fill_n(tmp.data() + offset, stride, 0.f);
             for (int j = -8; j <= 8; ++j) {
                 int start = std::max(0, -j), end = std::min(stride, stride - j);
-                for (int x = 0; x < start; ++x)
-                    tmp[offset + x] += kernel[j + 8] * src[offset + reflect(x + j, stride)];
-                for (int x = start; x < end; ++x)
-                    tmp[offset + x] += kernel[j + 8] * src[offset + x + j];
+                for (int x = 0; x < start; ++x) tmp[offset + x] += kernel[j + 8] * src[offset + reflect(x + j, stride)];
+                for (int x = start; x < end; ++x) tmp[offset + x] += kernel[j + 8] * src[offset + x + j];
                 for (int x = end; x < stride; ++x)
                     tmp[offset + x] += kernel[j + 8] * src[offset + reflect(x + j, stride)];
             }
@@ -180,7 +178,8 @@ std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int he
         }
     }
     tmp.clear();
-    for (float v : intensity) if (v > 3) tmp.push_back(v);
+    for (float v : intensity)
+        if (v > 3) tmp.push_back(v);
     float divisor = 16;
     if (!tmp.empty()) {
         auto mid = tmp.begin() + tmp.size() / 2;
@@ -213,7 +212,8 @@ std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int he
             if (p >= width) visit(p - width);
             if (p < width * (height - 1)) visit(p + width);
         }
-        if (component.size() < 12) for (int p : component) fine[p] = 0;
+        if (component.size() < 12)
+            for (int p : component) fine[p] = 0;
     }
     return fine;
 }

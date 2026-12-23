@@ -125,8 +125,10 @@ jobs:
       - run: |
           nix develop .#cpu --command bash -euc '
             python -c "import numpy, PIL, safetensors, torch"
-            cmake -S . -B build/nix -G Ninja -DCMAKE_BUILD_TYPE=Release
-            cmake --build build/nix --target imaging-cli --parallel 2
+            make format-check
+            make lint LINT_JOBS=2
+            cmake --build build/cpu --target imaging-cli --parallel 2
+            make sanitize CMAKE_ARGS=-DIMAGING_WARNINGS_AS_ERRORS=ON
           '
   gpu:
     needs: changes

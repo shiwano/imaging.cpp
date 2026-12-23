@@ -56,8 +56,7 @@ struct RRDBNet : Graph {
         return ggml_add(c, x, ggml_scale(c, y, 0.2f));
     }
 
-    RRDBNet(const Weights &model, int width, int height, Config config)
-        : Graph(model, width, height, width, height) {
+    RRDBNet(const Weights &model, int width, int height, Config config) : Graph(model, width, height, width, height) {
         int unit = 4 / config.scale;
         rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, width / unit, height / unit, 3 * unit * unit);
         ggml_set_input(rgb);
@@ -108,9 +107,8 @@ struct RRDBNet : Graph {
         result.width = output->ne[1];
         result.height = output->ne[2];
         result.image.resize(values.size());
-        std::transform(values.begin(), values.end(), result.image.begin(), [](float v) {
-            return uint8_t(std::nearbyint(std::clamp(v, 0.f, 1.f) * 255));
-        });
+        std::transform(values.begin(), values.end(), result.image.begin(),
+                       [](float v) { return uint8_t(std::nearbyint(std::clamp(v, 0.f, 1.f) * 255)); });
     }
 };
 
@@ -118,8 +116,7 @@ struct SRVGG : Graph {
     ggml_tensor *rgb, *residual;
     std::vector<float> pixels;
 
-    SRVGG(const Weights &model, int width, int height, int layers)
-        : Graph(model, width, height, width, height) {
+    SRVGG(const Weights &model, int width, int height, int layers) : Graph(model, width, height, width, height) {
         rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, width, height, 3);
         ggml_set_input(rgb);
         auto x = rgb;
@@ -186,12 +183,16 @@ void upscale(imaging_session &session, const imaging_request &request, imaging_r
     for (auto y : vertical.spans) {
         for (auto x : horizontal.spans) {
             size_t offset = y.origin * image.stride + x.origin * channels;
-            imaging_image input{image.data + offset, image.size - offset, image.stride,
-                                std::min(width, image.width - x.origin), std::min(height, image.height - y.origin),
+            imaging_image input{image.data + offset,
+                                image.size - offset,
+                                image.stride,
+                                std::min(width, image.width - x.origin),
+                                std::min(height, image.height - y.origin),
                                 image.format};
             session.compute(request, input, part, tile, total);
             for (int row = y.begin * scale; row < y.end * scale; ++row) {
-                auto src = part.image.data() + ((row - scale * y.origin) * part.width + scale * (x.begin - x.origin)) * 3;
+                auto src =
+                    part.image.data() + ((row - scale * y.origin) * part.width + scale * (x.begin - x.origin)) * 3;
                 auto dst = output.image.data() + (size_t(row) * output.width + scale * x.begin) * 3;
                 std::copy_n(src, 3 * scale * (x.end - x.begin), dst);
             }

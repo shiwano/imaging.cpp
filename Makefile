@@ -13,13 +13,34 @@ ifeq ($(backend_$(BACKEND)),)
 $(error Unknown BACKEND '$(BACKEND)'. Choose cpu, cuda, rocm, vulkan or metal)
 endif
 
-.PHONY: build help init setup-references configure test run session regression benchmark clean
+.PHONY: format format-check lint sanitize build help init setup-references configure test run session regression benchmark clean
 
 build: configure
 	cmake --build "$(BUILD_DIR)"
 
+quality_sources = find src include tools/cli tests -path tests/upstream -prune -o -type f
+LINT_JOBS ?= 4
+
+format format-check:
+	$(quality_sources) \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+		-exec clang-format $(if $(filter format,$@),-i,--dry-run --Werror) {} +
+
+lint: configure
+	$(quality_sources) \( -name '*.c' -o -name '*.cpp' \) -print0 | \
+		xargs -0 -n1 -P $(LINT_JOBS) clang-tidy -quiet -p "$(BUILD_DIR)" --warnings-as-errors='*'
+
+sanitize:
+	cmake -S . -B build/sanitize -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGGML_METAL=OFF \
+		-DIMAGING_BUILD_TESTS=ON -DIMAGING_SANITIZE=ON $(CMAKE_ARGS)
+	cmake --build build/sanitize
+	ctest --test-dir build/sanitize --output-on-failure $(ARGS)
+
 help:
 	@echo 'Run make in the development shell for BACKEND=cpu (default), cuda, rocm, vulkan or metal.'
+	@echo '  make format                           Format C and C++ sources'
+	@echo '  make format-check                     Check formatting'
+	@echo '  make lint                             Run clang-tidy (LINT_JOBS=4)'
+	@echo '  make sanitize                         Run CPU tests with ASan and UBSan'
 	@echo '  make init                             Initialize the ggml submodule'
 	@echo '  make setup-references                 Fetch pinned sources into tests/upstream'
 	@echo '  make configure                        Configure CMake with optional CMAKE_ARGS'
@@ -40,8 +61,11 @@ setup-references:
 	$(PYTHON) tests/references.py
 
 configure: $(BUILD_DIR)/build.ninja
+	if test ! -e compile_commands.json || test -L compile_commands.json; then \
+		cmake -E create_symlink "$(BUILD_DIR)/compile_commands.json" compile_commands.json; \
+	fi
 
-ifneq ($(strip $(CMAKE_ARGS) $(filter configure,$(MAKECMDGOALS))),)
+ifneq ($(strip $(CMAKE_ARGS) $(filter configure lint,$(MAKECMDGOALS))),)
 .PHONY: $(BUILD_DIR)/build.ninja
 endif
 

@@ -19,7 +19,8 @@ struct SAM : Video {
 
     T encode() {
         auto pos = model.tensor("pos_embed", 768, 64, 64);
-        auto x = ggml_add(c, patch_embedding(rgb, "patch_embed.projection", 16, 768), ggml_reshape_2d(c, pos, 768, 4096));
+        auto x =
+            ggml_add(c, patch_embedding(rgb, "patch_embed.projection", 16, 768), ggml_reshape_2d(c, pos, 768, 4096));
         for (int i = 0; i < 12; ++i) {
             string p = "layers." + to_string(i);
             bool global = i % 3 == 2;
@@ -27,8 +28,8 @@ struct SAM : Video {
             if (!global) y = windows(y, 64, false);
             y = vision_attention(y, p + ".attn", global ? 64 : 14);
             x = ggml_add(c, x, global ? y : windows(y, 64, true));
-            y = imaging::feed_forward(c, model, norm(x, p + ".layer_norm2"),
-                                      p + ".mlp.lin1", p + ".mlp.lin2", 3072, ggml_gelu_erf);
+            y = imaging::feed_forward(c, model, norm(x, p + ".layer_norm2"), p + ".mlp.lin1", p + ".mlp.lin2", 3072,
+                                      ggml_gelu_erf);
             x = ggml_add(c, x, y);
         }
         x = norm(imaging::conv1x1(c, model, x, "neck.conv1", 256, false), "neck.layer_norm1");
@@ -65,8 +66,8 @@ struct SAM : Video {
                 t = pool(ggml_cont(c, t), n);
                 n /= 2;
             }
-            return ggml_view_4d(c, t, 96, n * n, d / 96, tiles * tiles, t->nb[1], 96 * sizeof(float),
-                                n * n * t->nb[1], 0);
+            return ggml_view_4d(c, t, 96, n * n, d / 96, tiles * tiles, t->nb[1], 96 * sizeof(float), n * n * t->nb[1],
+                                0);
         };
         y = imaging::scaled_dot_product_attention(c, head(0), head(1), head(2), 1.f / std::sqrt(96.f));
         if (down) {
@@ -83,8 +84,8 @@ struct SAM : Video {
             y = ggml_reshape_2d(c, y, d, size * size);
         }
         x = ggml_add(c, x, y);
-        y = imaging::feed_forward(c, model, norm(x, p + ".norm2"),
-                                  p + ".mlp.layers.0", p + ".mlp.layers.1", 4 * d, ggml_gelu_erf);
+        y = imaging::feed_forward(c, model, norm(x, p + ".norm2"), p + ".mlp.layers.0", p + ".mlp.layers.1", 4 * d,
+                                  ggml_gelu_erf);
         return ggml_add(c, x, y);
     }
 
@@ -187,8 +188,7 @@ struct SAM : Video {
             }
         };
         std::vector<float> spatial(4096 * 256), tokens(w * 256);
-        for (int i = 0; i < 4096; ++i)
-            position((i % 64 + .5f) / 64, (i / 64 + .5f) / 64, spatial.data() + i * 256);
+        for (int i = 0; i < 4096; ++i) position((i % 64 + .5f) / 64, (i / 64 + .5f) / 64, spatial.data() + i * 256);
         int index = 0;
         auto add = [&](int x, int y, int label) {
             auto dst = tokens.data() + 256 * index++;
@@ -244,8 +244,7 @@ struct SAM : Video {
             auto pixels = imaging::resize_rgb(imaging::rgb8(image), width, height, rw, rh, false);
             for (int y = 0; y < rh; ++y)
                 for (int x = 0; x < rw; ++x)
-                    for (int k = 0; k < 3; ++k)
-                        data[(k * 1024 + y) * 1024 + x] = pixels[(y * rw + x) * 3 + k] / 255.f;
+                    for (int k = 0; k < 3; ++k) data[(k * 1024 + y) * 1024 + x] = pixels[(y * rw + x) * 3 + k] / 255.f;
         }
         constexpr float mean[] = {.485f, .456f, .406f}, sd[] = {.229f, .224f, .225f};
         for (int k = 0; k < 3; ++k)
@@ -273,7 +272,8 @@ void finish_frame(Graph &graph, const imaging_request &request) {
     static_cast<SAM &>(graph).save_history(request);
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, int count, bool hiera, int stage, History *history) {
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, int count, bool hiera, int stage,
+                             History *history) {
     return std::make_unique<SAM>(model, width, height, count, hiera, stage, history);
 }
 }

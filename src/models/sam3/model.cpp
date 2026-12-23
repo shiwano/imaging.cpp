@@ -14,21 +14,17 @@ struct Detector : Pyramid {
     float threshold = 0.5f;
     bool video = false;
 
-    T linear(T x, const string &name, int out = 256) {
-        return imaging::linear(c, model, x, name, out);
-    }
+    T linear(T x, const string &name, int out = 256) { return imaging::linear(c, model, x, name, out); }
 
-    T norm(T x, const string &name, float eps = 1e-5f) {
-        return imaging::layer_norm(c, model, x, name, eps);
-    }
+    T norm(T x, const string &name, float eps = 1e-5f) { return imaging::layer_norm(c, model, x, name, eps); }
 
     T rotate(T x, int n) {
         auto name = "rope" + to_string(n);
         auto pairs = ggml_reshape_2d(c, x, 2, ggml_nelements(x) / 2);
         auto y = ggml_mul_mat(c, model.tensor("rotate", 2, 2), pairs);
         auto apply = [&](T a, const string &suffix) {
-            return ggml_mul(c, ggml_reshape_4d(c, a, 64, 16, n*n, 5184/(n*n)),
-                            model.tensor(name + suffix, 64, 1, n*n));
+            return ggml_mul(c, ggml_reshape_4d(c, a, 64, 16, n * n, 5184 / (n * n)),
+                            model.tensor(name + suffix, 64, 1, n * n));
         };
         return ggml_add(c, apply(x, ".cos"), apply(y, ".sin"));
     }
@@ -38,8 +34,7 @@ struct Detector : Pyramid {
         auto project = [&](T x, const string &name, bool rope) {
             auto y = linear(x, p + name + "_proj", dim);
             int count = window ? window * window : x->ne[1];
-            y = rope && window ? rotate(y, window) :
-                ggml_reshape_4d(c, y, d, dim/d, count, x->ne[1]/count);
+            y = rope && window ? rotate(y, window) : ggml_reshape_4d(c, y, d, dim / d, count, x->ne[1] / count);
             return ggml_permute(c, y, 0, 2, 1, 3);
         };
         auto query = project(q, ".q", true);
@@ -117,9 +112,7 @@ struct Detector : Pyramid {
         return three ? linear(ggml_relu(c, x), name + ".layer3", out) : x;
     }
 
-    T coordinate(T ref, int i) {
-        return ggml_cont(c, ggml_view_2d(c, ref, 1, 200, ref->nb[1], i * sizeof(float)));
-    }
+    T coordinate(T ref, int i) { return ggml_cont(c, ggml_view_2d(c, ref, 1, 200, ref->nb[1], i * sizeof(float))); }
 
     T query_position(T ref) {
         T result = nullptr;
@@ -131,18 +124,18 @@ struct Detector : Pyramid {
             result = result ? ggml_concat(c, result, pair, 0) : pair;
         }
         auto x = head(result, "decoder.ref_point_head", 256);
-        return ggml_pad_ext(c, x, 0,0,1,0,0,0,0,0);
+        return ggml_pad_ext(c, x, 0, 0, 1, 0, 0, 0, 0, 0);
     }
 
     T relative_bias(T ref) {
         auto axis = [&](int i) {
-            auto pair = ggml_concat(c, coordinate(ref, i), coordinate(ref, i+2), 0);
+            auto pair = ggml_concat(c, coordinate(ref, i), coordinate(ref, i + 2), 0);
             auto ends = ggml_mul_mat(c, model.tensor("corners", 2, 2), pair);
             auto coords = ggml_reshape_3d(c, model.tensor("coords", 72), 1, 72, 1);
             auto delta = ggml_repeat_4d(c, coords, 2, 72, 200, 1);
             delta = ggml_sub(c, delta, ggml_reshape_3d(c, ends, 2, 1, 200));
             auto mag = ggml_scale_bias(c, ggml_abs(c, delta), 8.f, 1.f);
-            auto log = ggml_scale(c, ggml_log(c, mag), 1.f/std::log(8.f));
+            auto log = ggml_scale(c, ggml_log(c, mag), 1.f / std::log(8.f));
             auto x = ggml_mul(c, ggml_sgn(c, delta), log);
             x = head(x, i ? "decoder.box_rpb_embed_y" : "decoder.box_rpb_embed_x", 8);
             return ggml_cont(c, ggml_permute(c, x, 2, 0, 1, 3));
@@ -150,7 +143,7 @@ struct Detector : Pyramid {
         auto x = ggml_reshape_4d(c, axis(0), 72, 1, 200, 8);
         auto y = ggml_reshape_4d(c, axis(1), 1, 72, 200, 8);
         auto bias = ggml_add(c, ggml_repeat_4d(c, x, 72, 72, 200, 8), y);
-        return ggml_pad_ext(c, ggml_reshape_3d(c, bias, 5184, 200, 8), 0,0,1,0,0,0,0,0);
+        return ggml_pad_ext(c, ggml_reshape_3d(c, bias, 5184, 200, 8), 0, 0, 1, 0, 0, 0, 0, 0);
     }
 
     T decode(T vision, T pos, T text) {
@@ -184,7 +177,8 @@ struct Detector : Pyramid {
         auto z = head(text, p + "text_mlp", 256, false, 2048);
         z = norm(ggml_add(c, z, text), p + "text_mlp_out_norm");
         z = ggml_reshape_1d(c, ggml_mean(c, ggml_cont(c, ggml_transpose(c, z))), 256);
-        logits = ggml_scale(c, ggml_mul_mat(c, linear(queries, p + "query_proj"), linear(z, p + "text_proj")), 1.f/16);
+        logits =
+            ggml_scale(c, ggml_mul_mat(c, linear(queries, p + "query_proj"), linear(z, p + "text_proj")), 1.f / 16);
         return queries;
     }
 
@@ -194,7 +188,7 @@ struct Detector : Pyramid {
         auto x = ggml_add(c, vision, attention(p + "prompt_cross_attn", q, text, text));
         x = imaging::planar(c, ggml_reshape_3d(c, x, 256, 72, 72));
         for (int i = 0; i < 2; ++i) {
-            auto y = imaging::planar(c, pyramid(backbone, 1-i));
+            auto y = imaging::planar(c, pyramid(backbone, 1 - i));
             x = ggml_add(c, ggml_upscale(c, x, 2, GGML_SCALE_MODE_NEAREST), y);
             x = imaging::conv3x3(c, model, x, p + "pixel_decoder.conv_layers." + to_string(i), 256);
             x = ggml_group_norm(c, imaging::planar(c, x), 8, 1e-5f);
@@ -237,10 +231,10 @@ struct Detector : Pyramid {
     void populate(const Weights &, const imaging_image &) override {
         if (!rgb) return;
         auto pixels = imaging::resize_rgb(cache.pixels, width, height, 1008, 1008, false);
-        constexpr int n = 1008*1008;
-        std::vector<float> data(n*3);
+        constexpr int n = 1008 * 1008;
+        std::vector<float> data(n * 3);
         for (int i = 0; i < n; ++i)
-            for (int j = 0; j < 3; ++j) data[n*j+i] = pixels[3*i+j] / 127.5f - 1.f;
+            for (int j = 0; j < 3; ++j) data[n * j + i] = pixels[3 * i + j] / 127.5f - 1.f;
         ggml_backend_tensor_set(rgb, data.data(), 0, ggml_nbytes(rgb));
     }
 
@@ -258,30 +252,33 @@ struct Detector : Pyramid {
             if (scores[i] > threshold) keep.push_back(i);
         }
         std::stable_sort(keep.begin(), keep.end(), [&](int a, int b) { return scores[a] > scores[b]; });
-        std::vector<float> mask(288*288);
+        std::vector<float> mask(288 * 288);
         for (int i : keep) {
             auto edge = [&](int axis, int extent, bool upper) {
-                auto box = coords + 4*i;
-                float v = (box[axis] + (upper ? .5f : -.5f) * box[axis+2]) * extent;
+                auto box = coords + 4 * i;
+                float v = (box[axis] + (upper ? .5f : -.5f) * box[axis + 2]) * extent;
                 if (!std::isfinite(v)) throw std::runtime_error("invalid SAM 3 box");
                 v = std::clamp(v, 0.f, float(extent));
                 return int(upper ? std::ceil(v) : std::floor(v));
             };
             imaging_detection d{edge(0, width, false), edge(1, height, false), edge(0, width, true),
-                                edge(1, height, true), video ? i : 0, scores[i]};
+                                edge(1, height, true), video ? i : 0,          scores[i]};
             if (d.x0 >= d.x1 || d.y0 >= d.y1) continue;
             r.mask_names.push_back("mask_" + to_string(r.detections.size()));
             r.detections.push_back(d);
-            ggml_backend_tensor_get(video ? mask_logits : masks, mask.data(), i*mask.size()*sizeof(float), mask.size()*sizeof(float));
-            if (video) r.probabilities.insert(r.probabilities.end(), mask.begin(), mask.end());
-            else append_mask(r.mask, mask);
+            ggml_backend_tensor_get(video ? mask_logits : masks, mask.data(), i * mask.size() * sizeof(float),
+                                    mask.size() * sizeof(float));
+            if (video)
+                r.probabilities.insert(r.probabilities.end(), mask.begin(), mask.end());
+            else
+                append_mask(r.mask, mask);
         }
     }
 
     void append_mask(std::vector<uint8_t> &out, const std::vector<float> &mask) const {
         auto start = out.size();
-        out.resize(start + size_t(width)*height);
-        resize_mask(mask, width, height, [&](size_t i, float value) { out[start+i] = value > .5f ? 255 : 0; });
+        out.resize(start + size_t(width) * height);
+        resize_mask(mask, width, height, [&](size_t i, float value) { out[start + i] = value > .5f ? 255 : 0; });
     }
 };
 }

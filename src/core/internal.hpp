@@ -11,8 +11,46 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE, RAFT, VideoDepthAnything };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment, VideoEstimate, Flow };
+enum class Family {
+    MoGe,
+    DepthAnything3,
+    RealESRGAN,
+    RealCUGAN,
+    NAFNetSIDD,
+    NAFNetGoPro,
+    BEN2,
+    ViTMatte,
+    BiRefNet,
+    SAM,
+    SAM3,
+    LaMa,
+    DINOv2,
+    SigLIP,
+    Anyline,
+    RFDetr,
+    TransNetV2,
+    RIFE,
+    RAFT,
+    VideoDepthAnything
+};
+enum class Task {
+    Estimate,
+    Upscale,
+    Matte,
+    Segment,
+    Inpaint,
+    Embed,
+    TextEmbed,
+    Denoise,
+    Deblur,
+    Lineart,
+    Detect,
+    DetectShots,
+    Interpolate,
+    VideoSegment,
+    VideoEstimate,
+    Flow
+};
 
 inline Task task_for(Family family) {
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
@@ -55,7 +93,9 @@ struct Config {
 };
 }
 
-namespace sam3 { struct Tokenizer; }
+namespace sam3 {
+struct Tokenizer;
+}
 
 struct imaging_model : Weights {
     Family family;
@@ -93,7 +133,9 @@ struct imaging_request {
         if (fraction < 1.f) check_cancelled();
     }
 
-    struct Point { int x, y, label; };
+    struct Point {
+        int x, y, label;
+    };
     std::vector<Point> points;
     std::array<int, 4> box{};
     std::string text;
@@ -136,8 +178,8 @@ struct imaging_result {
 struct Graph {
     static constexpr size_t nodes = 8192;
     const Weights &model;
-    ggml_context_ptr context{ggml_init({nodes * ggml_tensor_overhead() + ggml_graph_overhead_custom(nodes, false),
-                                        nullptr, true})};
+    ggml_context_ptr context{
+        ggml_init({nodes * ggml_tensor_overhead() + ggml_graph_overhead_custom(nodes, false), nullptr, true})};
     ggml_context *c = context.get();
     ggml_cgraph *graph = ggml_new_graph_custom(c, nodes, false);
     const int width, height, w, h;
@@ -183,10 +225,9 @@ struct imaging_session {
     std::unique_ptr<Graph> plan;
     void prepare(int width, int height, int cols, int rows,
                  decltype(&ggml_backend_supports_op) supports = ggml_backend_supports_op);
-    void install(std::unique_ptr<Graph> next,
-                 decltype(&ggml_backend_supports_op) supports = ggml_backend_supports_op);
-    void compute(const imaging_request &request, const imaging_image &image, imaging_result &result,
-                 size_t tile = 0, size_t total = 1);
+    void install(std::unique_ptr<Graph> next, decltype(&ggml_backend_supports_op) supports = ggml_backend_supports_op);
+    void compute(const imaging_request &request, const imaging_image &image, imaging_result &result, size_t tile = 0,
+                 size_t total = 1);
     void execute(const imaging_request &request, imaging_result &result);
 };
 
@@ -200,7 +241,8 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens,
 void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace sam {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera, int stage = 0, History *history = nullptr);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera, int stage = 0,
+                             History *history = nullptr);
 }
 namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);

@@ -47,7 +47,8 @@ struct ViTMatte : imaging::ViTDet {
     T residual(T x, const string &p, int n) {
         auto y = imaging::linear(c, model, x, p + ".conv1", 192, false);
         y = ggml_gelu_erf(c, norm(y, p + ".norm1"));
-        y = imaging::conv3x3(c, model, imaging::planar(c, ggml_reshape_3d(c, y, 192, n, n)), p + ".conv2", 192, 1, false);
+        y = imaging::conv3x3(c, model, imaging::planar(c, ggml_reshape_3d(c, y, 192, n, n)), p + ".conv2", 192, 1,
+                             false);
         y = ggml_gelu_erf(c, norm(ggml_reshape_2d(c, y, 192, n * n), p + ".norm2"));
         y = imaging::linear(c, model, y, p + ".conv3", 384, false);
         return ggml_add(c, x, norm(y, p + ".norm3"));
@@ -64,8 +65,8 @@ struct ViTMatte : imaging::ViTDet {
             int size = global ? n : 14;
             y = vision_attention(y, p + ".attention", size, "." + to_string(size));
             x = ggml_add(c, x, global ? y : windows(y, n, true));
-            y = imaging::feed_forward(c, model, norm(x, p + ".norm2"),
-                                      p + ".mlp.fc1", p + ".mlp.fc2", 1536, ggml_gelu_erf);
+            y = imaging::feed_forward(c, model, norm(x, p + ".norm2"), p + ".mlp.fc1", p + ".mlp.fc2", 1536,
+                                      ggml_gelu_erf);
             x = ggml_add(c, x, y);
             if (global) x = residual(x, p + ".residual", n);
         }
@@ -122,7 +123,8 @@ struct ViTMatte : imaging::ViTDet {
         for (size_t i = 0; i < values.size(); ++i) {
             if (!std::isfinite(values[i])) throw std::runtime_error("non-finite ViTMatte output");
             std::copy_n(original.data() + i * 3, 3, result.image.data() + i * 4);
-            result.image[i * 4 + 3] = result.mask[i] = trimap[i] == 128 ? uint8_t(std::round(values[i] * 255)) : trimap[i];
+            result.image[i * 4 + 3] = result.mask[i] =
+                trimap[i] == 128 ? uint8_t(std::round(values[i] * 255)) : trimap[i];
         }
     }
 };

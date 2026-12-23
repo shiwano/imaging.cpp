@@ -8,7 +8,13 @@
 #include <thread>
 #include <vector>
 
-#define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "%s: %s\n", #condition, imaging_last_error()); return 1; } } while (0)
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            std::fprintf(stderr, "%s: %s\n", #condition, imaging_last_error());                                        \
+            return 1;                                                                                                  \
+        }                                                                                                              \
+    } while (0)
 
 struct Progress {
     imaging_request *request;
@@ -45,7 +51,8 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             CHECK(u == v && u == size_t(x.width));
             if (!u) CHECK(!m && !n);
             for (size_t j = 0; j < u; ++j) {
-                CHECK(m[j].frame_index == n[j].frame_index && m[j].track_id == n[j].track_id && m[j].score == n[j].score);
+                CHECK(m[j].frame_index == n[j].frame_index && m[j].track_id == n[j].track_id &&
+                      m[j].score == n[j].score);
                 CHECK(m[j].mask.size == n[j].mask.size && !std::memcmp(m[j].mask.data, n[j].mask.data, m[j].mask.size));
             }
         } else if (x.format == IMAGING_DETECTIONS) {
@@ -128,7 +135,8 @@ static int lifecycle(const char *path, imaging_options *options, imaging_model *
 
 int main(int argc, char **argv) {
     CHECK(argc >= 2 && argc <= 6);
-    std::unique_ptr<imaging_options, decltype(&imaging_options_free)> options(imaging_options_create(), imaging_options_free);
+    std::unique_ptr<imaging_options, decltype(&imaging_options_free)> options(imaging_options_create(),
+                                                                              imaging_options_free);
     CHECK(options);
     if (argc > 2) CHECK(imaging_options_set(options.get(), "backend", argv[2]) == IMAGING_OK);
     if (argc > 3) CHECK(imaging_options_set(options.get(), "device", argv[3]) == IMAGING_OK);
@@ -173,7 +181,8 @@ int main(int argc, char **argv) {
             CHECK(imaging_request_create_for_frames("video.flow", pair, 2, &req) == IMAGING_OK);
             imaging_result *other = nullptr;
             CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
-            if (i) CHECK(compare(reference, other) == 0);
+            if (i)
+                CHECK(compare(reference, other) == 0);
             else {
                 imaging_map changed{};
                 CHECK(imaging_result_get_map(other, "flow_y", &changed) == IMAGING_OK);
@@ -211,7 +220,8 @@ int main(int argc, char **argv) {
             CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_OK);
             imaging_result *other = nullptr;
             CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
-            if (i) CHECK(compare(reference, other) == 0);
+            if (i)
+                CHECK(compare(reference, other) == 0);
             else {
                 imaging_image black{};
                 CHECK(imaging_result_get_image(other, "image", &black) == IMAGING_OK);
@@ -311,18 +321,18 @@ int main(int argc, char **argv) {
     }
     if (!std::strcmp(imaging_model_architecture(model), "sam3.1-video")) {
         int width = argc >= 5 ? 1008 : 23, height = argc >= 5 ? 1008 : 17;
-        size_t row = width*3+3, stride = row*height+3;
-        std::vector<uint8_t> pixels(3*stride);
+        size_t row = width * 3 + 3, stride = row * height + 3;
+        std::vector<uint8_t> pixels(3 * stride);
         if (argc >= 5) {
-            auto file = std::fopen(argv[4], "rb");
+            std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::fopen(argv[4], "rb"), std::fclose);
             CHECK(file);
             for (int i = 0; i < 3; ++i)
                 for (int y = 0; y < height; ++y)
-                    CHECK(std::fread(pixels.data()+i*stride+y*row, 3, width, file) == size_t(width));
-            std::fclose(file);
+                    CHECK(std::fread(pixels.data() + i * stride + y * row, 3, width, file.get()) == size_t(width));
         }
-        imaging_frames chunks[] = {{pixels.data(), stride, row, stride, width, height, 1, IMAGING_FRAMES_RGB8},
-                                    {pixels.data()+stride, 2*stride, row, stride, width, height, 2, IMAGING_FRAMES_RGB8}};
+        imaging_frames chunks[] = {
+            {pixels.data(), stride, row, stride, width, height, 1, IMAGING_FRAMES_RGB8},
+            {pixels.data() + stride, 2 * stride, row, stride, width, height, 2, IMAGING_FRAMES_RGB8}};
         imaging_request *req = nullptr;
         CHECK(imaging_request_create_for_frames("video.segment", chunks, 2, &req) == IMAGING_OK);
         imaging_result *a = nullptr, *b = nullptr;
@@ -336,8 +346,8 @@ int main(int argc, char **argv) {
         CHECK(imaging_result_get_tracks(a, "tracks", &tracks, &count) == IMAGING_OK);
         size_t per_frame = argc == 6 ? std::strtoul(argv[5], nullptr, 10) : 1;
         CHECK(per_frame >= 1 && per_frame <= 32);
-        CHECK(argc >= 5 ? count == 3*per_frame : count == 0 && !tracks);
-        for (size_t i = 0; i < count; ++i) CHECK(tracks[i].frame_index == int(i/per_frame));
+        CHECK(argc >= 5 ? count == 3 * per_frame : count == 0 && !tracks);
+        for (size_t i = 0; i < count; ++i) CHECK(tracks[i].frame_index == int(i / per_frame));
         chunks[0].size = pixels.size();
         chunks[0].count = 3;
         CHECK(imaging_request_create_for_frames("video.segment", chunks, 1, &req) == IMAGING_OK);
@@ -361,7 +371,7 @@ int main(int argc, char **argv) {
             CHECK(labels[i].score == tracks[i].score && labels[i].mask.size == tracks[i].mask.size);
             CHECK(labels[i].mask.data == labels[first].mask.data);
             for (size_t k = 0; k < labels[i].mask.size; ++k)
-                CHECK(tracks[i].mask.data[k] == (labels[i].mask.data[k] == i-first+1 ? 255 : 0));
+                CHECK(tracks[i].mask.data[k] == (labels[i].mask.data[k] == i - first + 1 ? 255 : 0));
         }
         imaging_result_free(indexed);
         imaging_result_free(a);
@@ -402,7 +412,8 @@ int main(int argc, char **argv) {
                 imaging_request_reset_cancel(next);
             }
             CHECK(imaging_session_run(session, next, &r) == IMAGING_OK);
-            if (!i) reference = r;
+            if (!i)
+                reference = r;
             else {
                 CHECK(compare(reference, r) == 0);
                 imaging_result_free(r);
@@ -475,8 +486,13 @@ int main(int argc, char **argv) {
     }
     bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
     if (segment || inpaint || embed || denoise || deblur || lineart || detect) {
-        auto task = detect ? "image.detect" : segment ? "image.segment" : inpaint ? "image.inpaint" : embed ? "image.embed" :
-                    denoise ? "image.denoise" : lineart ? "image.lineart" : "image.deblur";
+        auto task = detect    ? "image.detect"
+                    : segment ? "image.segment"
+                    : inpaint ? "image.inpaint"
+                    : embed   ? "image.embed"
+                    : denoise ? "image.denoise"
+                    : lineart ? "image.lineart"
+                              : "image.deblur";
         auto name = detect || sam3 ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
@@ -511,7 +527,8 @@ int main(int argc, char **argv) {
             CHECK(imaging_request_set_text(req, digits, 31) == IMAGING_OK);
             CHECK(imaging_session_run(session, req, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
             CHECK(imaging_request_set_text(req, digits, 30) == IMAGING_OK);
-        } else if (segment) CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
+        } else if (segment)
+            CHECK(imaging_request_set_box(req, 1, 1, 22, 16) == IMAGING_OK);
         if (inpaint) {
             CHECK(imaging_request_set_mask(req, &gray) == IMAGING_OK);
             CHECK(verify(req) == 0);
@@ -522,8 +539,10 @@ int main(int argc, char **argv) {
         if (embed) {
             imaging_request *text;
             CHECK(imaging_request_create_for_text("text.embed", "Cat", 3, &text) == IMAGING_OK);
-            if (imaging_model_supports(model, "text.embed")) CHECK(verify(text) == 0);
-            else CHECK(imaging_session_run(session, text, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            if (imaging_model_supports(model, "text.embed"))
+                CHECK(verify(text) == 0);
+            else
+                CHECK(imaging_session_run(session, text, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
             imaging_request_free(text);
         }
         std::vector<uint8_t> saved;
@@ -539,14 +558,17 @@ int main(int argc, char **argv) {
                 size_t count;
                 CHECK(info.format == IMAGING_DETECTIONS && info.width > 0 && info.width <= 300);
                 CHECK(imaging_result_get_detections(r, "image", &values, &count) == IMAGING_ERR_NOT_AVAILABLE);
-                CHECK(imaging_result_get_detections(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
+                CHECK(imaging_result_get_detections(r, name, &values, &count) == IMAGING_OK &&
+                      count == size_t(info.width));
                 if (sam3) CHECK(imaging_result_count(r) == count + 1);
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(*values);
                 if (!i) {
                     auto original = pixels;
-                    if (sam3) CHECK(imaging_request_set_text(req, "\xe9\xbb\x92\xe3\x81\x84\xe7\x8a\xac", 9) == IMAGING_OK);
-                    else std::fill(pixels.begin(), pixels.end(), 0);
+                    if (sam3)
+                        CHECK(imaging_request_set_text(req, "\xe9\xbb\x92\xe3\x81\x84\xe7\x8a\xac", 9) == IMAGING_OK);
+                    else
+                        std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;
                     CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
                     const imaging_detection *other;
@@ -627,8 +649,10 @@ int main(int argc, char **argv) {
                         if (p != 24) CHECK(!std::memcmp(data + p * 3, pixels.data() + p / 23 * 97 + p % 23 * 4, 3));
                 }
             }
-            if (i) CHECK(std::equal(saved.begin(), saved.end(), data));
-            else saved.assign(data, data + bytes);
+            if (i)
+                CHECK(std::equal(saved.begin(), saved.end(), data));
+            else
+                saved.assign(data, data + bytes);
             imaging_result_free(r);
         }
         imaging_request_free(req);
@@ -716,7 +740,8 @@ int main(int argc, char **argv) {
             CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), "image"));
             imaging_output_info info;
             CHECK(imaging_result_info(r, "image", &info) == IMAGING_OK);
-            CHECK(info.format == IMAGING_RGB8 && info.width == 13 * scale && info.height == 9 * scale && info.channels == 3);
+            CHECK(info.format == IMAGING_RGB8 && info.width == 13 * scale && info.height == 9 * scale &&
+                  info.channels == 3);
             imaging_depth_kind kind;
             CHECK(imaging_result_depth_kind(r, &kind) == IMAGING_ERR_NOT_AVAILABLE);
             imaging_map map;
@@ -738,8 +763,10 @@ int main(int argc, char **argv) {
             } else {
                 CHECK(imaging_trim_pools(session) == IMAGING_OK);
             }
-            if (i) CHECK(std::equal(saved.begin(), saved.end(), output.data));
-            else saved.assign(output.data, output.data + output.size);
+            if (i)
+                CHECK(std::equal(saved.begin(), saved.end(), output.data));
+            else
+                saved.assign(output.data, output.data + output.size);
             imaging_result_free(r);
         }
         imaging_request_free(req);

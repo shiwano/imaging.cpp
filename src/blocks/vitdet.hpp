@@ -22,8 +22,8 @@ struct ViTDet : Transformer {
         int dim = x->ne[0], heads = dim / 64, count = n * n, batches = x->ne[1] / count;
         auto qkv = linear(x, name + ".qkv", 3 * dim);
         auto head = [&](int i) {
-            return ggml_view_4d(c, qkv, 64, count, heads, batches, qkv->nb[1], 64 * sizeof(float),
-                                count * qkv->nb[1], i * dim * sizeof(float));
+            return ggml_view_4d(c, qkv, 64, count, heads, batches, qkv->nb[1], 64 * sizeof(float), count * qkv->nb[1],
+                                i * dim * sizeof(float));
         };
         auto q = head(0);
         auto scores = ggml_scale(c, ggml_mul_mat(c, head(1), q), 0.125f);

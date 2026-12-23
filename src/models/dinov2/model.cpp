@@ -22,14 +22,11 @@ struct Small : imaging::DINOv2 {
         constexpr float stddev[] = {0.229f, 0.224f, 0.225f};
         std::vector<float> data(pixels.size());
         for (int i = 0; i < size * size; ++i)
-            for (int k = 0; k < 3; ++k)
-                data[k * size * size + i] = (pixels[3 * i + k] / 255.f - mean[k]) / stddev[k];
+            for (int k = 0; k < 3; ++k) data[k * size * size + i] = (pixels[3 * i + k] / 255.f - mean[k]) / stddev[k];
         ggml_backend_tensor_set(rgb, data.data(), 0, ggml_nbytes(rgb));
     }
 
-    void read(imaging_result &r) const override {
-        r.read_embedding(output);
-    }
+    void read(imaging_result &r) const override { r.read_embedding(output); }
 };
 }
 

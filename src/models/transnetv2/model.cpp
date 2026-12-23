@@ -17,8 +17,7 @@ struct TransNet : Graph {
         for (int d : {1, 2, 4, 8}) {
             auto branch = name + "." + std::to_string(d);
             auto spatial = model.matrix(branch + ".spatial.weight", 3, 3, x->ne[2], filters * 2);
-            if (!columns)
-                columns = imaging::rows(c, ggml_im2col(c, spatial, x, 1, 1, 1, 1, 1, 1, true, spatial->type));
+            if (!columns) columns = imaging::rows(c, ggml_im2col(c, spatial, x, 1, 1, 1, 1, 1, 1, true, spatial->type));
             if (columns->type != spatial->type) throw std::runtime_error("mixed spatial kernel types");
             auto y = ggml_mul_mat(c, ggml_reshape_2d(c, spatial, columns->ne[0], filters * 2), columns);
             // Treat each spatial position as a column and time as the dilated convolution axis.
@@ -112,10 +111,10 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
         for (int t = i ? step : 0; t < window; ++t) {
             const auto &f = request.chunks[chunk];
             auto src = f.data + frame * f.frame_stride;
-            for (int y = 0; y < 27; ++y)
-                std::copy_n(src + y * f.row_stride, 144, buffer.data() + t * bytes + y * 144);
+            for (int y = 0; y < 27; ++y) std::copy_n(src + y * f.row_stride, 144, buffer.data() + t * bytes + y * 144);
             if (!i && t < context_frames) continue;
-            if (frame + 1 < f.count) ++frame;
+            if (frame + 1 < f.count)
+                ++frame;
             else if (chunk + 1 < request.chunks.size()) {
                 ++chunk;
                 frame = 0;

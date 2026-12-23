@@ -15,6 +15,6 @@ void interpolate_positions(const float *src, float *dst, int w, int h, int dim);
 }
 
 namespace ben2 {
-void refine_foreground(const std::vector<uint8_t> &rgb, const std::vector<uint8_t> &mask,
-                       int width, int height, std::vector<uint8_t> &rgba);
+void refine_foreground(const std::vector<uint8_t> &rgb, const std::vector<uint8_t> &mask, int width, int height,
+                       std::vector<uint8_t> &rgba);
 }

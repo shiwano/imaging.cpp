@@ -41,6 +41,7 @@
             backend:
             pkgs.mkShell {
               packages = with pkgs; [
+                clang-tools
                 cmake
                 ffmpeg
                 ninja

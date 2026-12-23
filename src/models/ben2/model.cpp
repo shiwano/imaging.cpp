@@ -17,13 +17,10 @@ struct BEN : imaging::SwinGraph {
     T rgb, alpha, prediction;
     std::vector<uint8_t> original;
 
-    Features backbone() {
-        return encode(ggml_concat(c, split(rgb), resize(rgb, w / 2), 3), "backbone", 128, 12, 18);
-    }
+    Features backbone() { return encode(ggml_concat(c, split(rgb), resize(rgb, w / 2), 3), "backbone", 128, 12, 18); }
 
     T batch(T x, int first, int count = 1) {
-        return ggml_view_4d(c, x, x->ne[0], x->ne[1], x->ne[2], count,
-                            x->nb[1], x->nb[2], x->nb[3], first * x->nb[3]);
+        return ggml_view_4d(c, x, x->ne[0], x->ne[1], x->ne[2], count, x->nb[1], x->nb[2], x->nb[3], first * x->nb[3]);
     }
 
     T split(T x) {
@@ -41,12 +38,14 @@ struct BEN : imaging::SwinGraph {
     T resize(T x, int size, bool nearest = false) {
         if (size == x->ne[1]) return x;
         auto mode = nearest ? GGML_SCALE_MODE_NEAREST : GGML_SCALE_MODE_BILINEAR;
-        return imaging::interleaved(c, ggml_interpolate(c, imaging::planar(c, x), size, size, x->ne[0], x->ne[3], mode));
+        return imaging::interleaved(c,
+                                    ggml_interpolate(c, imaging::planar(c, x), size, size, x->ne[0], x->ne[3], mode));
     }
 
     T pool(T x, int factor) {
         if (factor == 1) return x;
-        return imaging::interleaved(c, ggml_pool_2d(c, imaging::planar(c, x), GGML_OP_POOL_AVG, factor, factor, factor, factor, 0, 0));
+        return imaging::interleaved(
+            c, ggml_pool_2d(c, imaging::planar(c, x), GGML_OP_POOL_AVG, factor, factor, factor, factor, 0, 0));
     }
 
     T position(int n) {

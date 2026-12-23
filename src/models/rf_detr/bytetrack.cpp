@@ -18,7 +18,9 @@ Box box(const Track &t) {
     return {x - w / 2, y - h / 2, x + w / 2, y + h / 2};
 }
 
-double square(double x) { return x * x; }
+double square(double x) {
+    return x * x;
+}
 
 // ByteTrack's Kalman covariance splits into independent (position, velocity) blocks.
 void predict(Track &t, bool lost) {
@@ -65,8 +67,8 @@ double iou(const Box &a, const Box &b) {
 }
 
 // Rectangular Hungarian assignment with one dummy column per detection at the cost limit.
-void associate(const std::vector<Track *> &pool, std::vector<const imaging_detection *> &detections,
-               double limit, bool fuse, int frame) {
+void associate(const std::vector<Track *> &pool, std::vector<const imaging_detection *> &detections, double limit,
+               bool fuse, int frame) {
     if (pool.empty() || detections.empty()) return;
     int n = int(detections.size()), m = int(pool.size()) + n;
     std::vector<double> cost(size_t(n) * pool.size());
@@ -74,8 +76,8 @@ void associate(const std::vector<Track *> &pool, std::vector<const imaging_detec
         const auto &d = *detections[i];
         Box b{double(d.x0), double(d.y0), double(d.x1), double(d.y1)};
         for (size_t j = 0; j < pool.size(); ++j)
-            cost[i * pool.size() + j] = pool[j]->label == d.class_id ?
-                1 - iou(box(*pool[j]), b) * (fuse ? d.score : 1) : 1;
+            cost[i * pool.size() + j] =
+                pool[j]->label == d.class_id ? 1 - iou(box(*pool[j]), b) * (fuse ? d.score : 1) : 1;
     }
     std::vector<double> u(n + 1), v(m + 1), slack(m + 1);
     std::vector<int> row(m + 1), previous(m + 1);
@@ -93,8 +95,7 @@ void associate(const std::vector<Track *> &pool, std::vector<const imaging_detec
             double delta = 2;
             for (int j = 1; j <= m; ++j) {
                 if (used[j]) continue;
-                double c = j <= m - n ? cost[(r - 1) * pool.size() + j - 1] :
-                           (j == m - n + r ? limit : 1);
+                double c = j <= m - n ? cost[(r - 1) * pool.size() + j - 1] : (j == m - n + r ? limit : 1);
                 double reduced = c - u[r] - v[j];
                 if (reduced < slack[j]) {
                     slack[j] = reduced;
@@ -109,7 +110,8 @@ void associate(const std::vector<Track *> &pool, std::vector<const imaging_detec
                 if (used[j]) {
                     u[row[j]] += delta;
                     v[j] -= delta;
-                } else slack[j] -= delta;
+                } else
+                    slack[j] -= delta;
             }
             col = next;
         } while (row[col]);
@@ -140,15 +142,18 @@ void Tracker::update(const imaging_detection *data, size_t count) {
     output.clear();
     std::vector<const imaging_detection *> high, low;
     for (size_t i = 0; i < count; ++i) {
-        if (data[i].score > score_threshold) high.push_back(data + i);
-        else if (data[i].score > .1f && data[i].score < score_threshold) low.push_back(data + i);
+        if (data[i].score > score_threshold)
+            high.push_back(data + i);
+        else if (data[i].score > .1f && data[i].score < score_threshold)
+            low.push_back(data + i);
     }
     std::vector<Track *> pool, pending;
     for (auto &t : tracks) {
         if (t.confirmed) {
             predict(t, t.last < frame - 1);
             pool.push_back(&t);
-        } else pending.push_back(&t);
+        } else
+            pending.push_back(&t);
     }
     associate(pool, high, .8, true, frame);
     pool.clear();

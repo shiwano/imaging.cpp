@@ -15,7 +15,7 @@ int reflect(int x, int length) {
 
 struct UpCunet : Graph {
     int scale, pad, left = 0, top = 0;
-    ggml_tensor *rgb, *output, *mask = nullptr;
+    ggml_tensor *rgb, *output = nullptr, *mask = nullptr;
     ggml_tensor *means[4]{};
     Means averages;
     std::vector<float> pixels;
@@ -23,8 +23,8 @@ struct UpCunet : Graph {
     size_t count = 0;
 
     ggml_tensor *crop(ggml_tensor *x, int n) {
-        return ggml_cont(c, ggml_view_3d(c, x, x->ne[0] - 2 * n, x->ne[1] - 2 * n, x->ne[2],
-                                         x->nb[1], x->nb[2], n * (x->nb[0] + x->nb[1])));
+        return ggml_cont(c, ggml_view_3d(c, x, x->ne[0] - 2 * n, x->ne[1] - 2 * n, x->ne[2], x->nb[1], x->nb[2],
+                                         n * (x->nb[0] + x->nb[1])));
     }
 
     ggml_tensor *conv(ggml_tensor *x, const std::string &name, int out, int stride = 1) {
@@ -107,13 +107,11 @@ struct UpCunet : Graph {
             auto row = image.data + reflect(top + y - pad, image.height) * image.stride;
             for (int x = 0; x < cols; ++x) {
                 auto p = row + reflect(left + x - pad, image.width) * channels;
-                for (int k = 0; k < 3; ++k)
-                    pixels[(k * rows + y) * cols + x] = p[channels == 1 ? 0 : k] / 255.f;
+                for (int k = 0; k < 3; ++k) pixels[(k * rows + y) * cols + x] = p[channels == 1 ? 0 : k] / 255.f;
             }
         }
         ggml_backend_tensor_set(rgb, pixels.data(), 0, ggml_nbytes(rgb));
-        for (int i = 0; i < w; ++i)
-            ggml_backend_tensor_set(means[i], averages[i].data(), 0, ggml_nbytes(means[i]));
+        for (int i = 0; i < w; ++i) ggml_backend_tensor_set(means[i], averages[i].data(), 0, ggml_nbytes(means[i]));
         if (!mask) return;
 
         // Count each SE feature once, including the outer halo of the full image.
@@ -121,14 +119,13 @@ struct UpCunet : Graph {
         auto range = [&](int start, int size, int length, int features) {
             int margin = (features - size / divisor) / 2;
             int end = start + size >= length ? features - (start + size - ((length + 1) & ~1)) / divisor
-                                            : margin + size / divisor;
+                                             : margin + size / divisor;
             return std::pair<int, int>{start ? margin : 0, end};
         };
         auto [x0, x1] = range(left, width, image.width, mask->ne[0]);
         auto [y0, y1] = range(top, height, image.height, mask->ne[1]);
         std::vector<float> weights(ggml_nelements(mask));
-        for (int y = y0; y < y1; ++y)
-            std::fill_n(weights.data() + y * mask->ne[0] + x0, x1 - x0, 1.f);
+        for (int y = y0; y < y1; ++y) std::fill_n(weights.data() + y * mask->ne[0] + x0, x1 - x0, 1.f);
         count += (x1 - x0) * (y1 - y0);
         ggml_backend_tensor_set(mask, weights.data(), 0, ggml_nbytes(mask));
     }

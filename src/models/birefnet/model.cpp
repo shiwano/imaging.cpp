@@ -103,8 +103,7 @@ struct BiRefNet : imaging::SwinGraph {
         auto padded = imaging::rows(c, ggml_pad_ext(c, x, 0, 0, 1, 2, 1, 2, 0, 0));
         auto y = deform(x, padded, prefix + "aspp1", 1);
         int branch = 0;
-        for (int k : {1, 3, 7})
-            y = append(y, deform(x, padded, prefix + "branch." + to_string(branch++), k));
+        for (int k : {1, 3, 7}) y = append(y, deform(x, padded, prefix + "branch." + to_string(branch++), k));
         auto avg = ggml_mean(c, ggml_reshape_2d(c, imaging::planar(c, x), n * n, 64));
         avg = conv(ggml_reshape_3d(c, avg, 64, 1, 1), prefix + "gap.1", 256, 1, false);
         avg = ggml_relu(c, bn(avg, prefix + "gap.2"));
@@ -149,7 +148,8 @@ struct BiRefNet : imaging::SwinGraph {
         auto weight = model.matrix("conv_out1.0.weight", 1, 1, dim + dim / 4, 1);
         auto project = [&](T feature, int first) {
             auto part = ggml_view_1d(c, weight, feature->ne[0], weight->nb[2] * first);
-            return ggml_reshape_3d(c, ggml_mul_mat(c, part, imaging::rows(c, feature)), 1, feature->ne[1], feature->ne[2]);
+            return ggml_reshape_3d(c, ggml_mul_mat(c, part, imaging::rows(c, feature)), 1, feature->ne[1],
+                                   feature->ne[2]);
         };
         auto coarse = resize(project(x, 0), size);
         auto detail = project(patches(size, 1, dim / 4), dim);

@@ -61,9 +61,7 @@ struct Refiner : Graph {
         return t;
     }
 
-    T linear(T x, const string &name, int out) {
-        return imaging::linear(c, model, x, "refiner." + name, out);
-    }
+    T linear(T x, const string &name, int out) { return imaging::linear(c, model, x, "refiner." + name, out); }
 
     T conv(T x, T neighbors, const string &name) {
         int channels = x->ne[0], n = x->ne[1];
@@ -78,10 +76,10 @@ struct Refiner : Graph {
             pieces.push_back(linear(ggml_reshape_2d(c, patches, 27 * channels, count), name, channels));
         }
         while (pieces.size() > 1) {
-            size_t n = pieces.size();
-            for (size_t i = 0; i < n; i += 2)
-                pieces[i / 2] = i + 1 < n ? ggml_concat(c, pieces[i], pieces[i + 1], 1) : pieces[i];
-            pieces.resize((n + 1) / 2);
+            size_t piece_count = pieces.size();
+            for (size_t i = 0; i < piece_count; i += 2)
+                pieces[i / 2] = i + 1 < piece_count ? ggml_concat(c, pieces[i], pieces[i + 1], 1) : pieces[i];
+            pieces.resize((piece_count + 1) / 2);
         }
         return pieces.front();
     }

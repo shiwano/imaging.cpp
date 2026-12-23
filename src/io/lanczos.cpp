@@ -10,8 +10,7 @@ std::vector<uint8_t> rgb8(const imaging_image &image) {
     for (int y = 0; y < image.height; ++y) {
         auto row = image.data + y * image.stride;
         for (int x = 0; x < image.width; ++x)
-            for (int k = 0; k < 3; ++k)
-                *dst++ = row[x * channels + (channels == 1 ? 0 : k)];
+            for (int k = 0; k < 3; ++k) *dst++ = row[x * channels + (channels == 1 ? 0 : k)];
     }
     return pixels;
 }
@@ -23,8 +22,9 @@ double sinc(double x) {
 }
 
 // Match Pillow's 8-bit rounding between the two separable passes.
-template<int channels, int radius>
-std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count, int size, bool vertical, int crop = 0) {
+template <int channels, int radius>
+std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count, int size, bool vertical,
+                          int crop = 0) {
     int output = crop ? crop : size;
     if (length == output && length == size) return src;
     constexpr int unit = 1 << 22;
@@ -50,6 +50,7 @@ std::vector<uint8_t> pass(const std::vector<uint8_t> &src, int length, int count
             sum += weights.back();
         }
         std::vector<int> coeff;
+        coeff.reserve(weights.size());
         for (double v : weights) coeff.push_back(int(std::round(unit * v / sum)));
         for (int j = 0; j < count; ++j) {
             auto p = src.data() + j * (vertical ? channels : length * channels) + step * first;

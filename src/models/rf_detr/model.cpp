@@ -67,8 +67,7 @@ struct Nano : DINOv2 {
     }
 
     Tensor predict(Tensor x, const string &base) {
-        for (int i = 0; i < 2; ++i)
-            x = ggml_relu(c, linear(c, model, x, base + std::to_string(i), 256));
+        for (int i = 0; i < 2; ++i) x = ggml_relu(c, linear(c, model, x, base + std::to_string(i), 256));
         return linear(c, model, x, base + "2", 4);
     }
 
@@ -101,7 +100,8 @@ struct Nano : DINOv2 {
             auto y = linear(c, model, input, base + name, 256);
             return ggml_permute(c, ggml_reshape_3d(c, y, 32, 8, 300), 0, 2, 1, 3);
         };
-        auto y = scaled_dot_product_attention(c, heads(query, "q"), heads(query, "k"), heads(x, "v"), 1.f / std::sqrt(32.f));
+        auto y =
+            scaled_dot_product_attention(c, heads(query, "q"), heads(query, "k"), heads(x, "v"), 1.f / std::sqrt(32.f));
         y = ggml_cont_2d(c, ggml_permute(c, y, 0, 2, 1, 3), 256, 300);
         return linear(c, model, y, base + "out_proj", 256);
     }
@@ -170,9 +170,7 @@ struct Nano : DINOv2 {
         }
     }
 
-    void configure(const Weights &, const imaging_request &request) override {
-        threshold = request.score_threshold;
-    }
+    void configure(const Weights &, const imaging_request &request) override { threshold = request.score_threshold; }
 
     void populate(const Weights &, const imaging_image &image) override {
         auto pixels = bilinear_rgb(rgb8(image), width, height, 384);
@@ -183,8 +181,7 @@ struct Nano : DINOv2 {
                 input[k * 384 * 384 + i] = (pixels[3 * i + k] / 255.f - mean[k]) / stddev[k];
         ggml_backend_tensor_set(rgb, input.data(), 0, ggml_nbytes(rgb));
         std::array<std::array<float, 4>, 576> grid;
-        for (int i = 0; i < 576; ++i)
-            grid[i] = {(i % 24 + 0.5f) / 24, (i / 24 + 0.5f) / 24, 0.05f, 0.05f};
+        for (int i = 0; i < 576; ++i) grid[i] = {(i % 24 + 0.5f) / 24, (i / 24 + 0.5f) / 24, 0.05f, 0.05f};
         ggml_backend_tensor_set(anchors, grid.data(), 0, sizeof(grid));
         float freq[64];
         for (int i = 0; i < 64; ++i) freq[i] = 6.283185307f / std::pow(10000.f, i / 64.f);
@@ -210,8 +207,9 @@ struct Nano : DINOv2 {
                 pos = std::clamp(pos, 0.f, float(extent));
                 return int(upper ? std::ceil(pos) : std::floor(pos));
             };
-            imaging_detection d{edge(0, width, false), edge(1, height, false), edge(0, width, true),
-                                edge(1, height, true), index % 91, scores[index]};
+            imaging_detection d{
+                edge(0, width, false), edge(1, height, false), edge(0, width, true), edge(1, height, true), index % 91,
+                scores[index]};
             if (d.x0 < d.x1 && d.y0 < d.y1) result.detections.push_back(d);
         }
     }

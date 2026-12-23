@@ -19,8 +19,9 @@ int main() {
     }
     auto original = r.points;
     moge::project(r, scale);
-    if (std::abs(r.intrinsics[0] - focal) > 1e-4f || r.intrinsics[0] != r.intrinsics[4] ||
-        r.intrinsics[2] != 48.5f || r.intrinsics[5] != 35.5f) return 1;
+    if (std::abs(r.intrinsics[0] - focal) > 1e-4f || r.intrinsics[0] != r.intrinsics[4] || r.intrinsics[2] != 48.5f ||
+        r.intrinsics[5] != 35.5f)
+        return 1;
     for (int i = 0; i < count; ++i) {
         auto p = &r.points[3 * i];
         auto n = &r.normal[3 * i];

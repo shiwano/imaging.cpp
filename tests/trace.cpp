@@ -35,8 +35,10 @@ int main(int argc, char **argv) try {
             for (int id : ids) std::cout << id << ' ';
         };
         for (int i = 3; i < argc; ++i) {
-            if (m->tokenizer) print(sam3::tokenize(*m->tokenizer, argv[i]));
-            else print(siglip::tokenize(*m->siglip, argv[i]));
+            if (m->tokenizer)
+                print(sam3::tokenize(*m->tokenizer, argv[i]));
+            else
+                print(siglip::tokenize(*m->siglip, argv[i]));
             std::cout << '\n';
         }
         return 0;
@@ -66,7 +68,8 @@ int main(int argc, char **argv) try {
     imaging_request *q;
     check(imaging_request_create_for_task("image.estimate", &image, &q));
     std::unique_ptr<imaging_request> request(q);
-    if (!std::strcmp(imaging_model_architecture(m), "moge-3-vitl")) check(imaging_request_set_int(q, "refine_steps", 0));
+    if (!std::strcmp(imaging_model_architecture(m), "moge-3-vitl"))
+        check(imaging_request_set_int(q, "refine_steps", 0));
     check(imaging_request_set_int(q, "tokens", std::stoi(argv[5])));
     const char *names[] = {"preprocess", "encoder", "points_head", "normal_head", "mask_head", "scale_head"};
     imaging_result *first;
@@ -81,12 +84,13 @@ int main(int argc, char **argv) try {
         return a.size() == b.size() && !std::memcmp(a.data(), b.data(), a.size() * sizeof(a[0]));
     };
     require(same(saved->depth, repeat->depth) && same(saved->normal, repeat->normal) &&
-            same(saved->mask, repeat->mask) && same(saved->points, repeat->points) &&
-            same(saved->intrinsics, repeat->intrinsics), "repeat mismatch");
+                same(saved->mask, repeat->mask) && same(saved->points, repeat->points) &&
+                same(saved->intrinsics, repeat->intrinsics),
+            "repeat mismatch");
     auto dump = [](const char *name, const auto &values) {
         std::ofstream output(std::string(name) + ".bin", std::ios::binary);
-        require(bool(output.write(reinterpret_cast<const char *>(values.data()),
-                                  values.size() * sizeof(values[0]))), name);
+        require(bool(output.write(reinterpret_cast<const char *>(values.data()), values.size() * sizeof(values[0]))),
+                name);
     };
     dump("depth", first->depth);
     dump("points", first->points);

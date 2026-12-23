@@ -114,7 +114,8 @@ struct IFNet : Graph {
     void configure(const Weights &, const imaging_request &request) override {
         auto &f = request.chunks.back();
         auto offset = (f.count - 1) * f.frame_stride;
-        auto pixels = imaging::planar_rgb({f.data + offset, f.size - offset, f.row_stride, width, height, IMAGING_RGB8});
+        auto pixels =
+            imaging::planar_rgb({f.data + offset, f.size - offset, f.row_stride, width, height, IMAGING_RGB8});
         ggml_backend_tensor_set(second, pixels.data(), 0, ggml_nbytes(second));
     }
 

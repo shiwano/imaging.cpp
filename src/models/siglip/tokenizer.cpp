@@ -14,11 +14,10 @@ size_t character_size(const std::string &s, size_t i) {
     auto byte = static_cast<unsigned char>(s[i]);
     if (byte < 128) return 1;
     size_t n = byte < 224 ? 2 : byte < 240 ? 3 : 4;
-    if (byte < 194 || byte > 244 || s.size() - i < n)
-        throw std::invalid_argument("invalid UTF-8");
+    if (byte < 194 || byte > 244 || s.size() - i < n) throw std::invalid_argument("invalid UTF-8");
     auto second = static_cast<unsigned char>(s[i + 1]);
-    if ((byte == 224 && second < 160) || (byte == 237 && second >= 160) ||
-        (byte == 240 && second < 144) || (byte == 244 && second >= 144))
+    if ((byte == 224 && second < 160) || (byte == 237 && second >= 160) || (byte == 240 && second < 144) ||
+        (byte == 244 && second >= 144))
         throw std::invalid_argument("invalid UTF-8");
     for (size_t j = 1; j < n; ++j)
         if ((s[i + j] & 192) != 128) throw std::invalid_argument("invalid UTF-8");
@@ -27,7 +26,10 @@ size_t character_size(const std::string &s, size_t i) {
 
 void merge(const Config &cfg, const std::vector<int> &ids, std::vector<int> &out) {
     if (ids.empty()) return;
-    struct Node { int id; size_t prev, next; };
+    struct Node {
+        int id;
+        size_t prev, next;
+    };
     std::vector<Node> nodes;
     nodes.reserve(ids.size());
     using Candidate = std::pair<int, size_t>;
@@ -63,7 +65,8 @@ void load_tokenizer(Config &cfg, const gguf_context *file) {
     auto array = [&](const char *name, gguf_type type) {
         auto key = gguf_find_key(file, name);
         if (key < 0 || gguf_get_kv_type(file, key) != GGUF_TYPE_ARRAY || gguf_get_arr_type(file, key) != type ||
-            !gguf_get_arr_n(file, key)) throw std::runtime_error(std::string("invalid ") + name);
+            !gguf_get_arr_n(file, key))
+            throw std::runtime_error(std::string("invalid ") + name);
         return key;
     };
     auto vocab = array("tokenizer.ggml.tokens", GGUF_TYPE_STRING);
@@ -138,8 +141,10 @@ std::array<int32_t, 64> tokenize(const Config &cfg, const std::string &text) {
         i += s.size();
         if (s == " ") s = "\xe2\x96\x81";
         auto it = cfg.symbols.find(s);
-        if (it != cfg.symbols.end()) ids.push_back(it->second);
-        else for (unsigned char byte : s) ids.push_back(cfg.bytes[byte]);
+        if (it != cfg.symbols.end())
+            ids.push_back(it->second);
+        else
+            for (unsigned char byte : s) ids.push_back(cfg.bytes[byte]);
     }
     merge(cfg, ids, out);
     std::array<int32_t, 64> result{};

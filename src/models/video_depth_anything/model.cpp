@@ -38,8 +38,7 @@ struct Stage : DPT {
 
 struct Encoder : Stage {
     std::array<Tensor, 4> levels;
-    Encoder(const Weights &m, int cols, int rows)
-        : Stage(m, 14 * cols, 14 * rows, cols, rows, 384, "pretrained.") {
+    Encoder(const Weights &m, int cols, int rows) : Stage(m, 14 * cols, 14 * rows, cols, rows, 384, "pretrained.") {
         // Keep the interpolated positions alive across all frames in this window.
         ggml_set_output(position);
         auto x = embed("pretrained.", rgb);
@@ -110,7 +109,8 @@ struct Temporal : Stage {
                 auto z = linear(c, model, y, name + part, channels, false);
                 return ggml_permute(c, ggml_reshape_4d(c, z, head, 8, window, pixels), 0, 2, 1, 3);
             };
-            auto a = scaled_dot_product_attention(c, project("to_q"), project("to_k"), project("to_v"), 1.f / std::sqrt(float(head)));
+            auto a = scaled_dot_product_attention(c, project("to_q"), project("to_k"), project("to_v"),
+                                                  1.f / std::sqrt(float(head)));
             a = ggml_cont_2d(c, ggml_permute(c, a, 0, 2, 1, 3), channels, pixels * window);
             x = ggml_add(c, x, linear(c, model, a, name + "to_out.0", channels));
         }
@@ -159,8 +159,8 @@ std::pair<float, float> fit(const Buffer &current, const float *reference, size_
 }
 
 void validate(const Weights &m) {
-    Encoder(m, 4, 4);
-    Temporal(m, 4, 4);
+    (void)Encoder(m, 4, 4);
+    (void)Temporal(m, 4, 4);
     Decoder(m, 4, 4, 56, 56);
 }
 
@@ -188,8 +188,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     // Two anchors and the first blend frame (weight zero) add no new output.
     size_t windows = 1 + (count > 3 ? (count - 4) / step : 0);
     size_t total = count + windows, progress = 0;
-    for (size_t k = 0; k < windows; ++k)
-        total += std::min<size_t>(window, count - k * step) - (k ? 1 : 0);
+    for (size_t k = 0; k < windows; ++k) total += std::min<size_t>(window, count - k * step) - (k ? 1 : 0);
     for (size_t k = 0; k < windows; ++k) {
         size_t start = k * step;
         size_t length = std::min<size_t>(window, count - start);
@@ -209,8 +208,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
                 }
             }
         }
-        for (size_t i = std::max(length, first); i < window; ++i)
-            features[i] = features[i - 1];
+        for (size_t i = std::max(length, first); i < window; ++i) features[i] = features[i - 1];
 
         auto temporal = std::make_unique<Temporal>(m, w, h);
         auto &time = *temporal;

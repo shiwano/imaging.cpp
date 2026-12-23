@@ -16,6 +16,20 @@ ctest --test-dir build/cpu --output-on-failure
 
 Run [the Depth Anything 3 example](models/depth_anything3.md#run) or link the [C API](api.md) into your application.
 
+## C and C++ checks
+
+Run these commands in the CPU development shell.
+
+```sh
+make format        # Apply clang-format
+make format-check  # Check formatting
+make lint          # Run clang-tidy (LINT_JOBS=4)
+make sanitize      # Run CPU tests with ASan and UBSan in build/sanitize
+```
+
+`make configure BACKEND=cpu` links `compile_commands.json` for clangd to the selected build directory.
+Set `-DIMAGING_WARNINGS_AS_ERRORS=ON` to treat compiler warnings as errors.
+
 ## GPU backends
 
 Use a separate build directory for each backend. Select the backend again at runtime with `--backend` or `imaging_options_set`.

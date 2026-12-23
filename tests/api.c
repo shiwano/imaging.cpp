@@ -3,7 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "failed: %s\n", #condition); return 1; } } while (0)
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            fprintf(stderr, "failed: %s\n", #condition);                                                               \
+            return 1;                                                                                                  \
+        }                                                                                                              \
+    } while (0)
 
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);

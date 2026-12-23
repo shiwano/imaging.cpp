@@ -43,9 +43,7 @@ struct LaMa : Graph {
         return ggml_relu(c, ggml_add(c, x, model.tensor(name + ".shift", x->ne[0])));
     }
 
-    T project(T x, const string &name, int out) {
-        return imaging::linear(c, model, x, name, out, false);
-    }
+    T project(T x, const string &name, int out) { return imaging::linear(c, model, x, name, out, false); }
 
     T spectral(T x, const string &name) {
         int a = pw / 8, b = ph / 8, f = a / 2 + 1;
@@ -161,8 +159,7 @@ struct LaMa : Graph {
         }
         auto &m = request.mask;
         mask.resize(size_t(width) * height);
-        for (int y = 0; y < height; ++y)
-            std::copy_n(m.data + y * m.stride, width, mask.data() + size_t(y) * width);
+        for (int y = 0; y < height; ++y) std::copy_n(m.data + y * m.stride, width, mask.data() + size_t(y) * width);
     }
 
     void populate(const Weights &, const imaging_image &image) override {
@@ -180,8 +177,10 @@ struct LaMa : Graph {
         for (int y = 0; y < ph; ++y)
             for (int x = 0; x < pw; ++x) {
                 int i = symmetric(y, rh) * rw + symmetric(x, rw), p = 4 * (y * pw + x);
-                if (holes[i]) data[p + 3] = 1;
-                else for (int k = 0; k < 3; ++k) data[p + k] = rgb[3 * i + k] / 255.f;
+                if (holes[i])
+                    data[p + 3] = 1;
+                else
+                    for (int k = 0; k < 3; ++k) data[p + k] = rgb[3 * i + k] / 255.f;
             }
         ggml_backend_tensor_set(input, data.data(), 0, ggml_nbytes(input));
     }

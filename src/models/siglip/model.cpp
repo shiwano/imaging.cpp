@@ -57,8 +57,7 @@ struct Siglip : imaging::Transformer {
         std::vector<float> data(pixels.size());
         int area = cfg.size * cfg.size;
         for (int i = 0; i < area; ++i)
-            for (int k = 0; k < 3; ++k)
-                data[k * area + i] = pixels[3 * i + k] / 127.5f - 1.f;
+            for (int k = 0; k < 3; ++k) data[k * area + i] = pixels[3 * i + k] / 127.5f - 1.f;
         ggml_backend_tensor_set(input, data.data(), 0, ggml_nbytes(input));
     }
 

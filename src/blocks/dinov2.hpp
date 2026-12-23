@@ -18,7 +18,8 @@ struct DINOv2 : Graph {
     DINOv2(const Weights &m, int width, int height, int dim)
         : Graph(m, width, height, 0, 0), dim(dim), rgb(nullptr), position(nullptr) {}
 
-    DINOv2(const Weights &m, int width, int height, int cols, int rows, int dim, const string &prefix, bool resized = false)
+    DINOv2(const Weights &m, int width, int height, int cols, int rows, int dim, const string &prefix,
+           bool resized = false)
         : Graph(m, width, height, cols, rows), dim(dim) {
         rgb = ggml_new_tensor_3d(c, GGML_TYPE_F32, resized ? 14 * w : width, resized ? 14 * h : height, 3);
         position = ggml_new_tensor_2d(c, GGML_TYPE_F32, dim, w * h + 1);
@@ -46,17 +47,17 @@ struct DINOv2 : Graph {
         return ggml_interpolate(c, x, width, height, x->ne[2], 1, mode);
     }
 
-    Tensor norm(Tensor x, const string &name, float eps = 1e-6f) {
-        return layer_norm(c, model, x, name, eps);
-    }
+    Tensor norm(Tensor x, const string &name, float eps = 1e-6f) { return layer_norm(c, model, x, name, eps); }
 
     using Positions = std::array<Tensor, 2>;
 
     Tensor rotate(Tensor x, Positions pos) {
         auto heads = ggml_permute(c, x, 0, 2, 1, 3);
         auto axis = [&](int i) {
-            auto part = ggml_view_3d(c, heads, 32, heads->ne[1], heads->ne[2], heads->nb[1], heads->nb[2], i * 32 * sizeof(float));
-            return ggml_rope_ext(c, ggml_cont(c, part), pos[i], nullptr, 32, GGML_ROPE_TYPE_NEOX, 0, 100, 1, 0, 1, 0, 0);
+            auto part = ggml_view_3d(c, heads, 32, heads->ne[1], heads->ne[2], heads->nb[1], heads->nb[2],
+                                     i * 32 * sizeof(float));
+            return ggml_rope_ext(c, ggml_cont(c, part), pos[i], nullptr, 32, GGML_ROPE_TYPE_NEOX, 0, 100, 1, 0, 1, 0,
+                                 0);
         };
         return ggml_permute(c, ggml_concat(c, axis(0), axis(1), 0), 0, 2, 1, 3);
     }
@@ -65,7 +66,8 @@ struct DINOv2 : Graph {
         int count = x->ne[1], batch = x->ne[2];
         auto qkv = linear(c, model, x, name + ".qkv", 3 * dim);
         auto head = [&](int index) {
-            return ggml_view_4d(c, qkv, 64, count, dim / 64, batch, qkv->nb[1], 64 * sizeof(float), qkv->nb[2], index * dim * sizeof(float));
+            return ggml_view_4d(c, qkv, 64, count, dim / 64, batch, qkv->nb[1], 64 * sizeof(float), qkv->nb[2],
+                                index * dim * sizeof(float));
         };
         auto q = head(0), k = head(1);
         if (pos[0]) {
@@ -86,8 +88,8 @@ struct DINOv2 : Graph {
         auto block = base + "blocks." + std::to_string(i) + ".";
         auto a = attention(norm(x, block + "norm1"), block + "attn", pos);
         x = ggml_add(c, x, ggml_mul(c, a, model.tensor(block + "ls1.gamma", dim)));
-        auto b = feed_forward(c, model, norm(x, block + "norm2"), block + "mlp.fc1", block + "mlp.fc2",
-                              4 * dim, ggml_gelu_erf);
+        auto b = feed_forward(c, model, norm(x, block + "norm2"), block + "mlp.fc1", block + "mlp.fc2", 4 * dim,
+                              ggml_gelu_erf);
         x = ggml_add(c, x, ggml_mul(c, b, model.tensor(block + "ls2.gamma", dim)));
         return x;
     }
@@ -103,7 +105,8 @@ struct DINOv2 : Graph {
         y = ggml_cont(c, ggml_permute(c, y, 1, 0, 2, 3));
         y = ggml_reshape_4d(c, y, stride * out, stride, width, height);
         y = ggml_cont(c, ggml_permute(c, y, 0, 2, 1, 3));
-        return ggml_add(c, ggml_reshape_3d(c, y, out, stride * width, stride * height), model.tensor(name + ".bias", out));
+        return ggml_add(c, ggml_reshape_3d(c, y, out, stride * width, stride * height),
+                        model.tensor(name + ".bias", out));
     }
 };
 }

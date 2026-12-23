@@ -27,11 +27,12 @@ struct SwinGraph : Graph {
         return ggml_reshape_4d(c, y, out, x->ne[1], x->ne[2], x->ne[3]);
     }
 
-    T norm(T x, const string &name) {
-        return layer_norm(c, model, x, name, 1e-5f);
-    }
+    T norm(T x, const string &name) { return layer_norm(c, model, x, name, 1e-5f); }
 
-    struct Windows { T order, inverse, mask; int count, area; };
+    struct Windows {
+        T order, inverse, mask;
+        int count, area;
+    };
 
     Windows windows(int n, int shift, int batch, int window) {
         int side = (n + window - 1) / window, padded = window * side, count = side * side;
@@ -69,8 +70,8 @@ struct SwinGraph : Graph {
         y = ggml_get_rows(c, y, win.order);
         auto qkv = linear(y, name + ".attn.qkv", dim * 3);
         auto head = [&](int i) {
-            return ggml_view_4d(c, qkv, 32, area, heads, win.count, qkv->nb[1], 32 * sizeof(float),
-                                area * qkv->nb[1], i * dim * sizeof(float));
+            return ggml_view_4d(c, qkv, 32, area, heads, win.count, qkv->nb[1], 32 * sizeof(float), area * qkv->nb[1],
+                                i * dim * sizeof(float));
         };
         auto scores = ggml_scale(c, ggml_mul_mat(c, head(1), head(0)), 1.f / std::sqrt(32.f));
         scores = ggml_add(c, scores, model.tensor(name + ".attn.bias", area, area, heads));
@@ -91,8 +92,7 @@ struct SwinGraph : Graph {
         for (int b = 0; b < batch; ++b)
             for (int y = 0; y < n; ++y)
                 for (int u = 0; u < n; ++u)
-                    for (int j = 0; j < 4; ++j)
-                        idx.push_back(((b * 2 * n + 2 * y + j % 2) * 2 * n + 2 * u + j / 2));
+                    for (int j = 0; j < 4; ++j) idx.push_back(((b * 2 * n + 2 * y + j % 2) * 2 * n + 2 * u + j / 2));
         auto joined = ggml_reshape_4d(c, ggml_get_rows(c, rows(c, x), order), d * 4, n, n, batch);
         return linear(norm(joined, name + ".norm"), name + ".reduction", d * 2, false);
     }
@@ -117,8 +117,7 @@ struct SwinGraph : Graph {
     void upload_rgb(T rgb, const std::vector<uint8_t> &resized) {
         std::vector<float> data(resized.size());
         constexpr float mean[] = {0.485f, 0.456f, 0.406f}, sd[] = {0.229f, 0.224f, 0.225f};
-        for (size_t i = 0; i < data.size(); ++i)
-            data[i] = (resized[i] / 255.f - mean[i % 3]) / sd[i % 3];
+        for (size_t i = 0; i < data.size(); ++i) data[i] = (resized[i] / 255.f - mean[i % 3]) / sd[i % 3];
         ggml_backend_tensor_set(rgb, data.data(), 0, ggml_nbytes(rgb));
     }
 

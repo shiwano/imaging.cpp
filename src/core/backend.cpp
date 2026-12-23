@@ -48,42 +48,73 @@ void configure_backend(imaging_session &s) {
     }
 }
 
-void imaging_session::prepare(int width, int height, int cols, int rows,
-                              decltype(&ggml_backend_supports_op) supports) {
-    if (plan && plan->width == width && plan->height == height && plan->w == cols && plan->h == rows)
-        return;
+void imaging_session::prepare(int width, int height, int cols, int rows, decltype(&ggml_backend_supports_op) supports) {
+    if (plan && plan->width == width && plan->height == height && plan->w == cols && plan->h == rows) return;
 
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
-        case Family::VideoDepthAnything: throw std::logic_error("expected staged video depth inference");
-        case Family::RAFT: next = raft::build(weights, width, height); break;
-        case Family::RIFE: next = rife::build(weights, width, height); break;
-        case Family::TransNetV2: next = transnetv2::build(weights); break;
-        case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
-        case Family::Anyline: next = anyline::build(weights, width, height); break;
-        case Family::SAM3: next = sam3::build(weights, width, height, cols, sam3_cache, rows != 0); break;
-        case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture != "sam-vit-base",
-                                            rows, sam_history.get()); break;
-        case Family::LaMa: next = lama::build(weights, width, height); break;
-        case Family::DINOv2: next = dinov2::build(weights, width, height); break;
-        case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
-        case Family::MoGe: next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl"); break;
-        case Family::DepthAnything3:
-            next = depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
-            break;
-        case Family::NAFNetSIDD:
-        case Family::NAFNetGoPro: {
-            bool cuda = !std::strcmp(options.backend, "CUDA");
-            next = nafnet::build(weights, width, height, model->family, model->channels, cuda);
-            if (cuda) nafnet::check_memory(*this, next->graph);
-            break;
-        }
-        case Family::RealCUGAN: next = real_cugan::build(weights, width, height, model->sr.scale, cols); break;
-        case Family::RealESRGAN: next = realesrgan::build(weights, width, height, model->sr); break;
-        case Family::BiRefNet: next = birefnet::build(weights, width, height, cols, model->architecture); break;
-        case Family::ViTMatte: next = vitmatte::build(weights, width, height, cols); break;
-        case Family::BEN2: next = ben2::build(weights, width, height, cols); break;
+    case Family::VideoDepthAnything:
+        throw std::logic_error("expected staged video depth inference");
+    case Family::RAFT:
+        next = raft::build(weights, width, height);
+        break;
+    case Family::RIFE:
+        next = rife::build(weights, width, height);
+        break;
+    case Family::TransNetV2:
+        next = transnetv2::build(weights);
+        break;
+    case Family::RFDetr:
+        next = rf_detr::build(weights, width, height);
+        break;
+    case Family::Anyline:
+        next = anyline::build(weights, width, height);
+        break;
+    case Family::SAM3:
+        next = sam3::build(weights, width, height, cols, sam3_cache, rows != 0);
+        break;
+    case Family::SAM:
+        next = sam::build(weights, width, height, cols, model->architecture != "sam-vit-base", rows, sam_history.get());
+        break;
+    case Family::LaMa:
+        next = lama::build(weights, width, height);
+        break;
+    case Family::DINOv2:
+        next = dinov2::build(weights, width, height);
+        break;
+    case Family::SigLIP:
+        next = siglip::build(weights, *model->siglip, width, height);
+        break;
+    case Family::MoGe:
+        next = moge::build(weights, width, height, cols, rows, model->architecture == "moge-3-vitl");
+        break;
+    case Family::DepthAnything3:
+        next =
+            depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
+        break;
+    case Family::NAFNetSIDD:
+    case Family::NAFNetGoPro: {
+        bool cuda = !std::strcmp(options.backend, "CUDA");
+        next = nafnet::build(weights, width, height, model->family, model->channels, cuda);
+        if (cuda) nafnet::check_memory(*this, next->graph);
+        break;
+    }
+    case Family::RealCUGAN:
+        next = real_cugan::build(weights, width, height, model->sr.scale, cols);
+        break;
+    case Family::RealESRGAN:
+        next = realesrgan::build(weights, width, height, model->sr);
+        break;
+    case Family::BiRefNet:
+        next = birefnet::build(weights, width, height, cols, model->architecture);
+        break;
+    case Family::ViTMatte:
+        next = vitmatte::build(weights, width, height, cols);
+        break;
+    case Family::BEN2:
+        next = ben2::build(weights, width, height, cols);
+        break;
     }
     install(std::move(next), supports);
 }
@@ -169,7 +200,8 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::VideoEstimate) return video_depth_anything::run(*this, request, result);
     if (request.task == Task::DetectShots) return transnetv2::run(*this, request, result);
     if (request.task == Task::Inpaint) return lama::run(*this, request, result);
-    if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed || request.task == Task::TextEmbed) {
+    if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed ||
+        request.task == Task::TextEmbed) {
         int prompts = 0;
         if (model->family == Family::SAM3) {
             if (request.text.empty() || !request.points.empty() || request.box[2])
@@ -251,16 +283,17 @@ struct GraphProgress {
     size_t tile, total;
     int nodes, completed = 0;
 
-    float fraction(float stage) const {
-        return (tile + stage) / total;
-    }
+    float fraction(float stage) const { return (tile + stage) / total; }
 
     static bool abort(void *data) {
         auto &p = *static_cast<GraphProgress *>(data);
         auto &r = p.request;
         if (r.cancelled.load(std::memory_order_relaxed)) return true;
-        if (p.total && r.progress && ++p.completed < p.nodes && p.completed % 16 == 0)
-            r.progress(p.fraction(.1f + .8f * p.completed / p.nodes), r.progress_data);
+        if (p.total && r.progress) {
+            ++p.completed;
+            if (p.completed < p.nodes && p.completed % 16 == 0)
+                r.progress(p.fraction(.1f + .8f * p.completed / p.nodes), r.progress_data);
+        }
         return r.cancelled.load(std::memory_order_relaxed);
     }
 };
@@ -290,7 +323,9 @@ void imaging_session::compute(const imaging_request &request, const imaging_imag
         if (status == GGML_STATUS_ABORTED) throw Cancelled{};
         if (status != GGML_STATUS_SUCCESS) throw std::runtime_error("graph execution failed");
     }
-    if (total) request.report(progress.fraction(.9f));
-    else request.check_cancelled();
+    if (total)
+        request.report(progress.fraction(.9f));
+    else
+        request.check_cancelled();
     plan->read(result);
 }

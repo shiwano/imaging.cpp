@@ -115,9 +115,13 @@ IMAGING_API void imaging_model_free(imaging_model *model);
 IMAGING_API imaging_options *imaging_options_create(void);
 IMAGING_API void imaging_options_free(imaging_options *options);
 IMAGING_API imaging_status imaging_options_set(imaging_options *options, const char *key, const char *value);
-IMAGING_API imaging_status imaging_session_create(const imaging_model *model, const imaging_options *options, imaging_session **out);
-IMAGING_API imaging_status imaging_session_set_track_params(imaging_session *session, float score_threshold, int max_lost_frames);
-IMAGING_API imaging_status imaging_session_update_tracks(imaging_session *session, const imaging_detection *data, size_t count, const imaging_track **tracks, size_t *track_count);
+IMAGING_API imaging_status imaging_session_create(const imaging_model *model, const imaging_options *options,
+                                                  imaging_session **out);
+IMAGING_API imaging_status imaging_session_set_track_params(imaging_session *session, float score_threshold,
+                                                            int max_lost_frames);
+IMAGING_API imaging_status imaging_session_update_tracks(imaging_session *session, const imaging_detection *data,
+                                                         size_t count, const imaging_track **tracks,
+                                                         size_t *track_count);
 IMAGING_API imaging_status imaging_session_reset_tracks(imaging_session *session);
 IMAGING_API void imaging_session_free(imaging_session *session);
 IMAGING_API size_t imaging_session_memory(const imaging_session *session);
@@ -125,32 +129,43 @@ IMAGING_API size_t imaging_session_weight_memory(const imaging_session *session)
 IMAGING_API size_t imaging_session_workspace_memory(const imaging_session *session);
 IMAGING_API imaging_status imaging_trim_pools(imaging_session *session);
 IMAGING_API imaging_status imaging_device_memory(const imaging_session *session, size_t *available, size_t *total);
-IMAGING_API imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out);
-IMAGING_API imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size, imaging_request **out);
-IMAGING_API imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image, imaging_request **out);
+IMAGING_API imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks,
+                                                             size_t count, imaging_request **out);
+IMAGING_API imaging_status imaging_request_create_for_text(const char *task, const char *text, size_t size,
+                                                           imaging_request **out);
+IMAGING_API imaging_status imaging_request_create_for_task(const char *task, const imaging_image *image,
+                                                           imaging_request **out);
 IMAGING_API imaging_status imaging_request_set_text(imaging_request *request, const char *text, size_t size);
 IMAGING_API imaging_status imaging_request_set_score_threshold(imaging_request *request, float threshold);
 IMAGING_API imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value);
 IMAGING_API imaging_status imaging_request_add_point(imaging_request *request, int x, int y, int foreground);
 IMAGING_API imaging_status imaging_request_set_box(imaging_request *request, int x0, int y0, int x1, int y1);
 IMAGING_API imaging_status imaging_request_set_mask(imaging_request *request, const imaging_image *mask);
-IMAGING_API imaging_status imaging_request_set_progress_callback(imaging_request *request, imaging_progress_callback callback, void *user_data);
+IMAGING_API imaging_status imaging_request_set_progress_callback(imaging_request *request,
+                                                                 imaging_progress_callback callback, void *user_data);
 IMAGING_API void imaging_request_cancel(imaging_request *request);
 IMAGING_API void imaging_request_reset_cancel(imaging_request *request);
 IMAGING_API void imaging_request_free(imaging_request *request);
-IMAGING_API imaging_status imaging_session_run(imaging_session *session, const imaging_request *request, imaging_result **out);
+IMAGING_API imaging_status imaging_session_run(imaging_session *session, const imaging_request *request,
+                                               imaging_result **out);
 
 IMAGING_API size_t imaging_result_count(const imaging_result *result);
 IMAGING_API const char *imaging_result_name(const imaging_result *result, size_t index);
-IMAGING_API imaging_status imaging_result_info(const imaging_result *result, const char *name, imaging_output_info *out);
+IMAGING_API imaging_status imaging_result_info(const imaging_result *result, const char *name,
+                                               imaging_output_info *out);
 IMAGING_API imaging_status imaging_result_depth_kind(const imaging_result *result, imaging_depth_kind *out);
 IMAGING_API imaging_status imaging_result_get_map(const imaging_result *result, const char *name, imaging_map *out);
-IMAGING_API imaging_status imaging_result_get_tracks(const imaging_result *result, const char *name, const imaging_mask_track **data, size_t *count);
-IMAGING_API imaging_status imaging_result_get_detections(const imaging_result *result, const char *name, const imaging_detection **data, size_t *count);
-IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data, size_t *count);
-IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale, float *logit_bias);
+IMAGING_API imaging_status imaging_result_get_tracks(const imaging_result *result, const char *name,
+                                                     const imaging_mask_track **data, size_t *count);
+IMAGING_API imaging_status imaging_result_get_detections(const imaging_result *result, const char *name,
+                                                         const imaging_detection **data, size_t *count);
+IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data,
+                                                     size_t *count);
+IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale,
+                                                           float *logit_bias);
 IMAGING_API imaging_status imaging_result_get_image(const imaging_result *result, const char *name, imaging_image *out);
-IMAGING_API imaging_status imaging_result_get_matrix(const imaging_result *result, const char *name, imaging_matrix *out);
+IMAGING_API imaging_status imaging_result_get_matrix(const imaging_result *result, const char *name,
+                                                     imaging_matrix *out);
 IMAGING_API void imaging_result_free(imaging_result *result);
 
 #ifdef __cplusplus

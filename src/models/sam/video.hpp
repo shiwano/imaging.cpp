@@ -8,7 +8,7 @@ namespace sam {
 struct Video : imaging::ViTDet {
     using ViTDet::ViTDet;
     History *history = nullptr;
-    T positions, memories, pointers, distances, new_memory, new_pointer, visible;
+    T positions{}, memories{}, pointers{}, distances{}, new_memory{}, new_pointer{}, visible{};
 
     int pointer_count() const { return h - 1; }
     int memory_count() const { return std::min(7, pointer_count()); }
@@ -41,7 +41,8 @@ struct Video : imaging::ViTDet {
         auto temporal = model.tensor("maskmem_tpos_enc", 64, 1, 1, 7);
         auto offsets = ggml_view_3d(c, temporal, 64, 1, 1, temporal->nb[1], temporal->nb[2], 6 * temporal->nb[3]);
         for (int i = 1; i < n; ++i) {
-            auto t = ggml_view_3d(c, temporal, 64, 1, 1, temporal->nb[1], temporal->nb[2], (n - i - 1) * temporal->nb[3]);
+            auto t =
+                ggml_view_3d(c, temporal, 64, 1, 1, temporal->nb[1], temporal->nb[2], (n - i - 1) * temporal->nb[3]);
             offsets = ggml_concat(c, offsets, t, 2);
         }
         auto keys = ggml_add(c, ggml_add(c, memories, model.tensor("memory_pe", 64, 4096)), offsets);
@@ -56,8 +57,8 @@ struct Video : imaging::ViTDet {
             x = ggml_add(c, x, attend(y, y, y, layer + ".self_attn", 4096));
             y = norm(x, layer + ".norm2", 1e-5f);
             x = ggml_add(c, x, attend(y, keys, values, layer + ".cross_attn_image", n * 4096));
-            y = imaging::feed_forward(c, model, norm(x, layer + ".norm3", 1e-5f),
-                                      layer + ".linear1", layer + ".linear2", 2048, ggml_relu);
+            y = imaging::feed_forward(c, model, norm(x, layer + ".norm3", 1e-5f), layer + ".linear1",
+                                      layer + ".linear2", 2048, ggml_relu);
             x = ggml_add(c, x, y);
         }
         return norm(x, "memory_attention.norm", 1e-5f);
@@ -107,8 +108,8 @@ struct Video : imaging::ViTDet {
             auto kernel = model.matrix(layer + ".dwconv.weight", 7, 7, 1, 256);
             auto y = ggml_conv_2d_dw_direct(c, kernel, imaging::planar(c, x), 1, 1, 3, 3, 1, 1);
             y = ggml_add(c, imaging::interleaved(c, y), model.tensor(layer + ".dwconv.bias", 256));
-            y = imaging::feed_forward(c, model, norm(y, layer + ".norm"), layer + ".pwconv1",
-                                      layer + ".pwconv2", 1024, ggml_gelu_erf);
+            y = imaging::feed_forward(c, model, norm(y, layer + ".norm"), layer + ".pwconv1", layer + ".pwconv2", 1024,
+                                      ggml_gelu_erf);
             x = ggml_add(c, x, ggml_mul(c, y, model.tensor(layer + ".gamma", 256)));
         }
         x = imaging::conv1x1(c, model, x, "memory_encoder.out_proj", 64);
@@ -120,9 +121,7 @@ struct Video : imaging::ViTDet {
         return mask;
     }
 
-    static size_t slot(uint64_t frame, size_t count) {
-        return frame ? 1 + (frame - 1) % (count - 1) : 0;
-    }
+    static size_t slot(uint64_t frame, size_t count) { return frame ? 1 + (frame - 1) % (count - 1) : 0; }
 
     void load_history() {
         int n = memory_count(), p = pointer_count();

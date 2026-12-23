@@ -12,13 +12,9 @@ struct Transformer : Graph {
     using T = ggml_tensor *;
     using string = std::string;
 
-    T linear(T x, const string &name, int out) {
-        return imaging::linear(c, model, x, name, out);
-    }
+    T linear(T x, const string &name, int out) { return imaging::linear(c, model, x, name, out); }
 
-    T norm(T x, const string &name, float eps = 1e-6f) {
-        return layer_norm(c, model, x, name, eps);
-    }
+    T norm(T x, const string &name, float eps = 1e-6f) { return layer_norm(c, model, x, name, eps); }
 
     T patch_embedding(T rgb, const string &name, int patch, int dim) {
         return imaging::patch_embedding(c, model, rgb, name, dim, {patch, patch, 0});

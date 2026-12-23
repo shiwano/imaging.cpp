@@ -32,8 +32,7 @@ struct Image {
     vector<uint8_t> data;
 
     void allocate(unsigned width, unsigned height) {
-        if (!width || !height || width > 16384 || height > 16384)
-            throw runtime_error("invalid image dimensions");
+        if (!width || !height || width > 16384 || height > 16384) throw runtime_error("invalid image dimensions");
         w = width;
         h = height;
         data.resize(size_t(w) * h * 3);
@@ -84,7 +83,7 @@ Image read_image(const string &path, bool matte) {
     if (!file) throw runtime_error("cannot open " + path);
     Image img{};
     int marker = fgetc(file.get());
-    rewind(file.get());
+    if (fseek(file.get(), 0, SEEK_SET)) throw runtime_error("cannot seek " + path);
     if (marker == 0xff) {
         decode_jpeg(file.get(), img);
     } else {
@@ -107,13 +106,12 @@ void write_png(const fs::path &path, const Image &image, const uint8_t *pixels, 
     png.width = image.w;
     png.height = image.h;
     png.format = format;
-    if (!png_image_write_to_file(&png, path.string().c_str(), 0, pixels, 0, nullptr))
-        throw runtime_error(png.message);
+    if (!png_image_write_to_file(&png, path.string().c_str(), 0, pixels, 0, nullptr)) throw runtime_error(png.message);
 }
 
 void write_npy(const fs::path &path, const imaging_map &map, bool embedding = false) {
-    string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.height) +
-                    ", " + to_string(map.width) + ", " + to_string(map.channels) + "), }";
+    string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.height) + ", " +
+                    to_string(map.width) + ", " + to_string(map.channels) + "), }";
     if (embedding) header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.width) + ",), }";
     header.append(63 - (header.size() + 10) % 64, ' ');
     header += '\n';
@@ -135,8 +133,8 @@ void check(imaging_status status) {
 
 imaging_request *frame_pair(const Image &a, const Image &b, const char *task = "video.interpolate") {
     auto frame = [](const Image &img) {
-        return imaging_frames{img.data.data(), img.data.size(), size_t(img.w) * 3, img.data.size(),
-                              img.w, img.h, 1, IMAGING_FRAMES_RGB8};
+        return imaging_frames{img.data.data(),    img.data.size(), size_t(img.w) * 3, img.data.size(), img.w, img.h, 1,
+                              IMAGING_FRAMES_RGB8};
     };
     imaging_frames frames[] = {frame(a), frame(b)};
     imaging_request *request = nullptr;
@@ -153,8 +151,10 @@ auto video_pipe(string command, const fs::path &path, const string &options, boo
 #else
     command += "'";
     for (char ch : fs::absolute(path).string()) {
-        if (ch == '\'') command += "'\\''";
-        else command += ch;
+        if (ch == '\'')
+            command += "'\\''";
+        else
+            command += ch;
     }
     command += "'" + options;
     unique_ptr<FILE, int (*)(FILE *)> pipe(popen(command.c_str(), write ? "w" : "r"), pclose);
@@ -169,8 +169,7 @@ Image read_video(const fs::path &path) {
                            " -map 0:V:0 -fps_mode passthrough -s 48x27 -pix_fmt rgb24 -f rawvideo pipe:1");
     Image video{48, 27, {}};
     uint8_t block[65536];
-    while (auto n = fread(block, 1, sizeof(block), pipe.get()))
-        video.data.insert(video.data.end(), block, block + n);
+    while (auto n = fread(block, 1, sizeof(block), pipe.get())) video.data.insert(video.data.end(), block, block + n);
     if (ferror(pipe.get()) || pipe.get_deleter()(pipe.release()) != 0 || video.data.empty() ||
         video.data.size() % 3888 || video.data.size() / 3888 > INT_MAX)
         throw runtime_error("ffmpeg failed to decode video");
@@ -269,8 +268,9 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
         require_new("image.png");
         if (mask) require_new("mask.png");
         write_png(dir / "image.png", {output_image.width, output_image.height, {}}, output_image.data,
-                  output_image.format == IMAGING_GRAY8 ? PNG_FORMAT_GRAY :
-                  output_image.format == IMAGING_RGBA8 ? PNG_FORMAT_RGBA : PNG_FORMAT_RGB);
+                  output_image.format == IMAGING_GRAY8   ? PNG_FORMAT_GRAY
+                  : output_image.format == IMAGING_RGBA8 ? PNG_FORMAT_RGBA
+                                                         : PNG_FORMAT_RGB);
         if (mask) write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
         return;
     }
@@ -303,8 +303,7 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
     file.exceptions(ios::badbit | ios::failbit);
     file.open(dir / "intrinsics.json");
     file << setprecision(9) << "[";
-    for (int i = 0; i < 9; i += 3)
-        file << (i ? ",[" : "[") << k[i] << "," << k[i + 1] << "," << k[i + 2] << "]";
+    for (int i = 0; i < 9; i += 3) file << (i ? ",[" : "[") << k[i] << "," << k[i + 1] << "," << k[i + 2] << "]";
     file << "]\n";
     file.close();
     size_t count = size_t(image.w) * image.h;
@@ -335,11 +334,11 @@ int number(const string &s) {
     return n;
 }
 
-template<class Process>
-void process_video(const fs::path &input, Process process, int limit = 0) {
+template <class Process> void process_video(const fs::path &input, Process process, int limit = 0) {
     if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
     auto stream = video_pipe("ffprobe -v error -select_streams V:0 -of csv=p=0 -show_entries "
-                             "stream=width,height:stream_side_data=rotation ", input, "");
+                             "stream=width,height:stream_side_data=rotation ",
+                             input, "");
     int w, h, rotation = 0;
     if (fscanf(stream.get(), "%d,%d,%d", &w, &h, &rotation) < 2 || stream.get_deleter()(stream.release()))
         throw runtime_error("invalid video dimensions");
@@ -347,9 +346,10 @@ void process_video(const fs::path &input, Process process, int limit = 0) {
     Image frame{};
     frame.allocate(w, h);
     imaging_image rgb{frame.data.data(), frame.data.size(), size_t(w) * 3, w, h, IMAGING_RGB8};
-    auto decoder = video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
-                              " -map 0:V:0 -fps_mode passthrough -s " + to_string(w) + "x" + to_string(h) +
-                              (limit ? " -frames:v " + to_string(limit) : "") + " -pix_fmt rgb24 -f rawvideo pipe:1");
+    auto decoder =
+        video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
+                   " -map 0:V:0 -fps_mode passthrough -s " + to_string(w) + "x" + to_string(h) +
+                       (limit ? " -frames:v " + to_string(limit) : "") + " -pix_fmt rgb24 -f rawvideo pipe:1");
     int index = 0;
     while (size_t bytes = fread(frame.data.data(), 1, frame.data.size(), decoder.get())) {
         if (bytes != frame.data.size()) throw runtime_error("incomplete video frame");
@@ -361,17 +361,21 @@ void process_video(const fs::path &input, Process process, int limit = 0) {
 
 imaging_frames decode_frames(const fs::path &input, Image &image, int limit = 0) {
     int count = 0;
-    process_video(input, [&](int, const imaging_image &, const Image &frame) {
-        image.w = frame.w;
-        image.h = frame.h;
-        image.data.insert(image.data.end(), frame.data.begin(), frame.data.end());
-        ++count;
-    }, limit);
+    process_video(
+        input,
+        [&](int, const imaging_image &, const Image &frame) {
+            image.w = frame.w;
+            image.h = frame.h;
+            image.data.insert(image.data.end(), frame.data.begin(), frame.data.end());
+            ++count;
+        },
+        limit);
     size_t row = size_t(image.w) * 3;
     return {image.data.data(), image.data.size(), row, row * image.h, image.w, image.h, count, IMAGING_FRAMES_RGB8};
 }
 
-void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit, int batch, int history) {
+void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit,
+                  int batch, int history) {
     Image image{};
     auto frames = decode_frames(input, image, limit);
     int count = frames.count;
@@ -397,12 +401,13 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
     check(imaging_result_get_tracks(r, "tracks", &tracks, &n));
     size_t mask_bytes = 0;
     for (size_t i = 0; i < n; ++i)
-        if (!i || tracks[i].frame_index != tracks[i-1].frame_index) mask_bytes += tracks[i].mask.size;
+        if (!i || tracks[i].frame_index != tracks[i - 1].frame_index) mask_bytes += tracks[i].mask.size;
     vector<uint8_t> mask;
-    if (limit) cout << "frames=" << count << " total_ms=" << ms << " fps=" << count * 1000 / ms
-                    << " weights_bytes=" << imaging_session_weight_memory(session)
-                    << " workspace_bytes=" << imaging_session_workspace_memory(session)
-                    << " input_bytes=" << frames.size << " mask_bytes=" << mask_bytes << "\n";
+    if (limit)
+        cout << "frames=" << count << " total_ms=" << ms << " fps=" << count * 1000 / ms
+             << " weights_bytes=" << imaging_session_weight_memory(session)
+             << " workspace_bytes=" << imaging_session_workspace_memory(session) << " input_bytes=" << frames.size
+             << " mask_bytes=" << mask_bytes << "\n";
     ostringstream json;
     json.precision(9);
     json << "[";
@@ -415,7 +420,7 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
             auto name = "mask-" + to_string(f) + "-" + to_string(t.track_id) + ".png";
             if (fs::exists(dir / name)) throw runtime_error("output exists: " + name);
             mask.resize(t.mask.size);
-            for (size_t k = 0; k < mask.size(); ++k) mask[k] = t.mask.data[k] == i-first+1 ? 255 : 0;
+            for (size_t k = 0; k < mask.size(); ++k) mask[k] = t.mask.data[k] == i - first + 1 ? 255 : 0;
             write_png(dir / name, image, mask.data(), PNG_FORMAT_GRAY);
             if (i != first) json << ",";
             json << "{\"track_id\":" << t.track_id << ",\"score\":" << t.score << ",\"mask\":\"" << name << "\"}";
@@ -429,43 +434,47 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
 }
 
 void segment_video(imaging_session *session, const fs::path &input, const fs::path &dir,
-                   const vector<array<int, 3>> &points, const array<int, 4> *box,
-                   const vector<array<int, 5>> &boxes, int limit) {
+                   const vector<array<int, 3>> &points, const array<int, 4> *box, const vector<array<int, 5>> &boxes,
+                   int limit) {
     if (points.empty() && !box) throw invalid_argument("expected a point or box on frame 0");
     fs::create_directories(dir);
     size_t next = 0, peak = 0;
     int count = 0;
     double first = 0, total = 0;
-    process_video(input, [&](int index, const imaging_image &rgb, const Image &frame) {
-        imaging_request *req = nullptr;
-        check(imaging_request_create_for_task("video.segment", &rgb, &req));
-        unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
-        if (!index) {
-            for (auto p : points) check(imaging_request_add_point(req, p[0], p[1], p[2]));
-            if (box) check(imaging_request_set_box(req, (*box)[0], (*box)[1], (*box)[2], (*box)[3]));
-        } else if (next < boxes.size() && boxes[next][0] == index) {
-            auto b = boxes[next++];
-            check(imaging_request_set_box(req, b[1], b[2], b[3], b[4]));
-        }
-        auto path = dir / ("mask-" + to_string(index) + ".png");
-        if (fs::exists(path)) throw runtime_error("output exists: " + path.string());
-        imaging_result *r = nullptr;
-        auto start = chrono::steady_clock::now();
-        check(imaging_session_run(session, req, &r));
-        double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
-        unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
-        if (!index) first = ms;
-        total += ms;
-        ++count;
-        peak = max(peak, imaging_session_workspace_memory(session));
-        imaging_image mask;
-        check(imaging_result_get_image(r, "mask", &mask));
-        write_png(path, frame, mask.data, PNG_FORMAT_GRAY);
-    }, limit);
+    process_video(
+        input,
+        [&](int index, const imaging_image &rgb, const Image &frame) {
+            imaging_request *req = nullptr;
+            check(imaging_request_create_for_task("video.segment", &rgb, &req));
+            unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+            if (!index) {
+                for (auto p : points) check(imaging_request_add_point(req, p[0], p[1], p[2]));
+                if (box) check(imaging_request_set_box(req, (*box)[0], (*box)[1], (*box)[2], (*box)[3]));
+            } else if (next < boxes.size() && boxes[next][0] == index) {
+                auto b = boxes[next++];
+                check(imaging_request_set_box(req, b[1], b[2], b[3], b[4]));
+            }
+            auto path = dir / ("mask-" + to_string(index) + ".png");
+            if (fs::exists(path)) throw runtime_error("output exists: " + path.string());
+            imaging_result *r = nullptr;
+            auto start = chrono::steady_clock::now();
+            check(imaging_session_run(session, req, &r));
+            double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
+            unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+            if (!index) first = ms;
+            total += ms;
+            ++count;
+            peak = max(peak, imaging_session_workspace_memory(session));
+            imaging_image mask;
+            check(imaging_result_get_image(r, "mask", &mask));
+            write_png(path, frame, mask.data, PNG_FORMAT_GRAY);
+        },
+        limit);
     if (next != boxes.size()) throw invalid_argument("--rebox outside video");
-    if (limit) cout << "frames=" << count << " first_ms=" << first
-                    << " next_mean_ms=" << (count > 1 ? (total - first) / (count - 1) : 0)
-                    << " fps=" << count * 1000 / total << " peak_workspace_bytes=" << peak << "\n";
+    if (limit)
+        cout << "frames=" << count << " first_ms=" << first
+             << " next_mean_ms=" << (count > 1 ? (total - first) / (count - 1) : 0) << " fps=" << count * 1000 / total
+             << " peak_workspace_bytes=" << peak << "\n";
 }
 
 void track_video(imaging_session *session, const fs::path &input, const fs::path &dir) {
@@ -519,7 +528,8 @@ void interpolate_video(imaging_session *session, const fs::path &input, const fs
     auto output = dir / "video.avi";
     if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
     string probe = "ffprobe -v error -select_streams V:0 -of csv=p=0 -show_entries ";
-    auto stream = video_pipe(probe + "stream=width,height,r_frame_rate,time_base:stream_side_data=rotation ", input, "");
+    auto stream =
+        video_pipe(probe + "stream=width,height,r_frame_rate,time_base:stream_side_data=rotation ", input, "");
     int w, h, num, den, unit, base, rotation = 0;
     if (fscanf(stream.get(), "%d,%d,%d/%d,%d/%d,%d", &w, &h, &num, &den, &unit, &base, &rotation) < 6 ||
         stream.get_deleter()(stream.release()) || num <= 0 || num > INT_MAX / 2 || den <= 0 || unit <= 0 || base <= 0)
@@ -542,8 +552,7 @@ void interpolate_video(imaging_session *session, const fs::path &input, const fs
         double drift = (double(pts) - start) - count * step;
         low = min(low, drift);
         high = max(high, drift);
-        if (high - low > 1.000001 ||
-            (fields == 2 && duration > 0 && abs(duration - step) > 1) || count == INT_MAX)
+        if (high - low > 1.000001 || (fields == 2 && duration > 0 && abs(duration - step) > 1) || count == INT_MAX)
             throw invalid_argument("video.interpolate requires constant frame rate");
         ++count;
     }
@@ -566,9 +575,10 @@ void interpolate_video(imaging_session *session, const fs::path &input, const fs
 #endif
     auto decoder = video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
                               " -map 0:V:0 -fps_mode passthrough -pix_fmt rgb24 -f rawvideo pipe:1");
-    auto encoder = video_pipe("ffmpeg -nostdin -n -v error -f rawvideo -pix_fmt rgb24 -s " +
-                              to_string(w) + "x" + to_string(h) + " -framerate " + to_string(num * 2) +
-                              "/" + to_string(den) + " -i pipe:0 -c:v ffv1 -pix_fmt bgr0 ", temp / "video.avi", "", true);
+    auto encoder = video_pipe("ffmpeg -nostdin -n -v error -f rawvideo -pix_fmt rgb24 -s " + to_string(w) + "x" +
+                                  to_string(h) + " -framerate " + to_string(num * 2) + "/" + to_string(den) +
+                                  " -i pipe:0 -c:v ffv1 -pix_fmt bgr0 ",
+                              temp / "video.avi", "", true);
     auto read = [&](Image &image) {
         if (fread(image.data.data(), 1, image.data.size(), decoder.get()) != image.data.size())
             throw runtime_error("incomplete video frame");
@@ -584,7 +594,8 @@ void interpolate_video(imaging_session *session, const fs::path &input, const fs
         if (i + 1 == count || cuts.count(i + 1)) {
             write(current.data.data());
         } else {
-            unique_ptr<imaging_request, decltype(&imaging_request_free)> request(frame_pair(current, following), imaging_request_free);
+            unique_ptr<imaging_request, decltype(&imaging_request_free)> request(frame_pair(current, following),
+                                                                                 imaging_request_free);
             imaging_result *r = nullptr;
             check(imaging_session_run(session, request.get(), &r));
             unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
@@ -601,15 +612,15 @@ void interpolate_video(imaging_session *session, const fs::path &input, const fs
     fs::rename(temp / "video.avi", output);
 }
 
-template<size_t N>
-array<int, N> coordinates(const string &value) {
+template <size_t N> array<int, N> coordinates(const string &value) {
     array<int, N> point{};
     auto p = value.data(), end = p + value.size();
     for (size_t i = 0; i < N; ++i) {
         auto result = from_chars(p, end, point[i]);
         p = result.ptr;
-        if (result.ec != errc() || point[i] < 0 || (i + 1 < N ? p == end || *p++ != ',' : p != end))
+        if (result.ec != errc() || point[i] < 0 || (i + 1 < N ? p == end || *p != ',' : p != end))
             throw invalid_argument("invalid coordinates");
+        if (i + 1 < N) ++p;
     }
     return point;
 }
@@ -637,7 +648,12 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | --rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | "
+                    "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) "
+                    "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
+                    "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
+                    "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] "
+                    "[--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--track") {
@@ -663,21 +679,31 @@ int main(int argc, char **argv) try {
             continue;
         }
         string value = argument(i);
-        if (key == "-m" || key == "--model") model = value;
-        else if (key == "-i" || key == "--input") input = value;
-        else if (key == "-o" || key == "--output") output = value;
-        else if (key == "--grounding-batch") batch = number(value);
-        else if (key == "--history") history = number(value);
-        else if (key == "--trimap-radius") trimap_radius = number(value);
-        else if (key == "--crop-padding") crop_padding = value == "0" ? 0 : number(value);
+        if (key == "-m" || key == "--model")
+            model = value;
+        else if (key == "-i" || key == "--input")
+            input = value;
+        else if (key == "-o" || key == "--output")
+            output = value;
+        else if (key == "--grounding-batch")
+            batch = number(value);
+        else if (key == "--history")
+            history = number(value);
+        else if (key == "--trimap-radius")
+            trimap_radius = number(value);
+        else if (key == "--crop-padding")
+            crop_padding = value == "0" ? 0 : number(value);
         else if (key == "--rebox") {
             auto b = coordinates<5>(value);
             if (b[0] <= (boxes.empty() ? 0 : boxes.back()[0]))
                 throw invalid_argument("--rebox requires increasing positive frame indices");
             boxes.push_back(b);
-        } else if (key == "--cut") cuts.insert(number(value));
-        else if (key == "--next") next_path = value;
-        else if (key == "--mask") mask_path = value;
+        } else if (key == "--cut")
+            cuts.insert(number(value));
+        else if (key == "--next")
+            next_path = value;
+        else if (key == "--mask")
+            mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
             auto p = coordinates<2>(value);
             points.push_back({p[0], p[1], key == "--point"});
@@ -685,21 +711,28 @@ int main(int argc, char **argv) try {
             if (has_box) throw invalid_argument("only one box is supported");
             box = coordinates<4>(value);
             has_box = true;
-        } else if (key == "--threads") threads = value;
-        else if (key == "--refine-steps") refine_steps = value == "0" ? 0 : number(value);
-        else if (key == "--tokens") tokens = number(value);
-        else if (key == "--input-size") input_size = number(value);
+        } else if (key == "--threads")
+            threads = value;
+        else if (key == "--refine-steps")
+            refine_steps = value == "0" ? 0 : number(value);
+        else if (key == "--tokens")
+            tokens = number(value);
+        else if (key == "--input-size")
+            input_size = number(value);
         else if (key == "--score-threshold") {
             float score;
             auto end = value.data() + value.size();
             auto parsed = from_chars(value.data(), end, score);
             if (parsed.ec != errc{} || parsed.ptr != end) throw invalid_argument("invalid score threshold");
             threshold = score;
-        }
-        else if (key == "--benchmark") benchmark = number(value);
-        else if (key == "--backend") backend = value;
-        else if (key == "--device") device = value;
-        else throw invalid_argument("unknown option: " + key);
+        } else if (key == "--benchmark")
+            benchmark = number(value);
+        else if (key == "--backend")
+            backend = value;
+        else if (key == "--device")
+            device = value;
+        else
+            throw invalid_argument("unknown option: " + key);
     }
     if (model.empty() || (input.empty() && !text) || output.empty())
         throw invalid_argument("required: -m, -i or --text, and -o");
@@ -722,9 +755,11 @@ int main(int argc, char **argv) try {
     bool interpolate = imaging_model_supports(m, "video.interpolate");
     bool flow = imaging_model_supports(m, "video.flow");
     if (flow && (input.empty() || next_path.empty())) throw invalid_argument("video.flow requires -i and --next");
-    if (!flow && !interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate or video.flow");
+    if (!flow && !interpolate && !next_path.empty())
+        throw invalid_argument("--next requires video.interpolate or video.flow");
     bool video = imaging_model_supports(m, "video.detect_shots");
-    if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
+    if (!cuts.empty() && (!interpolate || !next_path.empty()))
+        throw invalid_argument("--cut requires video input for RIFE");
     bool segment = track && imaging_model_supports(m, "video.segment");
     if ((batch || history) && (!segment || string(imaging_model_architecture(m)) != "sam3.1-video"))
         throw invalid_argument("--grounding-batch and --history require SAM 3.1 --track");
@@ -735,16 +770,20 @@ int main(int argc, char **argv) try {
         bool multiplex = segment && string(imaging_model_architecture(m)) == "sam3.1-video";
         if (multiplex && (input.empty() || !text || has_box || !points.empty() || !boxes.empty()))
             throw invalid_argument("SAM 3.1 --track requires only --text");
-        if ((text && !multiplex) || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() || threshold || crop_padding >= 0 ||
-            trimap_radius || refine || refine_steps >= 0 || tokens || input_size)
+        if ((text && !multiplex) || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() ||
+            threshold || crop_padding >= 0 || trimap_radius || refine || refine_steps >= 0 || tokens || input_size)
             throw invalid_argument("incompatible video options");
         imaging_session *session = nullptr;
         check(imaging_session_create(m, opts.get(), &session));
         unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
-        if (multiplex) segment_text(session, input, output, *text, benchmark, batch, history);
-        else if (segment) segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
-        else if (track) track_video(session, input, output);
-        else interpolate_video(session, input, output, cuts);
+        if (multiplex)
+            segment_text(session, input, output, *text, benchmark, batch, history);
+        else if (segment)
+            segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
+        else if (track)
+            track_video(session, input, output);
+        else
+            interpolate_video(session, input, output, cuts);
         return 0;
     }
     if (interpolate || flow) {
@@ -757,25 +796,26 @@ int main(int argc, char **argv) try {
     } else if (video) {
         if (threshold && !(*threshold >= 0 && *threshold <= 1)) throw invalid_argument("invalid score threshold");
         img = read_video(input);
-        imaging_frames frames{img.data.data(), img.data.size(), 144, 3888, 48, 27,
-                              int(img.data.size() / 3888), IMAGING_FRAMES_RGB8};
+        imaging_frames frames{img.data.data(),    img.data.size(), 144, 3888, 48, 27, int(img.data.size() / 3888),
+                              IMAGING_FRAMES_RGB8};
         check(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req));
     } else if (input.empty()) {
         check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
     } else {
-        auto task = imaging_model_supports(m, "image.segment") ? "image.segment" :
-                    imaging_model_supports(m, "image.inpaint") ? "image.inpaint" :
-                    imaging_model_supports(m, "image.embed") ? "image.embed" :
-                    imaging_model_supports(m, "image.matte") ? "image.matte" :
-                    imaging_model_supports(m, "image.detect") ? "image.detect" :
-                    imaging_model_supports(m, "image.lineart") ? "image.lineart" :
-                    imaging_model_supports(m, "image.denoise") ? "image.denoise" :
-                    imaging_model_supports(m, "image.deblur") ? "image.deblur" :
-                    imaging_model_supports(m, "image.upscale") ? "image.upscale" : "image.estimate";
+        auto task = imaging_model_supports(m, "image.segment")   ? "image.segment"
+                    : imaging_model_supports(m, "image.inpaint") ? "image.inpaint"
+                    : imaging_model_supports(m, "image.embed")   ? "image.embed"
+                    : imaging_model_supports(m, "image.matte")   ? "image.matte"
+                    : imaging_model_supports(m, "image.detect")  ? "image.detect"
+                    : imaging_model_supports(m, "image.lineart") ? "image.lineart"
+                    : imaging_model_supports(m, "image.denoise") ? "image.denoise"
+                    : imaging_model_supports(m, "image.deblur")  ? "image.deblur"
+                    : imaging_model_supports(m, "image.upscale") ? "image.upscale"
+                                                                 : "image.estimate";
         img = read_image(input, imaging_model_supports(m, "image.matte"));
         auto stride = img.data.size() / img.h;
-        imaging_image rgb{img.data.data(), img.data.size(), stride, img.w, img.h,
-                          stride == size_t(img.w) * 4 ? IMAGING_RGBA8 : IMAGING_RGB8};
+        imaging_image rgb{img.data.data(), img.data.size(), stride,
+                          img.w,           img.h,           stride == size_t(img.w) * 4 ? IMAGING_RGBA8 : IMAGING_RGB8};
         check(imaging_request_create_for_task(task, &rgb, &req));
     }
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
@@ -819,15 +859,17 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_session, decltype(&imaging_session_free)> session(s, imaging_session_free);
     vector<double> times;
     double first_ms = 0;
-    for (int i = 0; ; ++i) {
+    for (int i = 0;; ++i) {
         imaging_result *r = nullptr;
         auto start = chrono::steady_clock::now();
         check(imaging_session_run(s, req, &r));
         auto end = chrono::steady_clock::now();
         unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
         double ms = chrono::duration<double, milli>(end - start).count();
-        if (i == 0) first_ms = ms;
-        else times.push_back(ms);
+        if (i == 0)
+            first_ms = ms;
+        else
+            times.push_back(ms);
         if (i == benchmark) {
             save(output, img, r, threshold.value_or(.5f));
             break;

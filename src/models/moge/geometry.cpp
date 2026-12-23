@@ -50,8 +50,7 @@ Fit recover(const imaging_result &r, double diagonal) {
             int k = y * r.width + x;
             if (!r.mask[k]) continue;
             auto p = &r.points[k * 3];
-            samples.push_back({p[0], p[1], p[2], (2 * x + 1 - r.width) / diagonal,
-                               (2 * y + 1 - r.height) / diagonal});
+            samples.push_back({p[0], p[1], p[2], (2 * x + 1 - r.width) / diagonal, (2 * y + 1 - r.height) / diagonal});
         }
     }
     if (samples.size() < 2) return {};

@@ -15,6 +15,22 @@ if(IMAGING_BUILD_SHARED AND NOT BUILD_SHARED_LIBS)
 endif()
 add_subdirectory("${IMAGING_GGML_SOURCE_DIR}" ggml EXCLUDE_FROM_ALL)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+option(IMAGING_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(IMAGING_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(MSVC)
+    set(imaging_warnings /W4 $<$<BOOL:${IMAGING_WARNINGS_AS_ERRORS}>:/WX>)
+else()
+    set(imaging_warnings -Wall -Wextra -Wpedantic -Wformat=2 -Wundef
+        $<IF:$<CXX_COMPILER_ID:GNU>,-Wshadow=local,-Wshadow>
+        $<$<BOOL:${IMAGING_WARNINGS_AS_ERRORS}>:-Werror>)
+endif()
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${imaging_warnings}>")
+if(IMAGING_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 set_source_files_properties(external/utf8proc/utf8proc.c src/models/sam3/tokenizer.cpp
     PROPERTIES COMPILE_DEFINITIONS UTF8PROC_STATIC INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/external/utf8proc")
 set(IMAGING_SOURCES
@@ -83,6 +99,7 @@ endif()
 if(IMAGING_BUILD_TESTS)
     enable_testing()
     add_executable(test-api tests/api.c)
+    target_compile_options(test-api PRIVATE ${imaging_warnings})
     target_link_libraries(test-api PRIVATE imaging)
     add_test(NAME api COMMAND test-api)
     add_executable(test-geometry tests/geometry.cpp src/models/moge/geometry.cpp)

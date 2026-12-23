@@ -97,8 +97,8 @@ struct RAFT : Graph {
     }
 
     RAFT(const Weights &model, int width, int height)
-        : Graph(model, width, height, 0, 0), cols(std::max(16, (width + 7) / 8)),
-          rows(std::max(16, (height + 7) / 8)), n(cols * rows) {
+        : Graph(model, width, height, 0, 0), cols(std::max(16, (width + 7) / 8)), rows(std::max(16, (height + 7) / 8)),
+          n(cols * rows) {
         if (int64_t(n) * (cols + 16) * (rows + 16) > INT_MAX)
             throw std::invalid_argument("RAFT correlation volume exceeds 32-bit indexing");
         first = ggml_new_tensor_3d(c, GGML_TYPE_F32, cols * 8, rows * 8, 3);
@@ -108,7 +108,8 @@ struct RAFT : Graph {
         correlate();
         auto encoded = encode(first, false);
         auto hidden = ggml_tanh(c, ggml_view_3d(c, encoded, cols, rows, 96, encoded->nb[1], encoded->nb[2], 0));
-        auto context = ggml_relu(c, ggml_view_3d(c, encoded, cols, rows, 64, encoded->nb[1], encoded->nb[2], 96 * encoded->nb[2]));
+        auto context =
+            ggml_relu(c, ggml_view_3d(c, encoded, cols, rows, 64, encoded->nb[1], encoded->nb[2], 96 * encoded->nb[2]));
         auto coords = grid;
         for (int i = 0; i < 12; ++i) coords = update(hidden, context, coords);
         auto mode = uint32_t(GGML_SCALE_MODE_BILINEAR) | GGML_SCALE_FLAG_ALIGN_CORNERS;
@@ -127,8 +128,7 @@ struct RAFT : Graph {
             auto row = data + std::min(y, height - 1) * stride;
             for (int x = 0; x < cols * 8; ++x) {
                 auto rgb = row + 3 * std::min(x, width - 1);
-                for (int i = 0; i < 3; ++i)
-                    pixels[(i * rows * 8 + y) * cols * 8 + x] = rgb[i] / 255.f * 2 - 1;
+                for (int i = 0; i < 3; ++i) pixels[(i * rows * 8 + y) * cols * 8 + x] = rgb[i] / 255.f * 2 - 1;
             }
         }
         ggml_backend_tensor_set(dst, pixels.data(), 0, ggml_nbytes(dst));

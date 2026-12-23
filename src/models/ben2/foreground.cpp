@@ -33,8 +33,8 @@ void blur(Plane &plane, int width, int height, int kernel) {
 }
 }
 
-void refine_foreground(const std::vector<uint8_t> &rgb, const std::vector<uint8_t> &mask,
-                       int width, int height, std::vector<uint8_t> &rgba) {
+void refine_foreground(const std::vector<uint8_t> &rgb, const std::vector<uint8_t> &mask, int width, int height,
+                       std::vector<uint8_t> &rgba) {
     size_t n = mask.size();
     Plane wide(n), narrow(n), front(n), back(n);
     for (size_t i = 0; i < n; ++i) wide[i] = narrow[i] = mask[i] / 255.;

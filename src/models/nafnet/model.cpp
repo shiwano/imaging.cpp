@@ -18,9 +18,7 @@ struct NAFNet : Graph {
         return bias ? ggml_add(c, y, model.tensor(name + ".bias", out)) : y;
     }
 
-    ggml_tensor *norm(ggml_tensor *x, const std::string &name) {
-        return imaging::layer_norm(c, model, x, name, 1e-6f);
-    }
+    ggml_tensor *norm(ggml_tensor *x, const std::string &name) { return imaging::layer_norm(c, model, x, name, 1e-6f); }
 
     ggml_tensor *gate(ggml_tensor *x) {
         int channels = x->ne[0] / 2;
@@ -95,7 +93,8 @@ struct NAFNet : Graph {
             auto index = std::to_string(i);
             skip[i] = blocks(x, "encoders." + index, local ? gopro[i] : sidd[i], i);
             channels *= 2;
-            x = imaging::conv2d(c, model, imaging::planar(c, skip[i]), "downs." + index, channels, {2, 2, 0, cuda}, true);
+            x = imaging::conv2d(c, model, imaging::planar(c, skip[i]), "downs." + index, channels, {2, 2, 0, cuda},
+                                true);
         }
         x = blocks(x, "middle_blks", local ? 1 : 12, 4);
         for (int i = 0; i < 4; ++i) {

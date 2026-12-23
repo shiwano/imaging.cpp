@@ -21,8 +21,8 @@ void resize_pixels(std::vector<float> &pixels, int width, int height, int w, int
             int first = up ? int(std::floor(center)) - 1 : int(start);
             int last = up ? first + 4 : std::min(src, int(std::ceil(end)));
             for (int i = first; i < last; ++i) {
-                float weight = up ? imaging::cubic(center - i)
-                                  : (std::min(end, i + 1.) - std::max(start, double(i))) / scale;
+                float weight =
+                    up ? imaging::cubic(center - i) : (std::min(end, i + 1.) - std::max(start, double(i))) / scale;
                 if (fixed) weight = std::nearbyint(weight * 2048.f) / 2048.f;
                 int j = std::clamp(i, 0, src - 1);
                 for (int k = 0; k < 3; ++k)
@@ -95,7 +95,8 @@ struct DepthGraph : imaging::DPT {
             auto tokens = ggml_concat(c, local, norm(x, prefix + "norm", 1e-5f), 0);
             auto spatial = ggml_view_3d(c, tokens, 2 * dim, w, h, tokens->nb[1], w * tokens->nb[1], tokens->nb[1]);
             auto features = norm(spatial, "head.norm", 1e-5f);
-            levels[i] = add_uv(imaging::conv1x1(c, model, features, "head.projects." + std::to_string(i), (dim / 8) << i));
+            levels[i] =
+                add_uv(imaging::conv1x1(c, model, features, "head.projects." + std::to_string(i), (dim / 8) << i));
         }
         auto y = add_uv(fuse(levels, dim / 6));
         y = ggml_relu(c, conv(y, "head.scratch.output_conv2.0", 32));

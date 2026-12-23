@@ -6,7 +6,9 @@
 namespace sam3 {
 struct Tokenizer {
     std::array<uint32_t, 512> symbols;
-    struct Merge { int rank, id; };
+    struct Merge {
+        int rank, id;
+    };
     std::unordered_map<uint32_t, Merge> merges;
 };
 
@@ -42,8 +44,8 @@ enum class Group { Space, Letter, Number, Other };
 
 Group group(int32_t c) {
     auto category = utf8proc_category(c);
-    if ((c >= 9 && c <= 13) || c == 0x85 ||
-        (category >= UTF8PROC_CATEGORY_ZS && category <= UTF8PROC_CATEGORY_ZP)) return Group::Space;
+    if ((c >= 9 && c <= 13) || c == 0x85 || (category >= UTF8PROC_CATEGORY_ZS && category <= UTF8PROC_CATEGORY_ZP))
+        return Group::Space;
     if (category >= UTF8PROC_CATEGORY_LU && category <= UTF8PROC_CATEGORY_LO) return Group::Letter;
     if (category >= UTF8PROC_CATEGORY_ND && category <= UTF8PROC_CATEGORY_NO) return Group::Number;
     return Group::Other;
@@ -71,9 +73,12 @@ std::u32string normalize(const std::string &prompt) {
             continue;
         }
         // tokenizers 0.22.2 lowercases with Unicode 17 but splits with Unicode 16 categories.
-        if (c == 0xa7ce || c == 0xa7d2 || c == 0xa7d4) text += c + 1;
-        else if (c >= 0x16ea0 && c <= 0x16eb8) text += c + 27;
-        else text += utf8proc_tolower(c);
+        if (c == 0xa7ce || c == 0xa7d2 || c == 0xa7d4)
+            text.push_back(c + 1);
+        else if (c >= 0x16ea0 && c <= 0x16eb8)
+            text.push_back(c + 27);
+        else
+            text.push_back(utf8proc_tolower(c));
         if (c == 0x130) text += U'\u0307';
     }
     return text;
@@ -98,26 +103,40 @@ std::vector<int32_t> tokenize(const Tokenizer &cfg, const std::string &prompt) {
     auto text = normalize(prompt);
     std::vector<int32_t> ids{49406};
     for (size_t i = 0; i < text.size();) {
-        if (text[i] == end_token) { ids.push_back(49407); ++i; continue; }
+        if (text[i] == end_token) {
+            ids.push_back(49407);
+            ++i;
+            continue;
+        }
         auto kind = group(text[i]);
-        if (kind == Group::Space) { ++i; continue; }
-        if (!text.compare(i, 15, U"<|startoftext|>")) { ids.push_back(49406); i += 15; continue; }
+        if (kind == Group::Space) {
+            ++i;
+            continue;
+        }
+        if (!text.compare(i, 15, U"<|startoftext|>")) {
+            ids.push_back(49406);
+            i += 15;
+            continue;
+        }
         size_t start = i++;
         if (text[start] == U'\'') {
             for (auto suffix : {U"s", U"t", U"re", U"ve", U"m", U"ll", U"d"}) {
                 size_t n = std::char_traits<char32_t>::length(suffix);
-                if (!text.compare(i, n, suffix)) { i += n; break; }
+                if (!text.compare(i, n, suffix)) {
+                    i += n;
+                    break;
+                }
             }
         }
         if (i == start + 1 && kind != Group::Number)
             while (i < text.size() && text[i] != end_token && group(text[i]) == kind &&
-                   text.compare(i, 15, U"<|startoftext|>")) ++i;
+                   text.compare(i, 15, U"<|startoftext|>"))
+                ++i;
         std::vector<uint32_t> word;
         for (size_t j = start; j < i; ++j) {
             uint8_t bytes[4];
             auto n = utf8proc_encode_char(text[j], bytes);
-            for (int k = 0; k < n; ++k)
-                word.push_back(cfg.symbols[bytes[k] + (j + 1 == i && k + 1 == n ? 256 : 0)]);
+            for (int k = 0; k < n; ++k) word.push_back(cfg.symbols[bytes[k] + (j + 1 == i && k + 1 == n ? 256 : 0)]);
         }
         while (word.size() > 1) {
             Tokenizer::Merge best{48894, 0};
