@@ -18,27 +18,28 @@ I built imaging.cpp so I could run a variety of computer vision and image proces
 
 All models support F32 and F16 GGUF weights. Each model guide includes GGUF downloads, CLI examples, and conversion instructions.
 
-| Family                                             | Task                              | Variants                                                     | Output                                                     |
-| -------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
-| [RIFE](docs/models/rife.md)                        | Frame interpolation               | 4.26                                                         | RGB8 midpoint or 2× frame rate video                       |
-| [TransNet V2](docs/models/transnetv2.md)           | Shot boundary detection           | Single-frame head                                            | Frame probabilities and shot intervals                     |
-| [MoGe-2](docs/models/moge2.md)                     | 3D geometry estimation            | ViT-L Normal                                                 | Metric depth, normals, 3D points, mask, camera intrinsics  |
-| [MoGe-3](docs/models/moge3.md)                     | 3D geometry estimation            | ViT-L                                                        | Metric depth, normals, 3D points, mask, camera intrinsics  |
-| [Depth Anything 3](docs/models/depth_anything3.md) | 3D geometry estimation            | Small, Base                                                  | Relative Z depth, confidence, 3D points, camera intrinsics |
-| [BEN2](docs/models/ben2.md)                        | Background removal                | Base                                                         | RGBA image and alpha mask                                  |
-| [BiRefNet](docs/models/birefnet.md)                | Background removal                | Standard, Lite, Matting                                      | RGBA image and alpha mask                                  |
-| [ViTMatte](docs/models/vitmatte.md)                | Matting with a trimap or mask     | Small, Composition-1k                                        | RGBA image and alpha mask                                  |
-| [SAM](docs/models/sam.md)                          | Segmentation with points or a box | ViT-B                                                        | Binary mask                                                |
-| [SAM 2.1](docs/models/sam2_1.md)                   | Image segmentation and tracking   | Hiera Tiny                                                   | Binary mask per image or video frame                       |
-| [SAM 3 / 3.1](docs/models/sam3.md)                 | Segmentation with a text prompt   | Image detector                                               | Instance masks, boxes and scores                           |
-| [LaMa](docs/models/lama.md)                        | Inpainting                        | big-lama                                                     | RGB image                                                  |
-| [RF-DETR](docs/models/rf_detr.md)                  | Object detection and tracking     | Nano                                                         | Boxes, COCO class IDs, scores and track IDs                |
-| [Anyline](docs/models/anyline.md)                  | Line art extraction               | MTEED                                                        | White lines on black, 1280 px short side by default        |
-| [NAFNet](docs/models/nafnet.md)                    | Denoising and deblurring          | SIDD and GoPro, width32 / width64                            | RGB image at the input resolution                          |
-| [Real-CUGAN](docs/models/real_cugan.md)            | Anime super-resolution            | Conservative 2× and 4×                                       | RGB image at 2× or 4× the input resolution                 |
-| [Real-ESRGAN](docs/models/realesrgan.md)           | Super-resolution                  | x2plus, x4plus, x4plus_anime_6B, General x4v3, AnimeVideo v3 | RGB image at 2× or 4× the input resolution                 |
-| [DINOv2](docs/models/dinov2.md)                    | Image embedding                   | Small, 14×14 patches, 224 px                                 | 384-dimensional vector                                     |
-| [SigLIP 2](docs/models/siglip2.md)                 | Image and text embedding          | Base, 16×16 patches, 256 px                                  | 768-dimensional vector                                     |
+| Family                                              | Task                              | Variants                                                     | Output                                                     |
+| --------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| [RIFE](docs/models/rife.md)                         | Frame interpolation               | 4.26                                                         | RGB8 midpoint or 2× frame rate video                       |
+| [TransNet V2](docs/models/transnetv2.md)            | Shot boundary detection           | Single-frame head                                            | Frame probabilities and shot intervals                     |
+| [MoGe-2](docs/models/moge2.md)                      | 3D geometry estimation            | ViT-L Normal                                                 | Metric depth, normals, 3D points, mask, camera intrinsics  |
+| [MoGe-3](docs/models/moge3.md)                      | 3D geometry estimation            | ViT-L                                                        | Metric depth, normals, 3D points, mask, camera intrinsics  |
+| [Depth Anything 3](docs/models/depth_anything3.md)  | 3D geometry estimation            | Small, Base                                                  | Relative Z depth, confidence, 3D points, camera intrinsics |
+| [BEN2](docs/models/ben2.md)                         | Background removal                | Base                                                         | RGBA image and alpha mask                                  |
+| [BiRefNet](docs/models/birefnet.md)                 | Background removal                | Standard, Lite, Matting                                      | RGBA image and alpha mask                                  |
+| [ViTMatte](docs/models/vitmatte.md)                 | Matting with a trimap or mask     | Small, Composition-1k                                        | RGBA image and alpha mask                                  |
+| [SAM](docs/models/sam.md)                           | Segmentation with points or a box | ViT-B                                                        | Binary mask                                                |
+| [SAM 2.1](docs/models/sam2_1.md)                    | Image segmentation and tracking   | Hiera Tiny                                                   | Binary mask per image or video frame                       |
+| [SAM 3.1 Video](docs/models/sam3.md#video-tracking) | Tracking with a text prompt       | Object Multiplex                                             | Frame indices, track IDs, masks and scores                 |
+| [SAM 3 / 3.1](docs/models/sam3.md)                  | Segmentation with a text prompt   | Image detector                                               | Instance masks, boxes and scores                           |
+| [LaMa](docs/models/lama.md)                         | Inpainting                        | big-lama                                                     | RGB image                                                  |
+| [RF-DETR](docs/models/rf_detr.md)                   | Object detection and tracking     | Nano                                                         | Boxes, COCO class IDs, scores and track IDs                |
+| [Anyline](docs/models/anyline.md)                   | Line art extraction               | MTEED                                                        | White lines on black, 1280 px short side by default        |
+| [NAFNet](docs/models/nafnet.md)                     | Denoising and deblurring          | SIDD and GoPro, width32 / width64                            | RGB image at the input resolution                          |
+| [Real-CUGAN](docs/models/real_cugan.md)             | Anime super-resolution            | Conservative 2× and 4×                                       | RGB image at 2× or 4× the input resolution                 |
+| [Real-ESRGAN](docs/models/realesrgan.md)            | Super-resolution                  | x2plus, x4plus, x4plus_anime_6B, General x4v3, AnimeVideo v3 | RGB image at 2× or 4× the input resolution                 |
+| [DINOv2](docs/models/dinov2.md)                     | Image embedding                   | Small, 14×14 patches, 224 px                                 | 384-dimensional vector                                     |
+| [SigLIP 2](docs/models/siglip2.md)                  | Image and text embedding          | Base, 16×16 patches, 256 px                                  | 768-dimensional vector                                     |
 
 **Which model would you like to see next?** Open a GitHub issue with a link to the model and a brief description of your use case. Pull requests are welcome too.
 

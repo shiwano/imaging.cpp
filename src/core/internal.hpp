@@ -101,6 +101,7 @@ struct imaging_request {
     Task task = Task::Estimate;
     bool threshold_set = false;
     float score_threshold = 0.5f;
+    int grounding_batch = 1, memory_history = 7, pointer_history = 16;
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
@@ -117,6 +118,8 @@ struct imaging_result {
     bool refine_foreground = false;
     int width, height;
     std::optional<LogitParams> logit_params;
+    bool video_tracks = false;
+    std::vector<imaging_mask_track> tracks;
     std::vector<std::string> mask_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
@@ -184,6 +187,8 @@ struct imaging_session {
 };
 
 namespace sam3 {
+void validate_video(const Weights &);
+void run_video(imaging_session &, const imaging_request &, imaging_result &);
 bool valid_prompt(const char *, size_t);
 void load(imaging_model &, const gguf_context *);
 std::vector<int32_t> tokenize(const Tokenizer &, const std::string &);

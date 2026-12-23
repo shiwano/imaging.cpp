@@ -38,7 +38,8 @@ typedef enum imaging_format {
     IMAGING_F32_MATRIX,
     IMAGING_F32_VECTOR,
     IMAGING_DETECTIONS,
-    IMAGING_FRAMES_RGB8
+    IMAGING_FRAMES_RGB8,
+    IMAGING_TRACKS
 } imaging_format;
 
 typedef enum imaging_depth_kind {
@@ -80,6 +81,12 @@ typedef struct imaging_track {
     float x0, y0, x1, y1;
     float score;
 } imaging_track;
+
+typedef struct imaging_mask_track {
+    int frame_index, track_id;
+    float score;
+    imaging_image mask;
+} imaging_mask_track;
 
 typedef struct imaging_matrix {
     const float *data;
@@ -136,6 +143,7 @@ IMAGING_API const char *imaging_result_name(const imaging_result *result, size_t
 IMAGING_API imaging_status imaging_result_info(const imaging_result *result, const char *name, imaging_output_info *out);
 IMAGING_API imaging_status imaging_result_depth_kind(const imaging_result *result, imaging_depth_kind *out);
 IMAGING_API imaging_status imaging_result_get_map(const imaging_result *result, const char *name, imaging_map *out);
+IMAGING_API imaging_status imaging_result_get_tracks(const imaging_result *result, const char *name, const imaging_mask_track **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_detections(const imaging_result *result, const char *name, const imaging_detection **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale, float *logit_bias);

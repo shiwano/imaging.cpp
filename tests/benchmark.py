@@ -21,6 +21,7 @@ cases = {
     "sam2.1-hiera-tiny-video": hf / "shiwano/sam2-gguf",
     "sam2.1-hiera-tiny": hf / "shiwano/sam2-gguf",
     "sam3": hf / "shiwano/sam3-gguf",
+    "sam3.1-video": hf / "shiwano/sam3-gguf",
     "sam3.1": hf / "shiwano/sam3-gguf",
     "sam-vit-base": hf / "facebook/sam-vit-base",
     "big-lama": hf / "smartywu/big-lama",
@@ -111,7 +112,7 @@ def main():
                     weights,
                     "-i",
                     root / "tests/upstream/sam2/notebooks/videos/bedroom.mp4"
-                    if video
+                    if video or name == "sam3.1-video"
                     else args.image,
                     "-o",
                     directory,
@@ -122,6 +123,8 @@ def main():
                     "--benchmark",
                     str(args.runs),
                 ]
+                if name == "sam3.1-video":
+                    command += ["--track", "--text", "person"]
                 if video:
                     command += ["--track", "--point", "230,250"]
                 if name == "rife":

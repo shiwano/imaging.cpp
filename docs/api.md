@@ -52,9 +52,13 @@ Create options with `imaging_options_create`, call `imaging_options_set(options,
 Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
 Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
 
-For [`video.segment`](models/sam2_1.md#video-tracking), use `imaging_request_create_for_task("video.segment", &frame, &request)` once per decoded frame. Run requests in order on one session. Set points or a box on the first frame. Omit prompts to continue at the same dimensions. A new prompt replaces all tracking history and permits a size change. Read the original-size `IMAGING_GRAY8` mask with `imaging_result_get_image(result, "mask", &mask)`.
+For SAM 2.1 [`video.segment`](models/sam2_1.md#video-tracking), use `imaging_request_create_for_task("video.segment", &frame, &request)` once per decoded frame. Run requests in order on one session. Set points or a box on the first frame. Omit prompts to continue at the same dimensions. A new prompt replaces all tracking history and permits a size change. Read the original-size `IMAGING_GRAY8` mask with `imaging_result_get_image(result, "mask", &mask)`.
 
-Failed or cancelled runs and `image.segment` leave tracking history unchanged. Use `imaging_session_reset_tracks(session)` after a seek or video change. Both reset and `imaging_trim_pools` discard SAM tracking history. The next frame requires a prompt.
+Failed or cancelled runs and `image.segment` leave tracking history unchanged. Use `imaging_session_reset_tracks(session)` after a seek or video change. Both reset and `imaging_trim_pools` discard SAM 2.1 tracking history. The next frame requires a prompt.
+
+For [SAM 3.1 video](models/sam3.md#video-tracking), call `imaging_request_create_for_frames("video.segment", chunks, count, &request)`, then `imaging_request_set_text`. Supply one or more equally sized `IMAGING_FRAMES_RGB8` frames. The request copies the chunk descriptors. Keep the pixel buffers unchanged through the run. Each run starts a new video. Point and box prompts require SAM 2.1.
+
+`imaging_result_get_tracks(result, "tracks", &data, &count)` returns an array of `imaging_mask_track` in ascending `frame_index`, then `track_id` order. Both indices start at zero. Each record has the initial detection `score` and an original-size `IMAGING_GRAY8` mask. Frames without visible tracks have no records. An empty result has one output named `tracks`, a null data pointer and zero count. The array and mask data remain valid until `imaging_result_free`. For `IMAGING_TRACKS`, output width is the record count, height and channels are 1.
 
 For `video.interpolate`, call `imaging_request_create_for_frames("video.interpolate", chunks, chunk_count, &request)` with exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks. Keep both buffers alive and unchanged through the run. Each side must be 1–16384 pixels. The area after rounding both dimensions up to multiples of 128 must fit in 2²⁴ pixels.
 
@@ -77,6 +81,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
+| `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                          |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
@@ -129,6 +134,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_depth_kind`       | Metric Z or relative Z                           |
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
 | `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
+| `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |
 | `imaging_result_get_detections`   | `const imaging_detection *` and element count    |
 | `imaging_result_get_vector`       | Float pointer and element count                  |
 | `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
@@ -137,4 +143,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.4 is `0x010004`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.5 is `0x010005`) and `imaging_build_version()` for the build identifier.

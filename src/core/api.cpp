@@ -62,7 +62,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
     return 0;
 }
 
-uint32_t imaging_abi_version() { return 0x10004; }
+uint32_t imaging_abi_version() { return 0x10005; }
 const char *imaging_build_version() { return IMAGING_VERSION; }
 const char *imaging_last_error() { return error; }
 
@@ -113,7 +113,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
         } else if (arch == "big-lama") {
             m.family = Family::LaMa;
             lama::build(m, 64, 64);
-        } else if (arch == "sam3") {
+        } else if (arch == "sam3" || arch == "sam3.1-video") {
+            m.sam_video = arch == "sam3.1-video";
+            if (m.sam_video) sam3::validate_video(m);
             m.family = Family::SAM3;
             sam3::load(m, file.get());
             sam3::ImageCache cache;
@@ -297,12 +299,13 @@ imaging_status imaging_device_memory(const imaging_session *s, size_t *available
 imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out) {
     return create(out, [&](imaging_request &request) {
         bool pair = task && !std::strcmp(task, "video.interpolate");
-        if (!task || (!pair && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
+        bool segment = task && !std::strcmp(task, "video.segment");
+        if (!task || (!pair && !segment && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
-        int width = pair ? chunks->width : 48, height = pair ? chunks->height : 27;
+        int width = pair || segment ? chunks->width : 48, height = pair || segment ? chunks->height : 27;
         // Warp gathers use flattened pixel indices computed in F32.
         if (width < 1 || height < 1 || width > 16384 || height > 16384 ||
-            int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24))
+            (pair && int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24)))
             throw std::invalid_argument("invalid frame dimensions");
         size_t row = width * 3;
         int total = 0;
@@ -318,8 +321,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument("video.interpolate requires two frames");
-        request.task = pair ? Task::Interpolate : Task::DetectShots;
-        if (pair) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
+        request.task = segment ? Task::VideoSegment : pair ? Task::Interpolate : Task::DetectShots;
+        if (pair || segment) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
         request.chunks.assign(chunks, chunks + count);
     });
 }
@@ -355,7 +358,7 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
 }
 
 imaging_status imaging_request_set_text(imaging_request *r, const char *text, size_t size) {
-    if (!r || r->task != Task::Segment || !text || !size || size > 512)
+    if (!r || (r->task != Task::Segment && (r->task != Task::VideoSegment || r->chunks.empty())) || !text || !size || size > 512)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a segmentation prompt of 1 to 512 bytes");
     if (!sam3::valid_prompt(text, size))
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected a nonblank UTF-8 prompt without NUL");
@@ -376,6 +379,13 @@ imaging_status imaging_request_set_score_threshold(imaging_request *r, float thr
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::VideoSegment && !request->chunks.empty() && key) {
+        if (!std::strcmp(key, "grounding_batch") && value >= 1 && value <= 16) request->grounding_batch = value;
+        else if (!std::strcmp(key, "memory_history") && value >= 1 && value <= 7) request->memory_history = value;
+        else if (!std::strcmp(key, "pointer_history") && value >= 1 && value <= 16) request->pointer_history = value;
+        else return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM 3.1 video setting");
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::Inpaint && key && !std::strcmp(key, "crop_padding")) {
         if (value < 0 || value > 16384) return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected crop_padding from 0 to 16384");
         request->crop_padding = value;
@@ -432,7 +442,7 @@ void imaging_request_reset_cancel(imaging_request *r) {
 }
 
 imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int foreground) {
-    if (!r || (r->task != Task::Segment && r->task != Task::VideoSegment) || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
+    if (!r || !r->chunks.empty() || (r->task != Task::Segment && r->task != Task::VideoSegment) || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
         (foreground != 0 && foreground != 1) || r->points.size() >= 256)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM point or too many points");
     try {
@@ -444,7 +454,7 @@ imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int f
 }
 
 imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x1, int y1) {
-    if (!r || (r->task != Task::Segment && r->task != Task::VideoSegment) || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 ||
+    if (!r || !r->chunks.empty() || (r->task != Task::Segment && r->task != Task::VideoSegment) || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 ||
         x1 > r->image.width || y1 > r->image.height)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM box");
     r->box = {x0, y0, x1, y1};
@@ -470,7 +480,7 @@ imaging_status imaging_session_run(imaging_session *s, const imaging_request *re
         r.family = s->model->family;
         request->report(0.f);
         s->execute(*request, r);
-        if (request->task == Task::VideoSegment) sam::finish_frame(*s->plan, *request);
+        if (request->task == Task::VideoSegment && r.family == Family::SAM) sam::finish_frame(*s->plan, *request);
         else request->report(1.f);
     });
 }
@@ -486,6 +496,7 @@ size_t imaging_result_count(const imaging_result *r) {
 }
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
+    if (r->video_tracks) return "tracks";
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
     if (r->family == Family::TransNetV2) return "probabilities";
@@ -511,6 +522,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::TransNetV2) *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
         else if (task_for(r->family) == Task::Embed) *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
+        else if (r->video_tracks) *out = {IMAGING_TRACKS, int(r->tracks.size()), 1, 1};
         else if (r->family == Family::SAM3 && i) *out = {IMAGING_GRAY8, r->width, r->height, 1};
         else if (r->family == Family::RFDetr || r->family == Family::SAM3) *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
         else if (r->family == Family::Anyline) *out = {IMAGING_GRAY8, r->width, r->height, 1};
@@ -543,9 +555,17 @@ imaging_status imaging_result_get_logit_params(const imaging_result *r, float *l
     return IMAGING_OK;
 }
 
+imaging_status imaging_result_get_tracks(const imaging_result *r, const char *name, const imaging_mask_track **data, size_t *count) {
+    if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing tracks output");
+    if (!r->video_tracks || std::strcmp(name, "tracks")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown tracks");
+    *data = r->tracks.empty() ? nullptr : r->tracks.data();
+    *count = r->tracks.size();
+    return IMAGING_OK;
+}
+
 imaging_status imaging_result_get_detections(const imaging_result *r, const char *name, const imaging_detection **data, size_t *count) {
     if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing detections output");
-    if ((r->family != Family::RFDetr && r->family != Family::SAM3) || std::strcmp(name, "detections"))
+    if (r->video_tracks || (r->family != Family::RFDetr && r->family != Family::SAM3) || std::strcmp(name, "detections"))
         return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown detections");
     *data = r->detections.empty() ? nullptr : r->detections.data();
     *count = r->detections.size();

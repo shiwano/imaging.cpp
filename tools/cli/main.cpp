@@ -16,6 +16,7 @@
 #include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <jpeglib.h>
@@ -347,6 +348,64 @@ void process_video(const fs::path &input, Process process, int limit = 0) {
         throw runtime_error("ffmpeg failed to decode video");
 }
 
+void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit, int batch, int history) {
+    Image image{};
+    vector<uint8_t> pixels;
+    int count = 0;
+    process_video(input, [&](int, const imaging_image &, const Image &frame) {
+        image.w = frame.w;
+        image.h = frame.h;
+        pixels.insert(pixels.end(), frame.data.begin(), frame.data.end());
+        ++count;
+    }, limit);
+    size_t row = size_t(image.w) * 3;
+    imaging_frames frames{pixels.data(), pixels.size(), row, row * image.h, image.w, image.h, count, IMAGING_FRAMES_RGB8};
+    imaging_request *req = nullptr;
+    check(imaging_request_create_for_frames("video.segment", &frames, 1, &req));
+    unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+    check(imaging_request_set_text(req, text.data(), text.size()));
+    if (batch) check(imaging_request_set_int(req, "grounding_batch", batch));
+    if (history) {
+        check(imaging_request_set_int(req, "pointer_history", history));
+        check(imaging_request_set_int(req, "memory_history", min(7, history)));
+    }
+    fs::create_directories(dir);
+    if (fs::exists(dir / "tracks.json")) throw runtime_error("tracks.json already exists");
+    imaging_result *r = nullptr;
+    auto start = chrono::steady_clock::now();
+    check(imaging_session_run(session, req, &r));
+    double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
+    unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+    const imaging_mask_track *tracks;
+    size_t n;
+    check(imaging_result_get_tracks(r, "tracks", &tracks, &n));
+    if (limit) cout << "frames=" << count << " total_ms=" << ms << " fps=" << count * 1000 / ms
+                    << " weights_bytes=" << imaging_session_weight_memory(session)
+                    << " workspace_bytes=" << imaging_session_workspace_memory(session)
+                    << " input_bytes=" << pixels.size() << " mask_bytes=" << n * size_t(image.w) * image.h << "\n";
+    ostringstream json;
+    json.precision(9);
+    json << "[";
+    size_t i = 0;
+    for (int f = 0; f < count; ++f) {
+        if (f) json << ",";
+        json << "{\"frame\":" << f << ",\"tracks\":[";
+        for (size_t first = i; i < n && tracks[i].frame_index == f; ++i) {
+            const auto &t = tracks[i];
+            auto name = "mask-" + to_string(f) + "-" + to_string(t.track_id) + ".png";
+            if (fs::exists(dir / name)) throw runtime_error("output exists: " + name);
+            write_png(dir / name, image, t.mask.data, PNG_FORMAT_GRAY);
+            if (i != first) json << ",";
+            json << "{\"track_id\":" << t.track_id << ",\"score\":" << t.score << ",\"mask\":\"" << name << "\"}";
+        }
+        json << "]}";
+    }
+    ofstream file(dir / "tracks.json");
+    file << json.str() << "]\n";
+    file.close();
+    if (!file) throw runtime_error("cannot write tracks.json");
+}
+
 void segment_video(imaging_session *session, const fs::path &input, const fs::path &dir,
                    const vector<array<int, 3>> &points, const array<int, 4> *box,
                    const vector<array<int, 5>> &boxes, int limit) {
@@ -547,6 +606,7 @@ int main(int argc, char **argv) try {
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
+    int batch = 0, history = 0;
     bool has_box = false, track = false;
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
@@ -555,7 +615,7 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i video [--track [--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | --rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--track") {
@@ -584,6 +644,8 @@ int main(int argc, char **argv) try {
         if (key == "-m" || key == "--model") model = value;
         else if (key == "-i" || key == "--input") input = value;
         else if (key == "-o" || key == "--output") output = value;
+        else if (key == "--grounding-batch") batch = number(value);
+        else if (key == "--history") history = number(value);
         else if (key == "--trimap-radius") trimap_radius = number(value);
         else if (key == "--crop-padding") crop_padding = value == "0" ? 0 : number(value);
         else if (key == "--rebox") {
@@ -640,17 +702,23 @@ int main(int argc, char **argv) try {
     bool video = imaging_model_supports(m, "video.detect_shots");
     if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
     bool segment = track && imaging_model_supports(m, "video.segment");
+    if ((batch || history) && (!segment || string(imaging_model_architecture(m)) != "sam3.1-video"))
+        throw invalid_argument("--grounding-batch and --history require SAM 3.1 --track");
     if (!segment && !boxes.empty()) throw invalid_argument("--rebox requires video.segment");
     if (track && !segment && !imaging_model_supports(m, "image.detect"))
-        throw invalid_argument("--track requires RF-DETR or SAM 2 video");
+        throw invalid_argument("--track requires RF-DETR or a SAM video model");
     if (track || (interpolate && next_path.empty())) {
-        if (text || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() || threshold || crop_padding >= 0 ||
+        bool multiplex = segment && string(imaging_model_architecture(m)) == "sam3.1-video";
+        if (multiplex && (input.empty() || !text || has_box || !points.empty() || !boxes.empty()))
+            throw invalid_argument("SAM 3.1 --track requires only --text");
+        if ((text && !multiplex) || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() || threshold || crop_padding >= 0 ||
             trimap_radius || refine || refine_steps >= 0 || tokens || input_size)
             throw invalid_argument("incompatible video options");
         imaging_session *session = nullptr;
         check(imaging_session_create(m, opts.get(), &session));
         unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
-        if (segment) segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
+        if (multiplex) segment_text(session, input, output, *text, benchmark, batch, history);
+        else if (segment) segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
         else if (track) track_video(session, input, output);
         else interpolate_video(session, input, output, cuts);
         return 0;

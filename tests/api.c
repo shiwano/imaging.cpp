@@ -8,7 +8,7 @@
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
-    CHECK(imaging_abi_version() == 0x10004);
+    CHECK(imaging_abi_version() == 0x10005);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -35,6 +35,21 @@ int main(void) {
     CHECK(imaging_request_create_for_frames("video.detect_shots", NULL, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("image.embed", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.interpolate", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.segment", &frames, 1, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_text(req, "chair", 5) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "grounding_batch", 16) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "grounding_batch", 17) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "memory_history", 8) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "pointer_history", 0) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_add_point(req, 0, 1, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_box(req, 0, 0, 2, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    imaging_frames invalid_chunk = frames;
+    invalid_chunk.size--;
+    CHECK(imaging_request_create_for_frames("video.segment", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    invalid_chunk = frames;
+    invalid_chunk.row_stride = SIZE_MAX;
+    CHECK(imaging_request_create_for_frames("video.segment", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_frames pair[] = {frames, frames};
     CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_OK);
     imaging_request_free(req);

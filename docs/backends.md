@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 46 public functions in `imaging.h` with ABI 1.0.4. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 47 public functions in `imaging.h` with ABI 1.0.5. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -26,6 +26,31 @@ The Linux CPU and CUDA builds exported all 46 public functions in `imaging.h` wi
 In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline after unloads 1–6 (MoGe-2 F16, MoGe-2 F32 and MoGe-3 F16) and +4 MiB after unloads 7–76. Device-wide `nvidia-smi` deltas matched those values in the first run and ranged from +21 to +65 MiB in the second.
 
 ## video.segment
+
+### SAM 3.1 Object Multiplex
+
+[Reference comparison](testing.md#sam-31-object-multiplex), CUDA RTX 5090, 1008 × 1008 RGB8, `car`, 4 CPU threads, no CPU fallback. Each run used the same decoded frames as the upstream BF16 predictor. Values are F32 / F16.
+
+| Cars                        | Frames | Mean visible mask IoU | Minimum visible mask IoU | Maximum score error |
+| --------------------------- | -----: | --------------------: | -----------------------: | ------------------: |
+| 1                           |      4 |     0.98508 / 0.98533 |        0.98404 / 0.98433 |   0.01306 / 0.01313 |
+| 16                          |      4 |     0.98482 / 0.98483 |        0.96389 / 0.96389 |   0.00913 / 0.00930 |
+| 17                          |      4 |     0.98728 / 0.98729 |        0.96813 / 0.96785 |   0.00571 / 0.00551 |
+| 16 → 17, occlusion and exit |     18 |     0.98475 / 0.98475 |        0.94771 / 0.94799 |   0.00913 / 0.00930 |
+
+The comparison pairs IDs by mask IoU at first appearance and keeps each pairing fixed. Numbers matched directly for 1 and 17 cars. Seven initial IDs differed for the clips starting with 16 cars. Neither precision switched visible identities. After one car exited at frame 10, both runs omitted three reference records and emitted one extra record for that car. Including the exited car, mean IoU across paired records was 0.98160 in both runs and minimum IoU was 0.0625. Both precisions passed CUDA session reuse, reload, cancellation and chunk checks. ROCm, Vulkan and Metal were untested.
+
+The four-frame single-car F16 case used one cold run per setting with `--measure`. Times exclude loading, decoding and writing masks. Input RGB8 occupied 12,192,768 bytes and output masks occupied 4,064,256 bytes. Session weights used 1,768,770,176 bytes and graph workspace including the image cache used 1,866,850,944 bytes. RSS includes host weights, frame buffers and tracking history. VRAM is the device-wide peak.
+
+| Grounding batch | History | Mean IoU | Time (ms) |   FPS | Peak RSS (KiB) | Peak VRAM (MiB) |
+| --------------: | ------: | -------: | --------: | ----: | -------------: | --------------: |
+|               1 |      16 |  0.98533 |   11217.9 | 0.357 |        2583156 |            4200 |
+|               4 |      16 |  0.98533 |   11347.3 | 0.353 |        2590268 |            4200 |
+|               1 |       2 |  0.98486 |   12087.5 | 0.331 |        2577852 |            4200 |
+
+On the AVX-512 CPU build with four threads, the same four-frame F16 clip took 173.5 s (0.023 FPS), with 4,436,856 KiB peak RSS and mean mask IoU 0.98508.
+
+### SAM 2.1 Hiera Tiny Video
 
 [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking), 960 × 540 RGB8 frames from `bedroom.mp4`, point (230, 250) on frame 0. [Comparison](testing.md#sam-21-video) against PyTorch F32 on CUDA, with a new box (0, 164, 174, 412) on frame 120. Values are F32 / F16.
 

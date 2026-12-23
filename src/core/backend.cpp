@@ -143,6 +143,12 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (!supports_task(model->family, request.task, model->sam_video))
         throw std::invalid_argument("task incompatible with model");
     if (request.task == Task::VideoSegment) {
+        if (model->family == Family::SAM3) {
+            if (request.chunks.empty() || request.text.empty())
+                throw std::invalid_argument("SAM 3.1 video requires frames and text");
+            return sam3::run_video(*this, request, result);
+        }
+        if (!request.chunks.empty()) throw std::invalid_argument("SAM 2 requires one image per request");
         int prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
         if (!sam_history) sam_history = std::make_unique<sam::History>();
         auto &state = *sam_history;
@@ -250,7 +256,7 @@ struct GraphProgress {
         auto &p = *static_cast<GraphProgress *>(data);
         auto &r = p.request;
         if (r.cancelled.load(std::memory_order_relaxed)) return true;
-        if (r.progress && ++p.completed < p.nodes && p.completed % 16 == 0)
+        if (p.total && r.progress && ++p.completed < p.nodes && p.completed % 16 == 0)
             r.progress(p.fraction(.1f + .8f * p.completed / p.nodes), r.progress_data);
         return r.cancelled.load(std::memory_order_relaxed);
     }
@@ -273,7 +279,7 @@ void imaging_session::compute(const imaging_request &request, const imaging_imag
     request.check_cancelled();
     plan->populate(*model, image);
     GraphProgress progress{request, tile, total, ggml_graph_n_nodes(plan->graph)};
-    request.report(progress.fraction(.1f));
+    if (total) request.report(progress.fraction(.1f));
     {
         AbortHook hook(device_model ? cpu.get() : backend.get(), progress);
         auto status = scheduler ? ggml_backend_sched_graph_compute(scheduler.get(), plan->graph)
@@ -281,6 +287,7 @@ void imaging_session::compute(const imaging_request &request, const imaging_imag
         if (status == GGML_STATUS_ABORTED) throw Cancelled{};
         if (status != GGML_STATUS_SUCCESS) throw std::runtime_error("graph execution failed");
     }
-    request.report(progress.fraction(.9f));
+    if (total) request.report(progress.fraction(.9f));
+    else request.check_cancelled();
     plan->read(result);
 }

@@ -219,6 +219,45 @@ Use the Transformers 5.9.0 environment from the RF-DETR comparison. Keep `config
 .venv-rf-detr/bin/python tests/compare_sam3.py tests/upstream/moge/example_images/03_Traffic.jpg --model sam3.1 --backend cuda --f16 --text car
 ```
 
+### SAM 3.1 Object Multiplex
+
+Generate RGB lossless fixtures and references with the upstream environment below. Compare the CLI in both precisions. Use `--case 1`, `16`, `17` or `change` to select a clip. The last clip adds a seventeenth car, occludes and restores a car, and removes another. The comparison checks frame order, unique IDs, binary masks and initial scores. It fixes a one-to-one ID mapping at first appearance. It reports residual predictions for the removed car separately and checks all visible objects. For a nonempty session test, pass the first three decoded RGB24 frames from `1.mkv` as a raw file after the device index. Use `--batch` and `--history` to vary grounding and retained frames. Add `--measure` on Linux for peak RSS and CUDA device memory.
+
+```sh
+PYTHONPATH=tests/upstream/sam3 python tests/compare_sam3_video.py --reference
+python tests/compare_sam3_video.py --backend cuda
+python tests/compare_sam3_video.py --backend cuda --f16
+ffmpeg -i tests/reference/sam3.1-video/1.mkv -frames:v 3 -pix_fmt rgb24 -f rawvideo tests/reference/sam3.1-video/1.rgb
+build/cuda/test-session ../ggen/models/huggingface.co/shiwano/sam3-gguf/sam3.1-video-f16.gguf cuda 0 tests/reference/sam3.1-video/1.rgb
+```
+
+This CUDA benchmark runs the [upstream PyTorch predictor](https://github.com/facebookresearch/sam3/tree/8a0d491a3db545df8ef4a72893a01dbb5de8a33d) only. Put that revision in `tests/upstream/sam3`, including `assets/videos/0001`, and keep the MoGe image used above. Use the SAM 3.1 checkpoint from the table above, Python 3.12, CUDA PyTorch, torchvision, the upstream dependencies, `setuptools<81`, einops, OpenCV, decord and pycocotools.
+
+```sh
+PYTHONPATH=tests/upstream/sam3 python tests/benchmark_sam3_multiplex.py
+```
+
+After warm-up, the script runs three trials per car count on synthetic 32-frame clips and varies grounding batch size on the first 32 and 64 frames of `0001` with the prompt `person`. Each JSON record reports the range of output counts, distinct IDs and final bucket count. Times start after `init_state`. `prompt_ms` and `first_ms` measure time to the prompt result and first propagated result. FPS includes both prompt and propagation. Peak and final PyTorch CUDA allocations include weights and input frames.
+
+On an RTX 5090 with PyTorch 2.13.0+cu130, BF16 autocast, eager execution and FA3 disabled, the 1008×1008 clips gave these medians. The object limit was 32, with 16 slots per bucket. Grounding and postprocessing used batches of 16 frames. All trials returned the requested number of distinct IDs and the same count per frame. Latency varied non-monotonically across trials and object counts.
+
+| Cars | Final buckets | Prompt (ms) | First propagated (ms) | Propagation (ms/frame) |   FPS | Peak (MiB) | End (MiB) |
+| ---: | ------------: | ----------: | --------------------: | ---------------------: | ----: | ---------: | --------: |
+|    1 |             1 |       220.4 |                3131.7 |                  92.53 | 10.05 |      20969 |     10397 |
+|    8 |             1 |       392.0 |                4799.5 |                 146.35 |  6.41 |      21120 |     10700 |
+|   16 |             1 |       355.1 |                4675.7 |                 141.05 |  6.57 |      21290 |     11045 |
+|   17 |             2 |       268.9 |                3807.5 |                 115.06 |  8.05 |      21355 |     11173 |
+|   32 |             2 |       278.4 |                3984.4 |                 123.31 |  7.54 |      21676 |     11817 |
+
+On the 1280×720 clip, each grounding batch size ran in a separate process with a 32-frame warm-up. Both returned four distinct IDs. The 15-frame hotstart buffer and 16-frame postprocessing batch delay the first propagated output until frame index 29. The last batch uses `is_last_batch=True` to flush pending frames.
+
+| Grounding batch | Frames | IDs/frame | First propagated (ms) |   FPS | Peak (MiB) | End (MiB) |
+| --------------: | -----: | --------: | --------------------: | ----: | ---------: | --------: |
+|              16 |     32 |         4 |                3112.6 | 10.08 |      21032 |     10526 |
+|              16 |     64 |       3–4 |                3105.0 | 10.28 |      21631 |     11123 |
+|               1 |     32 |         4 |                3690.3 |  8.12 |       5902 |      5242 |
+|               1 |     64 |       3–4 |                3642.2 |  8.35 |       6503 |      5844 |
+
 ### SAM, LaMa, and SigLIP 2
 
 Use `--model sam2` for SAM 2.1 Tiny with `sam2.1_hiera_tiny.pt`. Place `config.json` beside each SAM ViT-B and SigLIP 2 checkpoint. For SigLIP 2, keep `tokenizer.json` and `tokenizer_config.json` beside the checkpoint and `test-trace` beside the CLI. The LaMa comparison uses the original checkpoint and PyTorch's `torch.fft`.

@@ -35,7 +35,18 @@ static int compare(const imaging_result *a, const imaging_result *b) {
         CHECK(imaging_result_info(a, name, &x) == IMAGING_OK);
         CHECK(imaging_result_info(b, name, &y) == IMAGING_OK);
         CHECK(x.format == y.format && x.width == y.width && x.height == y.height && x.channels == y.channels);
-        if (x.format == IMAGING_DETECTIONS) {
+        if (x.format == IMAGING_TRACKS) {
+            const imaging_mask_track *m, *n;
+            size_t u, v;
+            CHECK(imaging_result_get_tracks(a, name, &m, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_tracks(b, name, &n, &v) == IMAGING_OK);
+            CHECK(u == v && u == size_t(x.width));
+            if (!u) CHECK(!m && !n);
+            for (size_t j = 0; j < u; ++j) {
+                CHECK(m[j].frame_index == n[j].frame_index && m[j].track_id == n[j].track_id && m[j].score == n[j].score);
+                CHECK(m[j].mask.size == n[j].mask.size && !std::memcmp(m[j].mask.data, n[j].mask.data, m[j].mask.size));
+            }
+        } else if (x.format == IMAGING_DETECTIONS) {
             const imaging_detection *m, *n;
             size_t u, v;
             CHECK(imaging_result_get_detections(a, name, &m, &u) == IMAGING_OK);
@@ -114,7 +125,7 @@ static int lifecycle(const char *path, imaging_options *options, imaging_model *
 }
 
 int main(int argc, char **argv) {
-    CHECK(argc >= 2 && argc <= 4);
+    CHECK(argc >= 2 && argc <= 5);
     std::unique_ptr<imaging_options, decltype(&imaging_options_free)> options(imaging_options_create(), imaging_options_free);
     CHECK(options);
     if (argc > 2) CHECK(imaging_options_set(options.get(), "backend", argv[2]) == IMAGING_OK);
@@ -202,6 +213,46 @@ int main(int argc, char **argv) {
         imaging_model_free(model);
         CHECK(std::equal(saved.begin(), saved.end(), scores));
         imaging_result_free(reference);
+        return 0;
+    }
+    if (!std::strcmp(imaging_model_architecture(model), "sam3.1-video")) {
+        int width = argc == 5 ? 1008 : 23, height = argc == 5 ? 1008 : 17;
+        size_t row = width*3+3, stride = row*height+3;
+        std::vector<uint8_t> pixels(3*stride);
+        if (argc == 5) {
+            auto file = std::fopen(argv[4], "rb");
+            CHECK(file);
+            for (int i = 0; i < 3; ++i)
+                for (int y = 0; y < height; ++y)
+                    CHECK(std::fread(pixels.data()+i*stride+y*row, 3, width, file) == size_t(width));
+            std::fclose(file);
+        }
+        imaging_frames chunks[] = {{pixels.data(), stride, row, stride, width, height, 1, IMAGING_FRAMES_RGB8},
+                                    {pixels.data()+stride, 2*stride, row, stride, width, height, 2, IMAGING_FRAMES_RGB8}};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_frames("video.segment", chunks, 2, &req) == IMAGING_OK);
+        imaging_result *a = nullptr, *b = nullptr;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_ERR_INVALID_ARGUMENT && !a);
+        CHECK(imaging_request_set_text(req, "car", 3) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK);
+        imaging_request_free(req);
+        const imaging_mask_track *tracks = nullptr;
+        size_t count = 0;
+        CHECK(imaging_result_get_tracks(a, "tracks", &tracks, &count) == IMAGING_OK);
+        CHECK(argc == 5 ? count == 3 : count == 0 && !tracks);
+        chunks[0].size = pixels.size();
+        chunks[0].count = 3;
+        CHECK(imaging_request_create_for_frames("video.segment", chunks, 1, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_text(req, "car", 3) == IMAGING_OK);
+        CHECK(imaging_request_set_int(req, "grounding_batch", 2) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(compare(a, b) == 0);
+        imaging_result_free(a);
+        imaging_result_free(b);
         return 0;
     }
     if (imaging_model_supports(model, "video.segment")) {

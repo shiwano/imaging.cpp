@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from gguf_writer import save_gguf
 from safetensors import safe_open
-from sam3_1 import load_detector
+from sam3_1 import load_detector, load_tracker
 
 
 def tokenizer(path):
@@ -107,12 +107,18 @@ def main():
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--f16", action="store_true")
+    parser.add_argument("--video", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(4)
+    if args.video and args.checkpoint.suffix != ".pt":
+        parser.error("--video requires sam3.1_multiplex.pt")
+    tensors = convert(args.checkpoint)
+    if args.video:
+        tensors.update(load_tracker(args.checkpoint))
     save_gguf(
         args.output,
-        convert(args.checkpoint),
-        "sam3",
+        tensors,
+        "sam3.1-video" if args.video else "sam3",
         args.f16,
         tokenizer(args.checkpoint.with_name("tokenizer.json")),
     )

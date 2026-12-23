@@ -1,9 +1,5 @@
-#include "core/internal.hpp"
+#include "detector.hpp"
 #include "io/image.hpp"
-#include "modules/conv.hpp"
-#include "modules/linear.hpp"
-#include "modules/norm.hpp"
-#include <algorithm>
 #include <cmath>
 
 namespace sam3 {
@@ -11,11 +7,12 @@ namespace {
 using T = ggml_tensor *;
 using std::string, std::to_string;
 
-struct Detector : Graph {
+struct Detector : Pyramid {
     ImageCache &cache;
     T rgb = nullptr, encoded_image = nullptr;
-    T ids, boxes, logits, presence, masks;
+    T ids, boxes, logits, presence, masks, mask_logits;
     float threshold = 0.5f;
+    bool video = false;
 
     T linear(T x, const string &name, int out = 256) {
         return imaging::linear(c, model, x, name, out);
@@ -82,19 +79,6 @@ struct Detector : Graph {
         }
         ggml_set_output(x);
         return x;
-    }
-
-    T pyramid(T x, int level) {
-        auto p = "fpn." + to_string(level);
-        for (int i = 0; i < 2-level; ++i) {
-            auto name = p + ".scale_layers." + to_string(i*2);
-            int dim = x->ne[0] / 2;
-            if (i) x = ggml_gelu_erf(c, x);
-            x = imaging::linear(c, model, x, name, dim*4, false);
-            x = ggml_add(c, imaging::pixel_shuffle_2x(c, x), model.tensor(name + ".bias", dim));
-        }
-        x = imaging::conv1x1(c, model, x, p + ".proj1", 256);
-        return imaging::conv3x3(c, model, imaging::planar(c, x), p + ".proj2", 256);
     }
 
     T prompt() {
@@ -223,11 +207,13 @@ struct Detector : Graph {
             queries = linear(queries, p + "mask_embedder.layers." + to_string(i));
             if (i < 2) queries = ggml_relu(c, queries);
         }
-        return ggml_sigmoid(c, ggml_mul_mat(c, x, queries));
+        mask_logits = ggml_mul_mat(c, x, queries);
+        ggml_set_output(mask_logits);
+        return ggml_sigmoid(c, mask_logits);
     }
 
     Detector(const Weights &m, int width, int height, int tokens, ImageCache &cache, bool reuse)
-        : Graph(m, width, height, tokens, reuse), cache(cache) {
+        : Pyramid(m, width, height, tokens, reuse), cache(cache) {
         if (!reuse) encoded_image = vision();
         auto backbone = ggml_reshape_3d(c, reuse ? cache.embedding : encoded_image, 1024, 72, 72);
         auto pos = model.tensor("pos", 256, 5184);
@@ -244,7 +230,8 @@ struct Detector : Graph {
     void configure(const Weights &host, const imaging_request &req) override {
         auto tokens = tokenize(*static_cast<const imaging_model &>(host).tokenizer, req.text);
         ggml_backend_tensor_set(ids, tokens.data(), 0, ggml_nbytes(ids));
-        threshold = req.score_threshold;
+        video = req.task == Task::VideoSegment;
+        threshold = video ? .4f : req.score_threshold;
     }
 
     void populate(const Weights &, const imaging_image &) override {
@@ -281,31 +268,20 @@ struct Detector : Graph {
                 return int(upper ? std::ceil(v) : std::floor(v));
             };
             imaging_detection d{edge(0, width, false), edge(1, height, false), edge(0, width, true),
-                                edge(1, height, true), 0, scores[i]};
+                                edge(1, height, true), video ? i : 0, scores[i]};
             if (d.x0 >= d.x1 || d.y0 >= d.y1) continue;
             r.mask_names.push_back("mask_" + to_string(r.detections.size()));
             r.detections.push_back(d);
-            ggml_backend_tensor_get(masks, mask.data(), i*mask.size()*sizeof(float), mask.size()*sizeof(float));
-            append_mask(r.mask, mask);
+            ggml_backend_tensor_get(video ? mask_logits : masks, mask.data(), i*mask.size()*sizeof(float), mask.size()*sizeof(float));
+            if (video) r.probabilities.insert(r.probabilities.end(), mask.begin(), mask.end());
+            else append_mask(r.mask, mask);
         }
     }
 
     void append_mask(std::vector<uint8_t> &out, const std::vector<float> &mask) const {
         auto start = out.size();
         out.resize(start + size_t(width)*height);
-        for (int y = 0; y < height; ++y) {
-            float fy = std::max(0.f, (y+.5f)*288/height-.5f);
-            int y0 = int(fy), y1 = std::min(287, y0+1);
-            for (int x = 0; x < width; ++x) {
-                float fx = std::max(0.f, (x+.5f)*288/width-.5f);
-                int x0 = int(fx), x1 = std::min(287, x0+1);
-                auto row = [&](int j) {
-                    auto a = mask.data() + 288*j;
-                    return a[x0] + (a[x1]-a[x0])*(fx-x0);
-                };
-                out[start++] = row(y0) + (row(y1)-row(y0))*(fy-y0) > .5f ? 255 : 0;
-            }
-        }
+        resize_mask(mask, width, height, [&](size_t i, float value) { out[start+i] = value > .5f ? 255 : 0; });
     }
 };
 }
@@ -314,7 +290,8 @@ std::unique_ptr<Graph> build(const Weights &model, int width, int height, int to
     return std::make_unique<Detector>(model, width, height, tokens, cache, reuse);
 }
 
-void run(imaging_session &session, const imaging_request &request, imaging_result &result) {
+void detect(imaging_session &session, const imaging_request &request, imaging_result &result,
+            const imaging_image &image, size_t index, size_t total) {
     auto tokens = tokenize(*session.model->tokenizer, request.text);
     auto &cache = session.sam3_cache;
     if (!cache.buffer) {
@@ -324,7 +301,7 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
         cache.buffer.reset(ggml_backend_alloc_ctx_tensors(cache.context.get(), session.backend.get()));
         if (!cache.buffer) throw std::bad_alloc();
     }
-    auto pixels = imaging::rgb8(request.image);
+    auto pixels = imaging::rgb8(image);
     bool reuse = cache.width == result.width && cache.height == result.height && cache.pixels == pixels;
     session.prepare(result.width, result.height, int(tokens.size()), reuse);
     session.plan->configure(*session.model, request);
@@ -332,8 +309,12 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
         cache.width = 0;
         cache.pixels = std::move(pixels);
     }
-    session.compute(request, request.image, result);
+    session.compute(request, image, result, index, total);
     cache.width = result.width;
     cache.height = result.height;
+}
+
+void run(imaging_session &session, const imaging_request &request, imaging_result &result) {
+    detect(session, request, result, request.image, 0, 1);
 }
 }

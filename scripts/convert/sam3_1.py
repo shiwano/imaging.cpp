@@ -3,7 +3,10 @@ import torch
 
 def load_detector(path):
     state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
-    if "detector.backbone.vision_backbone.propagation_convs.0.conv_1x1.weight" not in state:
+    if (
+        "detector.backbone.vision_backbone.propagation_convs.0.conv_1x1.weight"
+        not in state
+    ):
         raise ValueError("Expected facebook/sam3.1 sam3.1_multiplex.pt")
     out = {}
 
@@ -19,12 +22,19 @@ def load_detector(path):
             packed = get(src + (".qkv." if vision else ".in_proj_") + suffix)
             for qkv, tensor in zip("qkv", packed.chunk(3), strict=True):
                 out[f"{dst}.{qkv}_proj.{suffix}"] = tensor
-        layer(src + (".proj" if vision else ".out_proj"), dst + (".out_proj" if text else ".o_proj"))
+        layer(
+            src + (".proj" if vision else ".out_proj"),
+            dst + (".out_proj" if text else ".o_proj"),
+        )
 
     vision = "backbone.vision_backbone."
     trunk = vision + "trunk."
-    out["vision_encoder.backbone.embeddings.position_embeddings"] = get(trunk + "pos_embed")[:, 1:]
-    out["vision_encoder.backbone.embeddings.patch_embeddings.projection.weight"] = get(trunk + "patch_embed.proj.weight")
+    out["vision_encoder.backbone.embeddings.position_embeddings"] = get(
+        trunk + "pos_embed"
+    )[:, 1:]
+    out["vision_encoder.backbone.embeddings.patch_embeddings.projection.weight"] = get(
+        trunk + "patch_embed.proj.weight"
+    )
     layer(trunk + "ln_pre", "vision_encoder.backbone.layer_norm")
     for i in range(32):
         src = f"{trunk}blocks.{i}."
@@ -47,8 +57,12 @@ def load_detector(path):
 
     language = "backbone.language_backbone.encoder."
     text = "text_encoder.text_model."
-    out[text + "embeddings.position_embedding.weight"] = get(language + "positional_embedding")
-    out[text + "embeddings.token_embedding.weight"] = get(language + "token_embedding.weight")
+    out[text + "embeddings.position_embedding.weight"] = get(
+        language + "positional_embedding"
+    )
+    out[text + "embeddings.token_embedding.weight"] = get(
+        language + "token_embedding.weight"
+    )
     out["text_encoder.text_projection.weight"] = get(language + "text_projection").T
     layer(language + "ln_final", text + "final_layer_norm")
     layer("backbone.language_backbone.resizer", "text_projection")
@@ -64,7 +78,12 @@ def load_detector(path):
     geo = "geometry_encoder."
     for name in ("label_embed.weight", "cls_embed.weight"):
         out[geo + name] = get(geo + name)
-    for name in ("boxes_direct_project", "boxes_pool_project", "boxes_pos_enc_project", "final_proj"):
+    for name in (
+        "boxes_direct_project",
+        "boxes_pool_project",
+        "boxes_pos_enc_project",
+        "final_proj",
+    ):
         layer(geo + name, geo + name)
     layer(geo + "norm", geo + "prompt_layer_norm")
     layer(geo + "img_pre_norm", geo + "vision_layer_norm")
@@ -94,7 +113,11 @@ def load_detector(path):
                     layer(src + f"norm{j}", dst + f"layer_norm{j}")
 
     decoder = "transformer.decoder."
-    for name in ("presence_token.weight", "query_embed.weight", "reference_points.weight"):
+    for name in (
+        "presence_token.weight",
+        "query_embed.weight",
+        "reference_points.weight",
+    ):
         out["detr_decoder." + name] = get(decoder + name)
     layer(decoder + "norm", "detr_decoder.output_layer_norm")
     layer(decoder + "presence_token_out_norm", "detr_decoder.presence_layer_norm")
@@ -108,7 +131,9 @@ def load_detector(path):
     ):
         for i in range(count):
             layer(f"{src}.layers.{i}", f"{dst}.layer{i + 1}")
-    layer("dot_prod_scoring.prompt_mlp.out_norm", "dot_product_scoring.text_mlp_out_norm")
+    layer(
+        "dot_prod_scoring.prompt_mlp.out_norm", "dot_product_scoring.text_mlp_out_norm"
+    )
     layer("dot_prod_scoring.prompt_proj", "dot_product_scoring.text_proj")
     layer("dot_prod_scoring.hs_proj", "dot_product_scoring.query_proj")
 
@@ -118,8 +143,73 @@ def load_detector(path):
     layer(head + "instance_seg_head", "mask_decoder.instance_projection")
     layer(head + "semantic_seg_head", "mask_decoder.semantic_projection")
     for i in range(3):
-        layer(f"{head}mask_predictor.mask_embed.layers.{i}", f"mask_decoder.mask_embedder.layers.{i}")
+        layer(
+            f"{head}mask_predictor.mask_embed.layers.{i}",
+            f"mask_decoder.mask_embedder.layers.{i}",
+        )
         for name in ("conv_layers", "norms"):
             key = f"pixel_decoder.{name}.{i}"
             layer(head + key, "mask_decoder." + key)
+    return out
+
+
+def load_tracker(path):
+    state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+    out = {}
+    for key, value in state.items():
+        if key.startswith("detector.backbone.vision_backbone."):
+            name = key.split("vision_backbone.")[1]
+            if not name.startswith(("propagation_convs.", "interactive_convs.")):
+                continue
+            name = name.replace("propagation_convs", "prop").replace(
+                "interactive_convs", "init"
+            )
+            name = name.replace("conv_1x1", "proj1").replace("conv_3x3", "proj2")
+            name = (
+                name.replace("dconv_2x2_1", "scale_layers.2")
+                .replace("dconv_2x2_0", "scale_layers.0")
+                .replace("dconv_2x2", "scale_layers.0")
+            )
+        elif key.startswith("tracker.model."):
+            name = key.removeprefix("tracker.model.")
+            name = name.replace("interactive_sam_mask_decoder.", "single.").replace(
+                "sam_mask_decoder.", "multi."
+            )
+            name = name.replace("interactive_sam_prompt_encoder.", "prompt.")
+            name = name.replace("transformer.encoder.", "memory.").replace(
+                "transformer.", ""
+            )
+            name = name.replace("maskmem_backbone.mask_downsampler.encoder.", "down.")
+            name = name.replace("maskmem_backbone.", "mem.").replace(
+                "output_hypernetworks_mlps", "hyper"
+            )
+            name = name.replace("cross_attn_token_to_image", "t2i").replace(
+                "cross_attn_image_to_token", "i2t"
+            )
+            name = name.replace("final_attn_token_to_image", "final")
+            if name.endswith("positional_encoding_gaussian_matrix"):
+                p = torch.arange(5184)
+                xy = (torch.stack((p % 72, p // 72), -1) + 0.5) / 36 - 1
+                a = 2 * torch.pi * (xy @ value.float())
+                out["single.pe" if name.startswith("prompt.") else "multi.pe"] = (
+                    torch.cat((a.sin(), a.cos()), -1)
+                )
+                continue
+            if (
+                name.endswith("_token.weight")
+                or name.endswith("mask_tokens.weight")
+                or name == "prompt.not_a_point_embed.weight"
+            ):
+                name = name.removesuffix(".weight")
+        else:
+            continue
+        if (
+            (".scale_layers." in name or ".output_upscaling." in name)
+            and name.endswith(".weight")
+            and value.ndim == 4
+        ):
+            value = value.permute(1, 2, 3, 0).flatten(0, 2)
+        out[name] = value
+    if out["multi.mask_tokens"].shape != (48, 256):
+        raise ValueError("Expected SAM 3.1 Object Multiplex")
     return out

@@ -24,6 +24,7 @@ set(IMAGING_SOURCES
     src/io/image.cpp
     src/models/sam/model.cpp
     src/models/sam3/model.cpp
+    src/models/sam3/video.cpp
     src/models/sam3/tokenizer.cpp
     src/models/dinov2/model.cpp
     src/models/siglip/model.cpp

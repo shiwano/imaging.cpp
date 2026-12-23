@@ -27,6 +27,20 @@ A session reuses the last image embedding across text prompts and score threshol
 
 Use `imaging_result_get_detections(result, "detections", &data, &count)`. For each zero-based detection index `i`, pass `imaging_result_name(result, i + 1)` to `imaging_result_get_image`. Names, detections and mask buffers remain valid until `imaging_result_free`. With no matches the result has one output, `detections`, with a null data pointer and zero count.
 
+## Video tracking
+
+Download [sam3.1-video-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolve/main/sam3.1-video-f16.gguf). Architecture `sam3.1-video` supports both `image.segment` and whole-video `video.segment`. Use FFmpeg and ffprobe on PATH.
+
+```sh
+build/cuda/imaging-cli --backend cuda -m models/sam3.1-video-f16.gguf -i input.mp4 --track --text "car" -o output/cars
+```
+
+`tracks.json` contains one entry per decoded frame in presentation order, including frames with an empty `tracks` array. Each track has `track_id`, the initial detection `score` and a `mask` filename (`mask-FRAME-ID.png`). Indices start at zero. Masks are original-size GRAY8 with values 0 and 255.
+
+The tracker confirms a track after three consecutive matches, with two frames of lookahead. When a propagated mask covers multiple high-confidence detections and only one overlaps the previous mask by at least 0.5 IoM, that detection replaces the merged mask. It uses 16 slots per bucket, up to 32 active objects, and reconditions every 16 frames. An established track expires after 16 consecutive unmatched frames. A new run resets IDs and memory. The full decoded video and all output masks must fit in host memory.
+
+`--grounding-batch N` groups 1–16 frames before propagation (default 1). Grounding graphs run sequentially. `--history N` retains up to N pointer frames and min(N, 7) spatial frames (default 16), including up to four recent conditioning frames. The corresponding `imaging_request_set_int` keys are `grounding_batch`, `pointer_history` and `memory_history`. The shorter pointer history also limits spatial history.
+
 ## Convert weights
 
 Save `model.safetensors` and `tokenizer.json` from [facebook/sam3](https://huggingface.co/facebook/sam3/tree/3c879f39826c281e95690f02c7821c4de09afae7) in `models/sam3/`. For [facebook/sam3.1](https://huggingface.co/facebook/sam3.1/tree/daa63191845a41281374e725f4c9e51c7a824460), save `sam3.1_multiplex.pt` and its `tokenizer.json` in `models/sam3.1/`. Both checkpoints require access approval.
@@ -34,6 +48,7 @@ Save `model.safetensors` and `tokenizer.json` from [facebook/sam3](https://huggi
 ```sh
 python scripts/convert/sam3.py models/sam3/model.safetensors models/sam3-f16.gguf --f16
 python scripts/convert/sam3.py models/sam3.1/sam3.1_multiplex.pt models/sam3.1-f16.gguf --f16
+python scripts/convert/sam3.py models/sam3.1/sam3.1_multiplex.pt models/sam3.1-video-f16.gguf --video --f16
 ```
 
 Omit `--f16` for F32. Redistribution requires the [SAM License](../../licenses/SAM3.txt) and a copy of its terms.
