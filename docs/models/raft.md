@@ -4,10 +4,10 @@
 
 ## Quick start
 
-Save [raft-small-f16.gguf](https://huggingface.co/shiwano/raft-gguf/resolve/main/raft-small-f16.gguf) under `models/`. Use two images with the same dimensions.
+Save [raft-small-f32.gguf](https://huggingface.co/shiwano/raft-gguf/resolve/main/raft-small-f32.gguf) under `models/`. Use two images with the same dimensions.
 
 ```sh
-build/cpu/imaging-cli -m models/raft-small-f16.gguf -i first.png --next second.png -o output
+build/cpu/imaging-cli -m models/raft-small-f32.gguf -i first.png --next second.png -o output
 ```
 
 ## Output

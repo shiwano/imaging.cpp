@@ -9,15 +9,15 @@ Save the GGUF for your variant under `models/`. Run from the repository root wit
 - [`realesrgan-x4plus-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesrgan-x4plus-f16.gguf)
 - [`realesrgan-x2plus-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesrgan-x2plus-f16.gguf)
 - [`realesrgan-x4plus-anime-6b-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesrgan-x4plus-anime-6b-f16.gguf)
-- [`realesr-general-x4v3-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-general-x4v3-f16.gguf)
-- [`realesr-animevideov3-f16.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-animevideov3-f16.gguf)
+- [`realesr-general-x4v3-f32.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-general-x4v3-f32.gguf)
+- [`realesr-animevideov3-f32.gguf`](https://huggingface.co/shiwano/realesrgan-gguf/resolve/main/realesr-animevideov3-f32.gguf)
 
 ```sh
 build/cpu/imaging-cli -m models/realesrgan-x4plus-f16.gguf -i input.png -o output/realesrgan-x4plus
 build/cpu/imaging-cli -m models/realesrgan-x2plus-f16.gguf -i input.png -o output/realesrgan-x2plus
 build/cpu/imaging-cli -m models/realesrgan-x4plus-anime-6b-f16.gguf -i input.png -o output/realesrgan-x4plus-anime-6b
-build/cpu/imaging-cli -m models/realesr-general-x4v3-f16.gguf -i input.png -o output/realesrgan
-build/cpu/imaging-cli -m models/realesr-animevideov3-f16.gguf -i input.png -o output/realesrgan-anime
+build/cpu/imaging-cli -m models/realesr-general-x4v3-f32.gguf -i input.png -o output/realesrgan
+build/cpu/imaging-cli -m models/realesr-animevideov3-f32.gguf -i input.png -o output/realesrgan-anime
 ```
 
 ## Variants
