@@ -57,7 +57,7 @@ Except for MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` wit
 | [SAM 3.1](models/sam3.md) checkpoint                   | `huggingface.co/facebook/sam3.1/`                                           |
 | SAM 3 / 3.1 GGUF                                       | `huggingface.co/shiwano/sam3-gguf/`                                         |
 | [SAM 2.1 Tiny](models/sam2_1.md) checkpoint            | `huggingface.co/facebook/sam2.1-hiera-tiny/`                                |
-| SAM 2.1 Hiera Tiny GGUF                                | `huggingface.co/shiwano/sam-gguf/`                                          |
+| SAM 2.1 Hiera Tiny GGUF                                | `huggingface.co/shiwano/sam2-gguf/`                                         |
 | [SAM ViT-B](models/sam.md)                             | `huggingface.co/facebook/sam-vit-base/`                                     |
 | [LaMa](models/lama.md)                                 | `huggingface.co/smartywu/big-lama/` with `big-lama/models/best.ckpt` inside |
 | [DINOv2 Small](models/dinov2.md) checkpoint            | `huggingface.co/facebook/dinov2-small/`                                     |

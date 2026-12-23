@@ -4,7 +4,7 @@ Segment a subject with points, a bounding box, or both. Adjust the example coord
 
 ## Quick start
 
-Save [`sam2.1-hiera-tiny-f16.gguf`](https://huggingface.co/shiwano/sam-gguf/resolve/main/sam2.1-hiera-tiny-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+Save [`sam2.1-hiera-tiny-f16.gguf`](https://huggingface.co/shiwano/sam2-gguf/resolve/main/sam2.1-hiera-tiny-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
 
 ```sh
 build/cpu/imaging-cli -m models/sam2.1-hiera-tiny-f16.gguf -i input.png -o output/sam2 --point 128,96
@@ -35,7 +35,7 @@ Pass it to [LaMa](lama.md) to fill the selected region.
 
 ## Video tracking
 
-Save [`sam2.1-hiera-tiny-video-f16.gguf`](https://huggingface.co/shiwano/sam-gguf/resolve/main/sam2.1-hiera-tiny-video-f16.gguf) under `models/`. This GGUF supports both `video.segment` and `image.segment`. The original GGUF supports only `image.segment`.
+Save [`sam2.1-hiera-tiny-video-f16.gguf`](https://huggingface.co/shiwano/sam2-gguf/resolve/main/sam2.1-hiera-tiny-video-f16.gguf) under `models/`. This GGUF supports both `video.segment` and `image.segment`. The original GGUF supports only `image.segment`.
 
 With ffmpeg and ffprobe on PATH, track one subject forward in the [SAM 2 bedroom demo](https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/notebooks/videos/bedroom.mp4).
 

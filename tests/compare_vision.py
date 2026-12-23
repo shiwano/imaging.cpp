@@ -270,7 +270,7 @@ def main():
         if args.model and args.model != key:
             continue
         directory = models / repo
-        weights = models / "shiwano/sam-gguf" if key == "sam2" else directory
+        weights = models / "shiwano/sam2-gguf" if key == "sam2" else directory
         model = weights / f"{directory.name}-{'f16' if args.f16 else 'f32'}.gguf"
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "input.png"
