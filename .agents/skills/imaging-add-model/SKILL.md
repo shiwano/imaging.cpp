@@ -37,6 +37,12 @@ Follow the [build guide](../../../docs/building.md) and [testing guide](../../..
 3. Register the model in `tests/regression.py` and `tests/benchmark.py`. Run CTest for the relevant builds and regression checks for models sharing changed code. Save comparison outputs under `tests/reference/`.
 4. On Linux CPU and CUDA, use `python tests/benchmark.py IMAGE --backend BACKEND --model NAME`. The CLI excludes one warm-up run. Record the input, precision, thread count, fallback settings, and run count. Distinguish session weights and workspace from process RSS and device-wide VRAM. Record results and untested backends in `docs/backends.md`.
 
+## Choose the recommended GGUF
+
+Choose per checkpoint. Compare F32 and F16 file sizes, reference errors, latency, and workspace at representative input sizes. Prefer F32 when the extra download and memory are small or the accuracy gain justifies the cost. Prefer F16 when it materially reduces download size, memory, or latency and meets the accuracy targets. Report the choice and measured trade-offs.
+
+Use the recommended file for distribution, the model card, and the model guide's download and CLI examples. When ggen integration is in scope, match its default file, URL, and SHA-256 to that GGUF.
+
 ## Update documentation
 
 Update `README.md`, `docs/models/<model>.md`, `docs/testing.md`, and the relevant sections of `docs/api.md` and `docs/cli.md`. Verify example filenames, CLI arguments, and output names against an actual run.
