@@ -114,6 +114,16 @@ python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backen
 python tests/compare_birefnet.py input.png --cli build/cuda/imaging-cli --backend cuda --matting --f16
 ```
 
+### SAM 2.1 video
+
+Use ffmpeg and ffprobe with the pinned SAM 2 checkout. The comparison uses the 200 frames of `notebooks/videos/bedroom.mp4` and PyTorch `track_step` with postprocessing disabled. It reports mask IoU across occlusion, reappearance and a box restart at frame 120. Use `--frames N` for a prefix.
+
+```sh
+python tests/compare_sam2_video.py --backend cuda
+python tests/compare_sam2_video.py --backend cuda --f16
+python tests/benchmark.py tests/upstream/sam2/notebooks/videos/bedroom.mp4 --backend cuda --model sam2.1-hiera-tiny-video --runs 200
+```
+
 ### RIFE
 
 Install FFmpeg and ffprobe. Keep the extracted [4.26 checkpoint and Python files](models/rife.md#convert-weights) together. The comparison checks a static pair, panning, occlusion, fast motion, two cuts, fractional fps, PTS, frame count and duration. It restores four odd frames from the first nine frames of the SAM 2 demo `01_dog.mp4` at 256 × 144 and reports RGB8 PSNR and error against PyTorch.

@@ -27,6 +27,7 @@ def main():
     office = tests / "upstream/moge/example_images/02_Office.jpg"
     cases = [
         ("compare_rife.py", standard),
+        ("compare_sam2_video.py", [*standard[1:], "--frames", "3"]),
         ("compare_transnetv2.py", standard),
         ("compare_rf_detr.py", standard),
         ("compare_sam3.py", [office, *standard[1:]]),

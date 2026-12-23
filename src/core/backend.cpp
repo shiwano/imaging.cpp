@@ -61,7 +61,8 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
         case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
         case Family::Anyline: next = anyline::build(weights, width, height); break;
         case Family::SAM3: next = sam3::build(weights, width, height, cols, sam3_cache, rows != 0); break;
-        case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture == "sam2.1-hiera-tiny"); break;
+        case Family::SAM: next = sam::build(weights, width, height, cols, model->architecture != "sam-vit-base",
+                                            rows, sam_history.get()); break;
         case Family::LaMa: next = lama::build(weights, width, height); break;
         case Family::DINOv2: next = dinov2::build(weights, width, height); break;
         case Family::SigLIP: next = siglip::build(weights, *model->siglip, width, height); break;
@@ -139,8 +140,19 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 }
 
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
-    if (!supports_task(model->family, request.task))
+    if (!supports_task(model->family, request.task, model->sam_video))
         throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::VideoSegment) {
+        int prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
+        if (!sam_history) sam_history = std::make_unique<sam::History>();
+        auto &state = *sam_history;
+        if (!prompts && (!state.frames || state.width != result.width || state.height != result.height))
+            throw std::invalid_argument("video.segment requires a prompt on the first frame or a size change");
+        int pointers = prompts ? 0 : int(std::min<uint64_t>(state.frames, state.pointers.size()));
+        prepare(result.width, result.height, prompts ? prompts + 1 : 2, pointers + 1);
+        plan->configure(*model, request);
+        return compute(request, request.image, result);
+    }
     if (request.task == Task::Interpolate) {
         prepare(result.width, result.height, 0, 0);
         plan->configure(*model, request);
@@ -159,7 +171,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
                 throw std::invalid_argument("text and score threshold require SAM 3");
             if (request.points.empty() && !request.box[2]) throw std::invalid_argument("SAM requires points or a box");
             prompts = int(request.points.size()) + (request.box[2] ? 2 : 0);
-            if (!request.box[2] || model->architecture == "sam2.1-hiera-tiny") ++prompts;
+            if (!request.box[2] || model->architecture != "sam-vit-base") ++prompts;
         }
         prepare(result.width, result.height, prompts, 0);
         plan->configure(*model, request);

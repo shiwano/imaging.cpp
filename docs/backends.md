@@ -25,6 +25,32 @@ The Linux CPU and CUDA builds exported all 46 public functions in `imaging.h` wi
 
 In both runs, `cuMemGetInfo` showed +2 MiB relative to the initialized baseline after unloads 1–6 (MoGe-2 F16, MoGe-2 F32 and MoGe-3 F16) and +4 MiB after unloads 7–76. Device-wide `nvidia-smi` deltas matched those values in the first run and ranged from +21 to +65 MiB in the second.
 
+## video.segment
+
+[SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking), 960 × 540 RGB8 frames from `bedroom.mp4`, point (230, 250) on frame 0. [Comparison](testing.md#sam-21-video) against PyTorch F32 on CUDA, with a new box (0, 164, 174, 412) on frame 120. Values are F32 / F16.
+
+| CUDA frames           |     Mean mask IoU |       Minimum IoU |
+| --------------------- | ----------------: | ----------------: |
+| 0–39                  | 0.99967 / 0.99946 | 0.99809 / 0.99512 |
+| 40–99, occlusion      | 0.99842 / 0.99849 | 0.98065 / 0.98871 |
+| 100–119, reappearance | 0.97576 / 0.99284 | 0.74807 / 0.93828 |
+| 120–199, new box      | 0.99960 / 0.99957 | 0.99200 / 0.99214 |
+| All 200               | 0.99687 / 0.99855 | 0.74807 / 0.93828 |
+
+The lowest CUDA scores were on frames 117 / 104. Mean IoU on the first three CPU frames was 0.99991 / 0.99984. On the first four Windows frames, ROCm scored 0.99993 / 0.99846, Vulkan on Radeon 0.99964 / 0.95979 and Vulkan on NVIDIA 0.99954 / 0.99954. Radeon Vulkan F16 scored 0.84181 on frame 3 in both runs.
+
+Timing runs used only the initial point, 10 threads, CPU fallback off, fresh sessions, no warm-up and populated GPU driver caches. The first frame and mean of remaining frames measure `imaging_session_run`, excluding decoding and output encoding. Throughput includes the first frame. Other tests ran concurrently.
+
+| Backend                             | Frames |          First ms |     Subsequent ms |           fps | Peak workspace MiB |
+| ----------------------------------- | -----: | ----------------: | ----------------: | ------------: | -----------------: |
+| WSL2 CPU, Ryzen AI MAX+ 395 AVX-512 |      4 | 2377.70 / 2180.81 | 3492.59 / 3188.41 |   0.31 / 0.34 |    395.89 / 353.52 |
+| WSL2 CUDA, RTX 5090                 |    200 |   402.25 / 423.49 |     59.20 / 59.54 | 16.42 / 16.30 |    652.23 / 661.92 |
+| Windows ROCm, Radeon 8060S          |      4 |   756.01 / 275.38 |   400.78 / 290.68 |   2.04 / 3.49 |    395.89 / 353.52 |
+| Windows Vulkan, Radeon 8060S        |      4 |  1342.10 / 464.51 |   232.62 / 230.89 |   1.96 / 3.46 |    395.89 / 353.52 |
+| Windows Vulkan, RTX 5090            |      4 |  1869.21 / 572.58 |   220.14 / 200.37 |   1.58 / 3.41 |    395.89 / 353.52 |
+
+Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide CUDA usage peaked at 2153 / 3137 MiB. In a separate 1,000-frame CUDA F16 run (five loops without reset), peak workspace was 661.92 MiB and sampled RSS high-water marks stayed at 898.34 MiB from frame 100 through 997. All five configurations passed reset, session recreation and model reload checks in both precisions. Metal was untested.
+
 ## video.interpolate
 
 [RIFE 4.26](models/rife.md), two identical 256 × 144 RGB8 frames from the Office segment of the TransNet V2 clip below, 10 threads, CPU fallback off. Each run produces one midpoint. First-run timings cover `imaging_session_run` in a C API probe, F32 followed by F16 in one process per device. Medians use three runs after one warm-up, excluding decode and encode. CUDA used a populated driver cache. Values are F32 / F16.

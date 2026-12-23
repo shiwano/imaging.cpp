@@ -204,6 +204,58 @@ int main(int argc, char **argv) {
         imaging_result_free(reference);
         return 0;
     }
+    if (imaging_model_supports(model, "video.segment")) {
+        CHECK(imaging_model_supports(model, "image.segment"));
+        std::vector<uint8_t> pixels(17 * 72);
+        for (int y = 4; y < 14; ++y) std::fill_n(pixels.data() + y * 72 + 15, 33, 255);
+        imaging_image frame{pixels.data(), pixels.size(), 72, 23, 17, IMAGING_RGB8};
+        imaging_request *start = nullptr, *next = nullptr, *changed = nullptr;
+        CHECK(imaging_request_create_for_task("video.segment", &frame, &start) == IMAGING_OK);
+        CHECK(imaging_request_set_box(start, 5, 4, 16, 14) == IMAGING_OK);
+        CHECK(imaging_request_create_for_task("video.segment", &frame, &next) == IMAGING_OK);
+        frame.width--;
+        CHECK(imaging_request_create_for_task("video.segment", &frame, &changed) == IMAGING_OK);
+        imaging_result *reference = nullptr, *r = nullptr;
+        for (int i = 0; i < 4; ++i) {
+            if (i == 1) CHECK(imaging_session_reset_tracks(session) == IMAGING_OK);
+            if (i >= 2) {
+                imaging_session_free(session);
+                if (i == 3) {
+                    imaging_model_free(model);
+                    CHECK(imaging_model_load(argv[1], &model) == IMAGING_OK);
+                }
+                CHECK(imaging_session_create(model, options.get(), &session) == IMAGING_OK);
+            }
+            CHECK(imaging_session_run(session, next, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            CHECK(imaging_session_run(session, start, &r) == IMAGING_OK);
+            imaging_result_free(r);
+            CHECK(imaging_session_run(session, changed, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            if (i == 1) {
+                Progress stop{next, .9f};
+                CHECK(imaging_request_set_progress_callback(next, Progress::update, &stop) == IMAGING_OK);
+                CHECK(imaging_session_run(session, next, &r) == IMAGING_ERR_CANCELLED && !r);
+                CHECK(imaging_request_set_progress_callback(next, nullptr, nullptr) == IMAGING_OK);
+                imaging_request_reset_cancel(next);
+            }
+            CHECK(imaging_session_run(session, next, &r) == IMAGING_OK);
+            if (!i) reference = r;
+            else {
+                CHECK(compare(reference, r) == 0);
+                imaging_result_free(r);
+            }
+        }
+        CHECK(imaging_request_add_point(changed, 10, 8, 1) == IMAGING_OK);
+        CHECK(imaging_session_run(session, changed, &r) == IMAGING_OK);
+        imaging_result_free(r);
+        CHECK(imaging_trim_pools(session) == IMAGING_OK);
+        CHECK(imaging_session_workspace_memory(session) == 0);
+        CHECK(imaging_session_run(session, changed, &r) == IMAGING_OK);
+        imaging_result_free(r);
+        imaging_result_free(reference);
+        imaging_request_free(changed);
+        imaging_request_free(next);
+        imaging_request_free(start);
+    }
     bool segment = imaging_model_supports(model, "image.segment");
     bool inpaint = imaging_model_supports(model, "image.inpaint");
     bool embed = imaging_model_supports(model, "image.embed");

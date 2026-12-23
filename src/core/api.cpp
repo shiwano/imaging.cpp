@@ -53,12 +53,12 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots", "video.interpolate"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots", "video.interpolate", "video.segment"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
     for (size_t i = 0; i < std::size(task_names); ++i)
-        if (!std::strcmp(task, task_names[i])) return supports_task(m->family, Task(i));
+        if (!std::strcmp(task, task_names[i])) return supports_task(m->family, Task(i), m->sam_video);
     return 0;
 }
 
@@ -99,9 +99,11 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             throw std::runtime_error("missing general.architecture");
         m.architecture = gguf_get_val_str(file.get(), id);
         const auto &arch = m.architecture;
-        if (arch == "sam-vit-base" || arch == "sam2.1-hiera-tiny") {
+        m.sam_video = arch == "sam2.1-hiera-tiny-video";
+        if (arch == "sam-vit-base" || arch == "sam2.1-hiera-tiny" || m.sam_video) {
             m.family = Family::SAM;
-            sam::build(m, 64, 64, 2, arch == "sam2.1-hiera-tiny");
+            sam::build(m, 64, 64, 2, arch != "sam-vit-base");
+            if (m.sam_video) sam::build(m, 64, 64, 2, true, 2);
         } else if (arch == "rife-4.26") {
             m.family = Family::RIFE;
             rife::build(m, 128, 128);
@@ -214,8 +216,12 @@ imaging_status imaging_session_create(const imaging_model *m, const imaging_opti
     });
 }
 imaging_status imaging_session_reset_tracks(imaging_session *s) {
+    if (s && s->model->sam_video) {
+        if (s->sam_history) *s->sam_history = {};
+        return IMAGING_OK;
+    }
     if (!s || s->model->family != Family::RFDetr)
-        return fail(IMAGING_ERR_INVALID_ARGUMENT, "tracking requires RF-DETR");
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "tracking requires RF-DETR or SAM 2 video");
     s->tracker = {};
     return IMAGING_OK;
 }
@@ -255,6 +261,10 @@ size_t imaging_session_weight_memory(const imaging_session *s) {
 size_t imaging_session_workspace_memory(const imaging_session *s) {
     if (!s) return 0;
     size_t bytes = s->sam3_cache.buffer ? ggml_backend_buffer_get_size(s->sam3_cache.buffer.get()) : 0;
+    if (s->sam_history) {
+        bytes += sizeof(sam::History);
+        for (auto &frame : s->sam_history->spatial) bytes += frame.capacity() * sizeof(float);
+    }
     if (s->scheduler) bytes += ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
     if (s->allocator) bytes += ggml_gallocr_get_buffer_size(s->allocator.get(), 0);
     return bytes;
@@ -264,7 +274,7 @@ size_t imaging_session_memory(const imaging_session *s) {
 }
 imaging_status imaging_trim_pools(imaging_session *s) {
     if (!s) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing session");
-    if (!s->plan && !s->allocator && !s->scheduler && !s->sam3_cache.buffer) return IMAGING_OK;
+    if (!s->plan && !s->allocator && !s->scheduler && !s->sam3_cache.buffer && !s->sam_history) return IMAGING_OK;
     ggml_backend_ptr fresh(ggml_backend_dev_init(ggml_backend_get_device(s->backend.get()), nullptr));
     if (!fresh) return fail(IMAGING_ERR_NOT_AVAILABLE, "cannot reset backend pools");
     if (!s->device_model) ggml_backend_cpu_set_n_threads(fresh.get(), s->options.threads);
@@ -272,6 +282,7 @@ imaging_status imaging_trim_pools(imaging_session *s) {
     s->plan.reset();
     s->allocator.reset();
     s->sam3_cache = {};
+    s->sam_history.reset();
     s->cpu.reset();
     s->backend = std::move(fresh);
     return IMAGING_OK;
@@ -421,7 +432,7 @@ void imaging_request_reset_cancel(imaging_request *r) {
 }
 
 imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int foreground) {
-    if (!r || r->task != Task::Segment || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
+    if (!r || (r->task != Task::Segment && r->task != Task::VideoSegment) || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
         (foreground != 0 && foreground != 1) || r->points.size() >= 256)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM point or too many points");
     try {
@@ -433,7 +444,7 @@ imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int f
 }
 
 imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x1, int y1) {
-    if (!r || r->task != Task::Segment || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 ||
+    if (!r || (r->task != Task::Segment && r->task != Task::VideoSegment) || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 ||
         x1 > r->image.width || y1 > r->image.height)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM box");
     r->box = {x0, y0, x1, y1};
@@ -459,7 +470,8 @@ imaging_status imaging_session_run(imaging_session *s, const imaging_request *re
         r.family = s->model->family;
         request->report(0.f);
         s->execute(*request, r);
-        request->report(1.f);
+        if (request->task == Task::VideoSegment) sam::finish_frame(*s->plan, *request);
+        else request->report(1.f);
     });
 }
 

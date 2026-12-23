@@ -32,7 +32,7 @@
 
 - **DINOv2**. Copyright (c) Meta Platforms, Inc. and affiliates.
 - **Depth Anything 3**. Copyright (c) 2025 ByteDance Ltd. and/or its affiliates.
-- **SAM 2**. Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved. Adapted for still-image inference in ggml.
+- **SAM 2**. Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved. Adapted for image segmentation and video tracking in ggml.
 - **ViTMatte and ViTDet**. Copyright 2023 HUST-VL, Meta AI and The HuggingFace Inc. team. All rights reserved. Adapted for ggml inference and GGUF conversion.
 - **SAM**. Copyright 2023 The Meta AI Authors and The HuggingFace Team. All rights reserved.
 

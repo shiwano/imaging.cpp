@@ -116,6 +116,14 @@ int main(void) {
     CHECK(imaging_request_set_int(req, "input_size", 512) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "input_size", 1024) == IMAGING_OK);
     imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("video.segment", &input, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_text(req, "chair", 5) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, .4f) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_add_point(req, 0, 1, 1) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 2, 1, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_box(req, 0, 0, 2, 2) == IMAGING_OK);
+    CHECK(imaging_request_set_box(req, 0, 0, 3, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.segment", &input, &req) == IMAGING_OK);
     CHECK(imaging_request_set_text(req, NULL, 0) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_text(req, " ", 1) == IMAGING_ERR_INVALID_ARGUMENT);

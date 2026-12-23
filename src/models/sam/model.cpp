@@ -1,5 +1,5 @@
 // SAM 2 adapted for ggml from Meta Platforms, Inc. and affiliates.
-#include "blocks/vitdet.hpp"
+#include "video.hpp"
 #include "io/image.hpp"
 #include "modules/attention.hpp"
 #include "modules/conv.hpp"
@@ -11,7 +11,7 @@ namespace sam {
 namespace {
 using std::to_string;
 
-struct SAM : imaging::ViTDet {
+struct SAM : Video {
     T rgb, prompts, grid, logits;
     int rw, rh;
     bool hiera;
@@ -105,7 +105,7 @@ struct SAM : imaging::ViTDet {
         x = ggml_reshape_3d(c, linear(x, "neck.0", 256), 256, 32, 32);
         x = ggml_interpolate(c, x, 256, 64, 64, 1, GGML_SCALE_MODE_NEAREST);
         x = ggml_add(c, lateral, ggml_reshape_2d(c, x, 256, 4096));
-        return ggml_add(c, x, model.tensor("no_mem_embed", 256));
+        return x;
     }
 
     T upsample(T x, const string &name, int n, int d) {
@@ -137,9 +137,11 @@ struct SAM : imaging::ViTDet {
         auto a = attention(ggml_add(c, q, pe), ggml_add(c, k, grid), k, "final_attn_token_to_image", 128, 8);
         q = norm(ggml_add(c, q, a), "layer_norm_final_attn", 1e-5f);
         auto token = ggml_view_1d(c, q, 256, (hiera ? 2 : 1) * q->nb[1]);
+        auto mask_token = token;
         token = ggml_relu(c, linear(token, "hyper.proj_in", 256));
         token = ggml_relu(c, linear(token, "hyper.layers.0", 256));
         token = linear(token, "hyper.proj_out", 32);
+        if (h) token = select_mask(q, mask_token, token);
         auto y = upsample(k, "upscale_conv1", 64, 64);
         if (hiera) y = ggml_add(c, y, high1);
         y = ggml_gelu_erf(c, norm(y, "upscale_layer_norm"));
@@ -149,8 +151,9 @@ struct SAM : imaging::ViTDet {
         return ggml_reshape_2d(c, ggml_mul_mat(c, token, y), 256, 256);
     }
 
-    SAM(const Weights &model, int width, int height, int count, bool hiera)
-        : ViTDet(model, width, height, count, 0), hiera(hiera) {
+    SAM(const Weights &model, int width, int height, int count, bool hiera, int stage, History *state)
+        : Video(model, width, height, count, stage), hiera(hiera) {
+        history = state;
         double scale = 1024. / std::max(width, height);
         rw = std::max(1, int(width * scale + .5));
         rh = std::max(1, int(height * scale + .5));
@@ -162,7 +165,9 @@ struct SAM : imaging::ViTDet {
         prompts = ggml_new_tensor_2d(c, GGML_TYPE_F32, 256, count);
         grid = ggml_new_tensor_2d(c, GGML_TYPE_F32, 256, 4096);
         for (auto t : {rgb, prompts, grid}) ggml_set_input(t);
-        auto mask = decode(hiera ? encode_hiera() : encode());
+        auto image = hiera ? encode_hiera() : encode();
+        auto mask = decode(hiera ? condition(image) : image);
+        if (h) mask = encode_memory(image, mask);
         if (!hiera) {
             auto full = ggml_interpolate(c, mask, 1024, 1024, 1, 1, GGML_SCALE_MODE_BILINEAR);
             mask = ggml_cont(c, ggml_view_2d(c, full, rw, rh, full->nb[1], 0));
@@ -192,6 +197,10 @@ struct SAM : imaging::ViTDet {
             auto v = static_cast<const float *>(host.tensor(name, 256)->data);
             for (int i = 0; i < 256; ++i) dst[i] += v[i];
         };
+        if (h > 1) {
+            load_history();
+            add(0, 0, -1);
+        }
         for (auto p : request.points) add(p.x, p.y, p.label);
         auto b = request.box;
         if (b[2]) {
@@ -260,7 +269,11 @@ struct SAM : imaging::ViTDet {
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, int count, bool hiera) {
-    return std::make_unique<SAM>(model, width, height, count, hiera);
+void finish_frame(Graph &graph, const imaging_request &request) {
+    static_cast<SAM &>(graph).save_history(request);
+}
+
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, int count, bool hiera, int stage, History *history) {
+    return std::make_unique<SAM>(model, width, height, count, hiera, stage, history);
 }
 }

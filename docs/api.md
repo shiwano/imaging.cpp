@@ -52,6 +52,10 @@ Create options with `imaging_options_create`, call `imaging_options_set(options,
 Set `imaging_image.data` to the first pixel. Both `size` and row `stride` are in bytes. Width and height must each be in the range 1–16384.
 Use `IMAGING_RGB8`, `IMAGING_RGBA8` (alpha ignored), or `IMAGING_GRAY8` (replicated across RGB). Keep the image and any mask buffers alive until the run finishes.
 
+For [`video.segment`](models/sam2_1.md#video-tracking), use `imaging_request_create_for_task("video.segment", &frame, &request)` once per decoded frame. Run requests in order on one session. Set points or a box on the first frame. Omit prompts to continue at the same dimensions. A new prompt replaces all tracking history and permits a size change. Read the original-size `IMAGING_GRAY8` mask with `imaging_result_get_image(result, "mask", &mask)`.
+
+Failed or cancelled runs and `image.segment` leave tracking history unchanged. Use `imaging_session_reset_tracks(session)` after a seek or video change. Both reset and `imaging_trim_pools` discard SAM tracking history. The next frame requires a prompt.
+
 For `video.interpolate`, call `imaging_request_create_for_frames("video.interpolate", chunks, chunk_count, &request)` with exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks. Keep both buffers alive and unchanged through the run. Each side must be 1–16384 pixels. The area after rounding both dimensions up to multiples of 128 must fit in 2²⁴ pixels.
 
 Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
@@ -72,6 +76,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
 | `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
+| `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |

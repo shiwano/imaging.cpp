@@ -12,7 +12,7 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE, [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
 
 | Option           | Default  | Description                                                                                    |
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
@@ -25,7 +25,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | `--threads`      | 4        | CPU thread count                                                                               |
 | `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU                                                      |
 | `--verbose`      | Off      | Write backend settings and ggml logs to stderr                                                 |
-| `--benchmark N`  | Off      | Measure N runs after one warm-up                                                               |
+| `--benchmark N`  | Off      | Measure N runs after one warm-up, or the first N frames for SAM 2.1 tracking                   |
 | `-h`, `--help`   |          | Show usage                                                                                     |
 
 [DINOv2 Small](models/dinov2.md) and [SigLIP 2](models/siglip2.md) write `embedding.npy` with 384 and 768 float32 elements respectively.
@@ -36,6 +36,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--next FILE`                                              | [RIFE](models/rife.md#output) second image for `image.png`. Omit for constant-rate video input and 2× frame rate `video.avi`. Use image pairs for `--benchmark`.                                                            |
 | `--cut INDEX`                                              | [RIFE](models/rife.md#output) first frame of a new shot, zero-based, greater than zero. Repeat for multiple cuts.                                                                                                           |
+| `--track`, `--rebox INDEX,X0,Y0,X1,Y1`                     | [SAM 2.1 Video](models/sam2_1.md#video-tracking) with initial points or a box and optional later boxes. Writes one PNG mask per frame.                                                                                      |
 | `--track`                                                  | [RF-DETR Nano](models/rf_detr.md#video-tracking) with ByteTrack. Writes `tracks.json`. Incompatible with `--score-threshold` and `--benchmark`.                                                                             |
 | `--score-threshold S`                                      | [RF-DETR Nano](models/rf_detr.md#output) and [SAM 3 / 3.1](models/sam3.md#output), 0–1, default 0.5. Writes `detections.json`. [TransNet V2](models/transnetv2.md#output) uses the same range and default for `shots.json`. |
 | `--tokens N`                                               | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                                                                                                                                                        |
@@ -67,7 +68,9 @@ The runtime reads tensor types from the GGUF file.
 build/cuda/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/benchmark --backend cuda --benchmark 10
 ```
 
-The CLI times `imaging_session_run` and saves the final result. It reports minimum, mean, maximum, and median time in milliseconds, plus weight and workspace sizes in bytes.
+For SAM 2.1 tracking, `--benchmark N` processes up to N frames, saves every mask and reports first-frame latency, mean subsequent latency, overall fps and peak session workspace. Timings exclude video decoding and PNG output.
+
+For other tasks, the CLI times `imaging_session_run` and saves the final result. It reports minimum, mean, maximum, and median time in milliseconds, plus weight and workspace sizes in bytes.
 See [Testing](testing.md) for peak memory measurements.
 
 ## Exit codes

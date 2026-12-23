@@ -12,7 +12,7 @@
 #include <string>
 
 enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment };
 
 inline Task task_for(Family family) {
     if (family == Family::RIFE) return Task::Interpolate;
@@ -29,7 +29,8 @@ inline Task task_for(Family family) {
     return Task::Estimate;
 }
 
-inline bool supports_task(Family family, Task task) {
+inline bool supports_task(Family family, Task task, bool sam_video) {
+    if (task == Task::VideoSegment) return sam_video;
     return task == task_for(family) || (family == Family::SigLIP && task == Task::TextEmbed);
 }
 
@@ -57,6 +58,7 @@ namespace sam3 { struct Tokenizer; }
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
+    bool sam_video = false;
     std::shared_ptr<sam3::Tokenizer> tokenizer;
     std::shared_ptr<siglip::Config> siglip;
     realesrgan::Config sr{};
@@ -150,6 +152,16 @@ struct ImageCache {
 };
 }
 
+namespace sam {
+void finish_frame(Graph &, const imaging_request &);
+struct History {
+    int width = 0, height = 0;
+    uint64_t frames = 0;
+    std::array<std::vector<float>, 7> spatial;
+    std::array<std::array<float, 256>, 16> pointers;
+};
+}
+
 struct imaging_session {
     const imaging_model *model;
     imaging_options options;
@@ -157,6 +169,7 @@ struct imaging_session {
     std::shared_ptr<Weights> device_model;
     sam3::ImageCache sam3_cache;
     bytetrack::Tracker tracker;
+    std::unique_ptr<sam::History> sam_history;
     size_t nafnet_cuda_scratch = 0;
     ggml_gallocr_ptr allocator;
     ggml_backend_sched_ptr scheduler;
@@ -178,7 +191,7 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int tokens,
 void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace sam {
-std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera, int stage = 0, History *history = nullptr);
 }
 namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);

@@ -323,11 +323,9 @@ int number(const string &s) {
     return n;
 }
 
-void track_video(imaging_session *session, const fs::path &input, const fs::path &dir) {
+template<class Process>
+void process_video(const fs::path &input, Process process, int limit = 0) {
     if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
-    fs::create_directories(dir);
-    auto output = dir / "tracks.json";
-    if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
     auto stream = video_pipe("ffprobe -v error -select_streams V:0 -of csv=p=0 -show_entries "
                              "stream=width,height:stream_side_data=rotation ", input, "");
     int w, h, rotation = 0;
@@ -337,13 +335,63 @@ void track_video(imaging_session *session, const fs::path &input, const fs::path
     Image frame{};
     frame.allocate(w, h);
     imaging_image rgb{frame.data.data(), frame.data.size(), size_t(w) * 3, w, h, IMAGING_RGB8};
-    imaging_request *req = nullptr;
-    check(imaging_request_create_for_task("image.detect", &rgb, &req));
-    unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
-    check(imaging_request_set_score_threshold(req, .1f));
     auto decoder = video_pipe("ffmpeg -nostdin -v error -xerror -i ", input,
                               " -map 0:V:0 -fps_mode passthrough -s " + to_string(w) + "x" + to_string(h) +
-                              " -pix_fmt rgb24 -f rawvideo pipe:1");
+                              (limit ? " -frames:v " + to_string(limit) : "") + " -pix_fmt rgb24 -f rawvideo pipe:1");
+    int index = 0;
+    while (size_t bytes = fread(frame.data.data(), 1, frame.data.size(), decoder.get())) {
+        if (bytes != frame.data.size()) throw runtime_error("incomplete video frame");
+        process(index++, rgb, frame);
+    }
+    if (ferror(decoder.get()) || decoder.get_deleter()(decoder.release()) || !index)
+        throw runtime_error("ffmpeg failed to decode video");
+}
+
+void segment_video(imaging_session *session, const fs::path &input, const fs::path &dir,
+                   const vector<array<int, 3>> &points, const array<int, 4> *box,
+                   const vector<array<int, 5>> &boxes, int limit) {
+    if (points.empty() && !box) throw invalid_argument("expected a point or box on frame 0");
+    fs::create_directories(dir);
+    size_t next = 0, peak = 0;
+    int count = 0;
+    double first = 0, total = 0;
+    process_video(input, [&](int index, const imaging_image &rgb, const Image &frame) {
+        imaging_request *req = nullptr;
+        check(imaging_request_create_for_task("video.segment", &rgb, &req));
+        unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+        if (!index) {
+            for (auto p : points) check(imaging_request_add_point(req, p[0], p[1], p[2]));
+            if (box) check(imaging_request_set_box(req, (*box)[0], (*box)[1], (*box)[2], (*box)[3]));
+        } else if (next < boxes.size() && boxes[next][0] == index) {
+            auto b = boxes[next++];
+            check(imaging_request_set_box(req, b[1], b[2], b[3], b[4]));
+        }
+        auto path = dir / ("mask-" + to_string(index) + ".png");
+        if (fs::exists(path)) throw runtime_error("output exists: " + path.string());
+        imaging_result *r = nullptr;
+        auto start = chrono::steady_clock::now();
+        check(imaging_session_run(session, req, &r));
+        double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
+        unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
+        if (!index) first = ms;
+        total += ms;
+        ++count;
+        peak = max(peak, imaging_session_workspace_memory(session));
+        imaging_image mask;
+        check(imaging_result_get_image(r, "mask", &mask));
+        write_png(path, frame, mask.data, PNG_FORMAT_GRAY);
+    }, limit);
+    if (next != boxes.size()) throw invalid_argument("--rebox outside video");
+    if (limit) cout << "frames=" << count << " first_ms=" << first
+                    << " next_mean_ms=" << (count > 1 ? (total - first) / (count - 1) : 0)
+                    << " fps=" << count * 1000 / total << " peak_workspace_bytes=" << peak << "\n";
+}
+
+void track_video(imaging_session *session, const fs::path &input, const fs::path &dir) {
+    if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
+    fs::create_directories(dir);
+    auto output = dir / "tracks.json";
+    if (fs::exists(output)) throw runtime_error("output exists: " + output.string());
     auto temp = dir / ".tracks-tmp";
     if (!fs::create_directory(temp)) throw runtime_error("temporary directory exists");
     struct Pending {
@@ -357,9 +405,11 @@ void track_video(imaging_session *session, const fs::path &input, const fs::path
     ofstream file(temp / "tracks.json");
     file.exceptions(ios::failbit | ios::badbit);
     file << setprecision(9) << "[";
-    int index = 0;
-    while (size_t bytes = fread(frame.data.data(), 1, frame.data.size(), decoder.get())) {
-        if (bytes != frame.data.size()) throw runtime_error("incomplete video frame");
+    process_video(input, [&](int index, const imaging_image &rgb, const Image &) {
+        imaging_request *req = nullptr;
+        check(imaging_request_create_for_task("image.detect", &rgb, &req));
+        unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+        check(imaging_request_set_score_threshold(req, .1f));
         imaging_result *r = nullptr;
         check(imaging_session_run(session, req, &r));
         unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
@@ -369,7 +419,7 @@ void track_video(imaging_session *session, const fs::path &input, const fs::path
         check(imaging_result_get_detections(r, "detections", &data, &count));
         check(imaging_session_update_tracks(session, data, count, &tracks, &n));
         if (index) file << ",";
-        file << "{\"frame\":" << index++ << ",\"tracks\":[";
+        file << "{\"frame\":" << index << ",\"tracks\":[";
         for (size_t i = 0; i < n; ++i) {
             const auto &t = tracks[i];
             if (i) file << ",";
@@ -377,9 +427,7 @@ void track_video(imaging_session *session, const fs::path &input, const fs::path
                  << ",\"box\":[" << t.x0 << "," << t.y0 << "," << t.x1 << "," << t.y1 << "]}";
         }
         file << "]}";
-    }
-    if (ferror(decoder.get()) || decoder.get_deleter()(decoder.release()) || !index)
-        throw runtime_error("ffmpeg failed to decode video");
+    });
     file << "]\n";
     file.close();
     fs::create_hard_link(temp / "tracks.json", output);
@@ -495,6 +543,7 @@ int main(int argc, char **argv) try {
 #endif
     string model, input, output, mask_path, next_path;
     set<int> cuts;
+    vector<array<int, 5>> boxes;
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
@@ -506,7 +555,7 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
-            cout << "imaging-cli -m model.gguf (-i video [--track | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
+            cout << "imaging-cli -m model.gguf (-i video [--track [--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) -o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] [--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] [--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
         if (key == "--track") {
@@ -537,7 +586,12 @@ int main(int argc, char **argv) try {
         else if (key == "-o" || key == "--output") output = value;
         else if (key == "--trimap-radius") trimap_radius = number(value);
         else if (key == "--crop-padding") crop_padding = value == "0" ? 0 : number(value);
-        else if (key == "--cut") cuts.insert(number(value));
+        else if (key == "--rebox") {
+            auto b = coordinates<5>(value);
+            if (b[0] <= (boxes.empty() ? 0 : boxes.back()[0]))
+                throw invalid_argument("--rebox requires increasing positive frame indices");
+            boxes.push_back(b);
+        } else if (key == "--cut") cuts.insert(number(value));
         else if (key == "--next") next_path = value;
         else if (key == "--mask") mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
@@ -585,15 +639,19 @@ int main(int argc, char **argv) try {
     if (!interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate");
     bool video = imaging_model_supports(m, "video.detect_shots");
     if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
-    if (track && !imaging_model_supports(m, "image.detect")) throw invalid_argument("--track requires RF-DETR");
+    bool segment = track && imaging_model_supports(m, "video.segment");
+    if (!segment && !boxes.empty()) throw invalid_argument("--rebox requires video.segment");
+    if (track && !segment && !imaging_model_supports(m, "image.detect"))
+        throw invalid_argument("--track requires RF-DETR or SAM 2 video");
     if (track || (interpolate && next_path.empty())) {
-        if (text || has_box || !points.empty() || !mask_path.empty() || threshold || crop_padding >= 0 ||
-            trimap_radius || refine || refine_steps >= 0 || tokens || input_size || benchmark)
+        if (text || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() || threshold || crop_padding >= 0 ||
+            trimap_radius || refine || refine_steps >= 0 || tokens || input_size)
             throw invalid_argument("incompatible video options");
         imaging_session *session = nullptr;
         check(imaging_session_create(m, opts.get(), &session));
         unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
-        if (track) track_video(session, input, output);
+        if (segment) segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
+        else if (track) track_video(session, input, output);
         else interpolate_video(session, input, output, cuts);
         return 0;
     }
