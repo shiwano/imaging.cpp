@@ -15,6 +15,7 @@
     ".python-packages",
     "tests/upstream/moge",
     "tests/upstream/da3/src",
+    "tests/upstream/vda",
     "tests/upstream/sam2"
   ]
 }

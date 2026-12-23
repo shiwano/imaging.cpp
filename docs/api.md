@@ -64,6 +64,8 @@ For `video.interpolate`, call `imaging_request_create_for_frames("video.interpol
 
 Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
 
+For [Video Depth Anything](models/video_depth_anything.md), call `imaging_request_create_for_frames("video.estimate", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Set `input_size` with `imaging_request_set_int` if needed. For each zero-based frame index `i`, pass `imaging_result_name(result, i)` to `imaging_result_get_map`. Each map has one channel and remains valid until the result is freed. The depth kind is `IMAGING_DEPTH_RELATIVE_INVERSE`.
+
 For `video.detect_shots`, call `imaging_request_create_for_frames("video.detect_shots", chunks, chunk_count, &request)` with a nonempty array of `imaging_frames`. Each chunk holds one or more 48 × 27 `IMAGING_FRAMES_RGB8` frames. The total frame count must fit in a positive `int`. The request copies the descriptors. Keep the pixel buffers alive and unchanged through each run.
 
 Byte strides must satisfy `row_stride >= 144` and `frame_stride >= 26 * row_stride + 144`. The minimum buffer `size` is `(count - 1) * frame_stride + 26 * row_stride + 144`. Each request processes one complete video in chunk order. Read the result with `imaging_result_get_vector(result, "probabilities", &data, &count)` for one float32 probability in [0, 1] per frame.
@@ -83,6 +85,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
 | `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                          |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
+| `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
@@ -131,7 +134,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | Accessor                          | Data                                             |
 | --------------------------------- | ------------------------------------------------ |
 | `imaging_result_get_map`          | Float32 HWC depth, confidence, normals or points |
-| `imaging_result_depth_kind`       | Metric Z or relative Z                           |
+| `imaging_result_depth_kind`       | Metric Z, relative Z or relative inverse depth   |
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
 | `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
 | `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |

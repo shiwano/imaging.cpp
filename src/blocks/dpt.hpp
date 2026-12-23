@@ -18,7 +18,7 @@ struct DPT : DINOv2 {
 
     Tensor aligned(Tensor x, int width, int height) {
         auto mode = uint32_t(GGML_SCALE_MODE_BILINEAR) | GGML_SCALE_FLAG_ALIGN_CORNERS;
-        return interleaved(c, ggml_interpolate(c, planar(c, x), width, height, x->ne[0], 1, mode));
+        return interleaved(c, ggml_interpolate(c, planar(c, x), width, height, x->ne[0], x->ne[3], mode));
     }
 
     Tensor fuse(std::array<Tensor, 4> levels, int features) {

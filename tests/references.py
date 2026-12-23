@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "vda": (
+        "DepthAnything/Video-Depth-Anything",
+        "4f5ae23172ba60fd7bc11ef671cca678842c7072",
+    ),
     "bytetrack": (
         "FoundationVision/ByteTrack",
         "d1bf0191adff59bc8fcfeaa0b33d3d1642552a99",

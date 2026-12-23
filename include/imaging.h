@@ -44,7 +44,8 @@ typedef enum imaging_format {
 
 typedef enum imaging_depth_kind {
     IMAGING_DEPTH_METRIC_Z = 1,
-    IMAGING_DEPTH_RELATIVE_Z
+    IMAGING_DEPTH_RELATIVE_Z,
+    IMAGING_DEPTH_RELATIVE_INVERSE
 } imaging_depth_kind;
 
 typedef struct imaging_image {

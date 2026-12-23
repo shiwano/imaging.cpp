@@ -212,6 +212,17 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
+    if (first == "depth_0") {
+        for (size_t i = 0; i < imaging_result_count(result); ++i)
+            require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
+        for (size_t i = 0; i < imaging_result_count(result); ++i) {
+            auto name = imaging_result_name(result, i);
+            imaging_map map{};
+            check(imaging_result_get_map(result, name, &map));
+            write_npy(dir / (string(name) + ".npy"), map);
+        }
+        return;
+    }
     if (first == "probabilities") {
         require_new("shots.json");
         return write_shots(dir / "shots.json", result, threshold);
@@ -348,18 +359,22 @@ void process_video(const fs::path &input, Process process, int limit = 0) {
         throw runtime_error("ffmpeg failed to decode video");
 }
 
-void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit, int batch, int history) {
-    Image image{};
-    vector<uint8_t> pixels;
+imaging_frames decode_frames(const fs::path &input, Image &image, int limit = 0) {
     int count = 0;
     process_video(input, [&](int, const imaging_image &, const Image &frame) {
         image.w = frame.w;
         image.h = frame.h;
-        pixels.insert(pixels.end(), frame.data.begin(), frame.data.end());
+        image.data.insert(image.data.end(), frame.data.begin(), frame.data.end());
         ++count;
     }, limit);
     size_t row = size_t(image.w) * 3;
-    imaging_frames frames{pixels.data(), pixels.size(), row, row * image.h, image.w, image.h, count, IMAGING_FRAMES_RGB8};
+    return {image.data.data(), image.data.size(), row, row * image.h, image.w, image.h, count, IMAGING_FRAMES_RGB8};
+}
+
+void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit, int batch, int history) {
+    Image image{};
+    auto frames = decode_frames(input, image, limit);
+    int count = frames.count;
     imaging_request *req = nullptr;
     check(imaging_request_create_for_frames("video.segment", &frames, 1, &req));
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
@@ -382,7 +397,7 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
     if (limit) cout << "frames=" << count << " total_ms=" << ms << " fps=" << count * 1000 / ms
                     << " weights_bytes=" << imaging_session_weight_memory(session)
                     << " workspace_bytes=" << imaging_session_workspace_memory(session)
-                    << " input_bytes=" << pixels.size() << " mask_bytes=" << n * size_t(image.w) * image.h << "\n";
+                    << " input_bytes=" << frames.size << " mask_bytes=" << n * size_t(image.w) * image.h << "\n";
     ostringstream json;
     json.precision(9);
     json << "[";
@@ -727,6 +742,9 @@ int main(int argc, char **argv) try {
         img = read_image(input, false);
         next = read_image(next_path, false);
         req = frame_pair(img, next);
+    } else if (imaging_model_supports(m, "video.estimate")) {
+        auto frames = decode_frames(input, img);
+        check(imaging_request_create_for_frames("video.estimate", &frames, 1, &req));
     } else if (video) {
         if (threshold && !(*threshold >= 0 && *threshold <= 1)) throw invalid_argument("invalid score threshold");
         img = read_video(input);
@@ -791,13 +809,16 @@ int main(int argc, char **argv) try {
     check(imaging_session_create(m, opts.get(), &s));
     unique_ptr<imaging_session, decltype(&imaging_session_free)> session(s, imaging_session_free);
     vector<double> times;
+    double first_ms = 0;
     for (int i = 0; ; ++i) {
         imaging_result *r = nullptr;
         auto start = chrono::steady_clock::now();
         check(imaging_session_run(s, req, &r));
         auto end = chrono::steady_clock::now();
         unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
-        if (i > 0) times.push_back(chrono::duration<double, milli>(end - start).count());
+        double ms = chrono::duration<double, milli>(end - start).count();
+        if (i == 0) first_ms = ms;
+        else times.push_back(ms);
         if (i == benchmark) {
             save(output, img, r, threshold.value_or(.5f));
             break;
@@ -806,6 +827,10 @@ int main(int argc, char **argv) try {
     if (benchmark) {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
+        if (arch == "video-depth-anything-small") {
+            size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
+            cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";
+        }
         cout << backend << " device=" << device << " " << img.w << "x" << img.h << " runs=" << benchmark
              << " min/mean/max_ms=" << times.front() << "/" << accumulate(times.begin(), times.end(), 0.) / benchmark
              << "/" << times.back() << " median_ms=" << median << " weights_bytes=" << imaging_session_weight_memory(s)

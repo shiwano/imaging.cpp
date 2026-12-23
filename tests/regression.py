@@ -26,6 +26,7 @@ def main():
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     office = tests / "upstream/moge/example_images/02_Office.jpg"
     cases = [
+        ("compare_video_depth_anything.py", standard),
         ("compare_rife.py", standard),
         ("compare_sam2_video.py", [*standard[1:], "--frames", "3"]),
         ("compare_transnetv2.py", standard),

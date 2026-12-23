@@ -9,7 +9,7 @@ int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_abi_version() == 0x10005);
-    CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2);
+    CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2 && IMAGING_DEPTH_RELATIVE_INVERSE == 3);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
     CHECK(imaging_model_load(NULL, &m) == IMAGING_ERR_INVALID_ARGUMENT);
@@ -29,6 +29,12 @@ int main(void) {
     imaging_request *req = NULL;
     uint8_t video[3888] = {0};
     imaging_frames frames = {video, sizeof(video), 144, 3888, 48, 27, 1, IMAGING_FRAMES_RGB8};
+    CHECK(imaging_request_create_for_frames("video.estimate", &frames, 1, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 517) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "tokens", 256) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_frames("video.estimate", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 1, &req) == IMAGING_OK);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.detect_shots", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
@@ -46,6 +52,7 @@ int main(void) {
     imaging_request_free(req);
     imaging_frames invalid_chunk = frames;
     invalid_chunk.size--;
+    CHECK(imaging_request_create_for_frames("video.estimate", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.segment", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     invalid_chunk = frames;
     invalid_chunk.row_stride = SIZE_MAX;
@@ -71,6 +78,7 @@ int main(void) {
     uint8_t pixels[15] = {0};
     imaging_image image = {pixels, sizeof(pixels), 9, 2, 2, IMAGING_RGB8};
     CHECK(imaging_request_create_for_task("video.interpolate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("video.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
     imaging_request_free(req);

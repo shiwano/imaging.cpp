@@ -11,10 +11,11 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE, VideoDepthAnything };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment, VideoEstimate };
 
 inline Task task_for(Family family) {
+    if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
     if (family == Family::RFDetr) return Task::Detect;
@@ -120,7 +121,7 @@ struct imaging_result {
     std::optional<LogitParams> logit_params;
     bool video_tracks = false;
     std::vector<imaging_mask_track> tracks;
-    std::vector<std::string> mask_names;
+    std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
     std::vector<float> depth, confidence, normal, points, embedding, probabilities;
@@ -203,6 +204,10 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace rife {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace video_depth_anything {
+void validate(const Weights &);
+void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace transnetv2 {
 void run(imaging_session &, const imaging_request &, imaging_result &);

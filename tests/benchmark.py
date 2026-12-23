@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "rife": hf / "shiwano/rife-gguf",
     "transnetv2": hf / "shiwano/transnetv2-gguf",
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
@@ -127,6 +128,31 @@ def main():
                     command += ["--track", "--text", "person"]
                 if video:
                     command += ["--track", "--point", "230,250"]
+                if name == "video-depth-anything-small":
+                    clip = Path(directory) / "clip.mkv"
+                    subprocess.run(
+                        [
+                            "ffmpeg",
+                            "-v",
+                            "error",
+                            "-loop",
+                            "1",
+                            "-i",
+                            args.image,
+                            "-s",
+                            "161x113",
+                            "-frames:v",
+                            "5",
+                            "-c:v",
+                            "ffv1",
+                            "-pix_fmt",
+                            "bgr0",
+                            clip,
+                        ],
+                        check=True,
+                    )
+                    command[command.index("-i") + 1] = clip
+                    command += ["--input-size", "98"]
                 if name == "rife":
                     command += ["--next", args.image]
                 if name in ("sam3", "sam3.1"):

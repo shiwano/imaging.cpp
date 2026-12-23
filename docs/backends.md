@@ -94,6 +94,34 @@ Peak CLI RSS was 66 / 62 MiB on CPU and 580 / 554 MiB on CUDA. Device-wide CUDA 
 
 Across the 255 × 143 synthetic cases, the largest mean absolute errors were 0.000146 / 0.080552 on CPU and 0.127181 / 0.087938 on CUDA. The fast-motion case had the largest individual errors, 1 / 9 and 14 / 11 RGB8 levels respectively. Its PyTorch PSNR was 15.7655 dB.
 
+## video.estimate
+
+[Video Depth Anything Small](models/video_depth_anything.md) uses DINOv2 ViT-S/14 blocks 2, 5, 8 and 11 with interpolated positions. The DPT head applies two eight-head temporal attention layers at each of four stages. Windows contain 32 frames at stride 22. The next window reuses positions 0, 12 and 24–31. The first two determine an affine least-squares depth alignment. The other eight blend linearly from the previous window to the current one. Padding repeats the last frame.
+
+Five identical 161 × 113 RGB8 frames from `02_Office.jpg`, `input_size=98` (140 × 98), 10 threads, CPU fallback off, F32 / F16. First output covers the entire first run. FPS uses the median of three further runs. Timings exclude decoding and file I/O. The session used 111 / 57 MiB of weights and 32.8 MiB of workspace. Windows used a C API probe. WSL2 measurements include concurrent workloads.
+
+| Backend and device          | First output (ms) |           FPS | CLI peak RSS (MiB) | Device peak (MiB) |
+| --------------------------- | ----------------: | ------------: | -----------------: | ----------------: |
+| WSL2 CPU Ryzen AI MAX+ 395  |     1,298 / 1,858 |   4.12 / 2.99 |          160 / 122 |                 — |
+| WSL2 CUDA RTX 5090          |    9,571 / 12,103 |   97.7 / 83.2 |          673 / 659 |    5,662 / 12,928 |
+| Windows ROCm Radeon 8060S   |         518 / 126 |   77.2 / 99.9 |                  — |                 — |
+| Windows Vulkan Radeon 8060S |     4,006 / 2,245 | 111.5 / 118.7 |                  — |                 — |
+| Windows Vulkan RTX 5090     |       1,674 / 125 | 160.6 / 184.7 |                  — |                 — |
+
+The [moving patch comparison](testing.md#video-depth-anything-small) uses 161 × 113 frames. MAE is against PyTorch F32. Static and seam columns give mean absolute frame-to-frame changes on the 55-frame clip. Values are relative inverse depth. Metal is untested.
+
+| Backend      | Input size |      MAE, 5 frames |     MAE, 55 frames |            Static |              Seam |
+| ------------ | ---------: | -----------------: | -----------------: | ----------------: | ----------------: |
+| PyTorch CPU  |         98 |                  — |                  — |           0.01747 |           0.01960 |
+| CPU          |         98 |  2.40e-6 / 0.00141 | 2.86e-6 / 0.000956 | 0.01747 / 0.01749 | 0.01960 / 0.01963 |
+| CUDA         |         98 |  0.00248 / 0.00220 |  0.00210 / 0.00105 | 0.01750 / 0.01774 | 0.01961 / 0.01981 |
+| PyTorch CUDA |        518 |                  — |                  — |           0.00608 |           0.00765 |
+| CUDA         |        518 | 0.000524 / 0.00207 | 0.000474 / 0.00147 | 0.00608 / 0.00617 | 0.00765 / 0.00769 |
+
+On the first 40 frames of the SAM 2 `bedroom.mp4` demo (960 × 540, lossless FFV1 intermediate), CUDA with the default input size 518 gave MAE 0.000570 / 0.00222 against PyTorch CUDA F32. First runs took 4.70 / 6.66 s. One subsequent run processed 10.05 / 10.34 fps with 1,145 MiB of session workspace.
+
+On the 55-frame clip at input size 98, the upstream PyTorch F32 offline / streaming implementations on CUDA returned the first output after 383 / 24.9 ms and processed 144 / 54 fps after a five-frame warm-up. Peak PyTorch allocations were 255 / 179 MiB. Static changes were 0.01747 / 0.02887 and seam changes 0.01960 / 0.02520. Streaming MAE against offline was 0.200. The clip has no ground-truth depth.
+
 ## video.detect_shots
 
 [TransNet V2](models/transnetv2.md), WSL2, 10 threads, CPU fallback off. The input was a 120-frame variable-rate H.264 clip with 40 frames each of `02_Office.jpg`, `05_Mountain.jpg` and `07_Breads.jpg` at 256 × 144. Times cover three inference windows per run, excluding FFmpeg decoding, with one warm-up and three measured runs. Values are F32 / F16. RSS is the CLI process peak. Device memory includes concurrent workloads.
