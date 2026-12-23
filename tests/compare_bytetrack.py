@@ -2,6 +2,7 @@
 
 import argparse
 import ctypes as c
+import importlib
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -15,8 +16,8 @@ models = root.parent / "ggen/models/huggingface.co/shiwano/rf-detr-gguf"
 yolox = ModuleType("yolox")
 yolox.__path__ = [str(root / "tests/upstream/bytetrack/yolox")]
 sys.modules["yolox"] = yolox
-np.float = float
-from yolox.tracker.byte_tracker import BYTETracker, BaseTrack
+setattr(np, "float", float)
+byte_tracker = importlib.import_module("yolox.tracker.byte_tracker")
 
 
 class Detection(c.Structure):
@@ -31,38 +32,46 @@ class Track(c.Structure):
     ]
 
 
-def scenarios():
+def scenarios(threshold, buffer):
     def box(x, score=0.9, label=1):
         return Detection(x, 10, x + 40, 90, label, score)
 
-    yield "crossing", [
-        sorted([box(5 * i), box(98 - 5 * i)], key=lambda d: d.x0)
-        for i in range(20)
-    ]
-    yield "occlusion", [
-        [box(10)], [box(12, 0.3)], [], [], [box(17, 0.3)], [box(19)]
-    ]
+    start = np.float32(threshold + 0.1)
+    below = np.nextafter(start, np.float32(0))
+    yield "thresholds", [[box(10, float(start)), box(90, float(below))], [box(10, threshold)]]
+    yield "at_limit", [[box(10)]] + [[]] * buffer + [[box(10)]]
+    yield "over_limit", [[box(10)]] + [[]] * (buffer + 1) + [[box(10)]]
+
+    yield (
+        "crossing",
+        [sorted([box(5 * i), box(98 - 5 * i)], key=lambda d: d.x0) for i in range(20)],
+    )
+    yield "occlusion", [[box(10)], [box(12, 0.3)], [], [], [box(17, 0.3)], [box(19)]]
     yield "empty", [[], [], [box(20, 0.55)], [box(20)], [box(20)]]
     yield "exit", [[box(10)], [box(5)], [box(0)]] + [[]] * 35 + [[box(0)]] * 2
-    yield "classes", [
-        [box(20, label=2), box(20)], [box(20, label=2)], [box(20)]
-    ]
-    yield "thresholds", [
-        [box(10, 0.6)], [box(10, 0.5)], [box(10)], [box(10, 0.1)]
-    ]
+    if buffer > 0:
+        yield "classes", [[box(20, label=2), box(20)], [box(20, label=2)], [box(20)]]
+    yield "low_floor", [[box(10)], [box(10, 0.1)]]
 
 
-def compare(lib, session, frames):
+def compare(lib, session, name, frames, threshold, buffer):
     assert lib.imaging_session_reset_tracks(session) == 0
-    BaseTrack._count = 0
-    args = SimpleNamespace(track_thresh=0.5, match_thresh=0.8, track_buffer=30, mot20=False)
-    refs = {label: BYTETracker(args) for label in sorted({d.label for f in frames for d in f})}
+    byte_tracker.BaseTrack._count = 0
+    args = SimpleNamespace(
+        track_thresh=threshold, match_thresh=0.8, track_buffer=buffer, mot20=False
+    )
+    refs = {
+        label: byte_tracker.BYTETracker(args)
+        for label in sorted({d.label for f in frames for d in f})
+    }
     result = []
     ids = {}
     for index, frame in enumerate(frames):
         expected = {}
         for label, ref in refs.items():
-            rows = [[d.x0, d.y0, d.x1, d.y1, d.score] for d in frame if d.label == label]
+            rows = [
+                [d.x0, d.y0, d.x1, d.y1, d.score] for d in frame if d.label == label
+            ]
             data = np.array(rows, dtype=np.float32).reshape(-1, 5)
             for t in ref.update(data, (100, 160), (100, 160)):
                 expected[t.track_id] = [label, *t.tlbr.astype(np.float32), t.score]
@@ -72,14 +81,23 @@ def compare(lib, session, frames):
             session, data, len(frame), c.byref(out), c.byref(n)
         )
         assert status == 0
-        actual = {t.id: [t.label, t.x0, t.y0, t.x1, t.y1, t.score] for t in out[:n.value]}
+        actual = {
+            t.id: [t.label, t.x0, t.y0, t.x1, t.y1, t.score] for t in out[: n.value]
+        }
+        if name == "over_limit" and index == len(frames) - 1:
+            # Upstream keeps expired tracks in lost_stracks for another association.
+            assert list(expected) == [1] and n.value == 0, (index, actual, expected)
+            result.append(b"")
+            continue
         assert n.value == len(actual) == len(expected), (index, actual, expected)
         # New IDs follow detection order in C++ and class order in the reference.
         new = sorted(actual.keys() - set(ids.values()), key=lambda k: (actual[k][0], k))
         fresh = sorted(expected.keys() - ids.keys(), key=lambda k: (expected[k][0], k))
         ids.update(zip(fresh, new, strict=True))
         for key in expected:
-            np.testing.assert_allclose(actual[ids[key]], expected[key], atol=1e-5, rtol=0)
+            np.testing.assert_allclose(
+                actual[ids[key]], expected[key], atol=1e-5, rtol=0
+            )
         result.append(c.string_at(out, n.value * c.sizeof(Track)))
     return result
 
@@ -91,6 +109,7 @@ def main():
     parser.add_argument("--f16", action="store_true")
     args = parser.parse_args()
     lib = c.CDLL(args.library or root / "build" / args.backend / "libimaging.so")
+    lib.imaging_session_set_track_params.argtypes = [c.c_void_p, c.c_float, c.c_int]
     lib.imaging_session_update_tracks.argtypes = [
         c.c_void_p,
         c.POINTER(Detection),
@@ -110,15 +129,30 @@ def main():
         for _ in range(2):
             session = c.c_void_p()
             assert lib.imaging_session_create(model, options, c.byref(session)) == 0
-            for name, frames in scenarios():
-                output = compare(lib, session, frames)
-                assert output == baseline.setdefault(name, output)
-                assert output == compare(lib, session, frames)
+            for threshold, buffer in [
+                (0.5, 30),
+                (0.3, 0),
+                (0.7, 5),
+                (0.3, 60),
+                (0.7, 0),
+            ]:
+                if (threshold, buffer) != (0.5, 30):
+                    assert (
+                        lib.imaging_session_set_track_params(session, threshold, buffer)
+                        == 0
+                    )
+                for name, frames in scenarios(threshold, buffer):
+                    key = (threshold, buffer, name)
+                    output = compare(lib, session, name, frames, threshold, buffer)
+                    assert output == baseline.setdefault(key, output)
+                    assert output == compare(
+                        lib, session, name, frames, threshold, buffer
+                    )
             lib.imaging_session_free(session)
         lib.imaging_model_free(model)
     lib.imaging_options_free(options)
     for name, output in baseline.items():
-        print(name, len(output), "frames matched")
+        print(name, len(output), "frames checked")
 
 
 if __name__ == "__main__":

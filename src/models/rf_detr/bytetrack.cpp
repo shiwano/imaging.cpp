@@ -128,14 +128,20 @@ void associate(const std::vector<Track *> &pool, std::vector<const imaging_detec
 }
 }
 
+void Tracker::reset() {
+    frame = last_id = 0;
+    tracks.clear();
+    output.clear();
+}
+
 void Tracker::update(const imaging_detection *data, size_t count) {
     if (frame == INT_MAX) throw std::overflow_error("frame limit exceeded");
     ++frame;
     output.clear();
     std::vector<const imaging_detection *> high, low;
     for (size_t i = 0; i < count; ++i) {
-        if (data[i].score > .5f) high.push_back(data + i);
-        else if (data[i].score > .1f && data[i].score < .5f) low.push_back(data + i);
+        if (data[i].score > score_threshold) high.push_back(data + i);
+        else if (data[i].score > .1f && data[i].score < score_threshold) low.push_back(data + i);
     }
     std::vector<Track *> pool, pending;
     for (auto &t : tracks) {
@@ -151,7 +157,7 @@ void Tracker::update(const imaging_detection *data, size_t count) {
     associate(pool, low, .5, false, frame);
     associate(pending, high, .7, true, frame);
     for (auto d : high) {
-        if (d->score < .6f) continue;
+        if (d->score < score_threshold + .1f) continue;
         if (last_id == INT_MAX) throw std::overflow_error("track ID limit exceeded");
         tracks.push_back({{}, ++last_id, d->class_id, frame, frame, d->score, false});
         observe(tracks.back(), *d, frame);
@@ -160,12 +166,12 @@ void Tracker::update(const imaging_detection *data, size_t count) {
     for (size_t i = 0; i < tracks.size(); ++i) {
         const auto &a = tracks[i];
         if (a.last != frame) {
-            if (!a.confirmed || frame - a.last > 30) remove[i] = true;
+            if (!a.confirmed || frame - a.last > max_lost_frames) remove[i] = true;
             continue;
         }
         for (size_t j = 0; j < tracks.size(); ++j) {
             const auto &b = tracks[j];
-            if (b.last == frame || !b.confirmed || frame - b.last > 30 || a.label != b.label) continue;
+            if (b.last == frame || !b.confirmed || frame - b.last > max_lost_frames || a.label != b.label) continue;
             if (iou(box(a), box(b)) > .85) remove[a.last - a.start > b.last - b.start ? j : i] = true;
         }
     }

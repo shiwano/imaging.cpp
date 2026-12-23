@@ -42,9 +42,11 @@ build/cpu/imaging-cli -m models/rf-detr-nano-f32.gguf -i input.mp4 --track -o ou
 ]
 ```
 
-- Match within each `class_id`. First match active and lost tracks at `score > 0.5` using cost `1 - IoU × score` up to 0.8. Match remaining active tracks at `0.1 < score < 0.5` using IoU ≥ 0.5.
-- Confirm tentative tracks on the next frame with an unmatched high-score detection at cost ≤ 0.7. Discard unconfirmed tracks after a miss. Remaining detections with `score >= 0.6` start tracks. Only the first frame confirms new tracks immediately.
-- Emit confirmed matches only. Keep lost tracks through 30 consecutive misses and discard them on the 31st miss. IDs start at 1 across all classes and are never reused within a video. Each CLI run or [C API reset](../api.md#tracking) starts a new sequence.
+The [C API](../api.md#tracking) accepts `imaging_session_set_track_params(session, score_threshold, max_lost_frames)` before each video. It resets IDs and tracks. `imaging_session_reset_tracks` preserves both settings. The CLI uses the defaults of 0.5 for `score_threshold` (0.1–0.9 inclusive) and 30 for `max_lost_frames` (nonnegative, independent of FPS).
+
+- Match within each `class_id`. First match active and lost tracks at `score > score_threshold` using cost `1 - IoU × score` up to 0.8. Match remaining active tracks at `0.1 < score < score_threshold` using IoU ≥ 0.5.
+- Confirm tentative tracks on the next frame with an unmatched high-score detection at cost ≤ 0.7. Discard unconfirmed tracks after a miss. Remaining detections with `score >= score_threshold + 0.1` start tracks. Only the first frame confirms new tracks immediately.
+- Emit confirmed matches only. Keep lost tracks through `max_lost_frames` consecutive misses and discard them on the next miss. IDs start at 1 across all classes and are never reused within a video. Each CLI run or [C API reset](../api.md#tracking) starts a new sequence.
 
 ## SAM masks
 

@@ -223,6 +223,17 @@ imaging_status imaging_session_create(const imaging_model *m, const imaging_opti
         configure_backend(s);
     });
 }
+
+imaging_status imaging_session_set_track_params(imaging_session *s, float score_threshold, int max_lost_frames) {
+    if (!s || s->model->family != Family::RFDetr ||
+        !(score_threshold >= .1f && score_threshold <= .9f) || max_lost_frames < 0)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected RF-DETR, score threshold in [0.1, 0.9] and nonnegative lost frames");
+    s->tracker.score_threshold = score_threshold;
+    s->tracker.max_lost_frames = max_lost_frames;
+    s->tracker.reset();
+    return IMAGING_OK;
+}
+
 imaging_status imaging_session_reset_tracks(imaging_session *s) {
     if (s && s->model->sam_video) {
         if (s->sam_history) *s->sam_history = {};
@@ -230,7 +241,7 @@ imaging_status imaging_session_reset_tracks(imaging_session *s) {
     }
     if (!s || s->model->family != Family::RFDetr)
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "tracking requires RF-DETR or SAM 2 video");
-    s->tracker = {};
+    s->tracker.reset();
     return IMAGING_OK;
 }
 

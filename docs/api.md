@@ -126,7 +126,9 @@ The CPU backend checks for cancellation between operations. GPU work already sub
 
 For [RF-DETR Nano](models/rf_detr.md#video-tracking), set the `image.detect` request score threshold to `0.1f`. Pass the array from `imaging_result_get_detections` to `imaging_session_update_tracks(session, data, count, &tracks, &track_count)` once per frame in presentation order. Use the same pixel coordinate system throughout. Pass at most 300 detections. Pass NULL and zero for an empty frame. Running inference alone does not advance the tracker.
 
-The session owns the returned `const imaging_track *` until its next successful update, reset or destruction. Zero tracks returns NULL and a count of zero. Failed updates preserve tracking state. Serialize updates and resets with session runs. Call `imaging_session_reset_tracks(session)` on seek or video change.
+Call `imaging_session_set_track_params(session, score_threshold, max_lost_frames)` to start a new RF-DETR video with IDs starting at 1. The tracking score threshold defaults to 0.5 and accepts 0.1–0.9 inclusive. The lost track limit defaults to 30 frames and accepts any nonnegative `int`. Invalid values (including NaN) and non-RF-DETR sessions return `IMAGING_ERR_INVALID_ARGUMENT` without changing settings or tracking state. Call `imaging_session_reset_tracks(session)` on seek or video change to keep the current settings.
+
+The session owns the returned `const imaging_track *` until its next successful update, parameter change, reset or destruction. Zero tracks returns NULL and a count of zero. Failed updates preserve tracking state. Serialize updates, parameter changes and resets with session runs.
 
 ## Results
 

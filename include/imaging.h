@@ -116,6 +116,7 @@ IMAGING_API imaging_options *imaging_options_create(void);
 IMAGING_API void imaging_options_free(imaging_options *options);
 IMAGING_API imaging_status imaging_options_set(imaging_options *options, const char *key, const char *value);
 IMAGING_API imaging_status imaging_session_create(const imaging_model *model, const imaging_options *options, imaging_session **out);
+IMAGING_API imaging_status imaging_session_set_track_params(imaging_session *session, float score_threshold, int max_lost_frames);
 IMAGING_API imaging_status imaging_session_update_tracks(imaging_session *session, const imaging_detection *data, size_t count, const imaging_track **tracks, size_t *track_count);
 IMAGING_API imaging_status imaging_session_reset_tracks(imaging_session *session);
 IMAGING_API void imaging_session_free(imaging_session *session);

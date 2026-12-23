@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -134,6 +135,8 @@ int main(int argc, char **argv) {
     CHECK(imaging_model_load(argv[1], &model) == IMAGING_OK);
     imaging_session *session = nullptr;
     CHECK(imaging_session_create(model, options.get(), &session) == IMAGING_OK);
+    if (!imaging_model_supports(model, "image.detect"))
+        CHECK(imaging_session_set_track_params(session, .5f, 30) == IMAGING_ERR_INVALID_ARGUMENT);
     auto verify = [&](imaging_request *request, bool tiled = false) {
         bool cpu = argc < 3 || !std::strcmp(argv[2], "cpu");
         return lifecycle(argv[1], options.get(), model, session, request, cpu, tiled);
@@ -426,6 +429,27 @@ int main(int argc, char **argv) {
         CHECK(update(session, 1) == IMAGING_OK && !n);
         CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 2);
         CHECK(imaging_session_reset_tracks(session) == IMAGING_OK);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && !std::memcmp(&first, tracks, sizeof(first)));
+        CHECK(imaging_session_set_track_params(nullptr, .5f, 30) == IMAGING_ERR_INVALID_ARGUMENT);
+        CHECK(imaging_session_set_track_params(session, .1f, 0) == IMAGING_OK);
+        CHECK(imaging_session_set_track_params(session, .9f, 60) == IMAGING_OK);
+        CHECK(imaging_session_set_track_params(session, .3f, 0) == IMAGING_OK);
+        d.score = .4f;
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        CHECK(update(other, 1) == IMAGING_OK && !n);
+        CHECK(imaging_session_reset_tracks(session) == IMAGING_OK);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        for (float score : {.09f, .91f, std::numeric_limits<float>::quiet_NaN()})
+            CHECK(imaging_session_set_track_params(session, score, 30) == IMAGING_ERR_INVALID_ARGUMENT);
+        CHECK(imaging_session_set_track_params(session, .7f, -1) == IMAGING_ERR_INVALID_ARGUMENT);
+        d.score = .2f;
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 1);
+        CHECK(update(session, 0) == IMAGING_OK && !n);
+        d.score = .4f;
+        CHECK(update(session, 1) == IMAGING_OK && !n);
+        CHECK(update(session, 1) == IMAGING_OK && n == 1 && tracks->track_id == 2);
+        CHECK(imaging_session_set_track_params(session, .5f, 30) == IMAGING_OK);
+        d.score = .9f;
         CHECK(update(session, 1) == IMAGING_OK && n == 1 && !std::memcmp(&first, tracks, sizeof(first)));
         imaging_session_free(other);
     }
