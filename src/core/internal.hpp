@@ -103,6 +103,7 @@ struct imaging_request {
     Task task = Task::Estimate;
     bool threshold_set = false;
     float score_threshold = 0.5f;
+    bool indexed_masks = false;
     int grounding_batch = 1, memory_history = 7, pointer_history = 16;
     int tokens = 0;
     int refine_steps = -1;
@@ -122,6 +123,7 @@ struct imaging_result {
     std::optional<LogitParams> logit_params;
     bool video_tracks = false;
     std::vector<imaging_mask_track> tracks;
+    std::vector<std::vector<uint8_t>> track_masks;
     std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);

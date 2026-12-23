@@ -401,6 +401,7 @@ imaging_status imaging_request_set_score_threshold(imaging_request *r, float thr
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
     if (request && request->task == Task::VideoSegment && !request->chunks.empty() && key) {
         if (!std::strcmp(key, "grounding_batch") && value >= 1 && value <= 16) request->grounding_batch = value;
+        else if (!std::strcmp(key, "indexed_masks") && (value == 0 || value == 1)) request->indexed_masks = value;
         else if (!std::strcmp(key, "memory_history") && value >= 1 && value <= 7) request->memory_history = value;
         else if (!std::strcmp(key, "pointer_history") && value >= 1 && value <= 16) request->pointer_history = value;
         else return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM 3.1 video setting");

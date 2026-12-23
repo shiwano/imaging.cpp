@@ -1,6 +1,7 @@
 #include "imaging.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -126,7 +127,7 @@ static int lifecycle(const char *path, imaging_options *options, imaging_model *
 }
 
 int main(int argc, char **argv) {
-    CHECK(argc >= 2 && argc <= 5);
+    CHECK(argc >= 2 && argc <= 6);
     std::unique_ptr<imaging_options, decltype(&imaging_options_free)> options(imaging_options_create(), imaging_options_free);
     CHECK(options);
     if (argc > 2) CHECK(imaging_options_set(options.get(), "backend", argv[2]) == IMAGING_OK);
@@ -309,10 +310,10 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!std::strcmp(imaging_model_architecture(model), "sam3.1-video")) {
-        int width = argc == 5 ? 1008 : 23, height = argc == 5 ? 1008 : 17;
+        int width = argc >= 5 ? 1008 : 23, height = argc >= 5 ? 1008 : 17;
         size_t row = width*3+3, stride = row*height+3;
         std::vector<uint8_t> pixels(3*stride);
-        if (argc == 5) {
+        if (argc >= 5) {
             auto file = std::fopen(argv[4], "rb");
             CHECK(file);
             for (int i = 0; i < 3; ++i)
@@ -333,17 +334,36 @@ int main(int argc, char **argv) {
         const imaging_mask_track *tracks = nullptr;
         size_t count = 0;
         CHECK(imaging_result_get_tracks(a, "tracks", &tracks, &count) == IMAGING_OK);
-        CHECK(argc == 5 ? count == 3 : count == 0 && !tracks);
+        size_t per_frame = argc == 6 ? std::strtoul(argv[5], nullptr, 10) : 1;
+        CHECK(per_frame >= 1 && per_frame <= 32);
+        CHECK(argc >= 5 ? count == 3*per_frame : count == 0 && !tracks);
+        for (size_t i = 0; i < count; ++i) CHECK(tracks[i].frame_index == int(i/per_frame));
         chunks[0].size = pixels.size();
         chunks[0].count = 3;
         CHECK(imaging_request_create_for_frames("video.segment", chunks, 1, &req) == IMAGING_OK);
         CHECK(imaging_request_set_text(req, "car", 3) == IMAGING_OK);
         CHECK(imaging_request_set_int(req, "grounding_batch", 2) == IMAGING_OK);
         CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        CHECK(imaging_request_set_int(req, "indexed_masks", 1) == IMAGING_OK);
+        imaging_result *indexed = nullptr;
+        CHECK(imaging_session_run(session, req, &indexed) == IMAGING_OK);
         imaging_request_free(req);
         imaging_session_free(session);
         imaging_model_free(model);
         CHECK(compare(a, b) == 0);
+        const imaging_mask_track *labels = nullptr;
+        size_t n = 0;
+        CHECK(imaging_result_get_tracks(indexed, "tracks", &labels, &n) == IMAGING_OK);
+        CHECK(n == count && (n || !labels));
+        for (size_t i = 0, first = 0; i < n; ++i) {
+            if (labels[i].frame_index != labels[first].frame_index) first = i;
+            CHECK(labels[i].frame_index == tracks[i].frame_index && labels[i].track_id == tracks[i].track_id);
+            CHECK(labels[i].score == tracks[i].score && labels[i].mask.size == tracks[i].mask.size);
+            CHECK(labels[i].mask.data == labels[first].mask.data);
+            for (size_t k = 0; k < labels[i].mask.size; ++k)
+                CHECK(tracks[i].mask.data[k] == (labels[i].mask.data[k] == i-first+1 ? 255 : 0));
+        }
+        imaging_result_free(indexed);
         imaging_result_free(a);
         imaging_result_free(b);
         return 0;

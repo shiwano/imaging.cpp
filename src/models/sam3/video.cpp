@@ -9,7 +9,7 @@ namespace {
 using T = ggml_tensor *;
 using std::string, std::to_string;
 using Floats = std::vector<float>;
-constexpr int area = 288 * 288, spatial = 72 * 72, slots = 16;
+constexpr int area = 288 * 288, spatial = 72 * 72, slots = 16, max_objects = 32;
 
 struct Stage : Pyramid {
     explicit Stage(const Weights &m) : Pyramid(m, 0, 0, 0, 0) {}
@@ -496,7 +496,7 @@ struct Video {
             }
             if (*std::max_element(o.mask.begin(), o.mask.end()) <= 0) o.occluded = frame;
         }
-        for (size_t j = 0; j < nd && active < 32; ++j) {
+        for (size_t j = 0; j < nd && active < max_objects; ++j) {
             if (!fresh[j] || detections[j].score < .65f) continue;
             if (next_id == INT_MAX) throw std::runtime_error("too many SAM tracks");
             auto &o = allocate();
@@ -539,32 +539,47 @@ struct Video {
             request.check_cancelled();
             auto f = pending.front().frame;
             std::vector<float> best(pixels, -INFINITY);
-            std::vector<int> owner(pixels, -1);
-            size_t first = result.tracks.size();
+            std::vector<uint8_t> owner(pixels);
+            struct Candidate {
+                int id;
+                float score;
+                uint8_t slot;
+            };
+            std::vector<Candidate> candidates;
             while (!pending.empty() && pending.front().frame == f) {
                 auto p = std::move(pending.front());
                 pending.pop_front();
                 auto it = confirmed.find(p.id);
                 if (it == confirmed.end() || it->second-f > 2) continue;
+                auto slot = uint8_t(candidates.size()+1);
+                candidates.push_back({p.id, p.score, slot});
                 resize_mask(p.mask, result.width, result.height, [&](size_t k, float value) {
                     if (value > 0 && best[k] < p.confidence) {
                         best[k] = p.confidence;
-                        owner[k] = p.id;
+                        owner[k] = slot;
                     }
                 });
-                result.tracks.push_back({f, p.id, p.score, {}});
             }
-            auto begin = result.tracks.begin()+first;
-            std::sort(begin, result.tracks.end(), [](auto &a, auto &b) { return a.track_id < b.track_id; });
-            for (auto it = begin; it != result.tracks.end();) {
-                if (std::find(owner.begin(), owner.end(), it->track_id) == owner.end()) {
-                    it = result.tracks.erase(it);
-                    continue;
+            std::sort(candidates.begin(), candidates.end(), [](auto &a, auto &b) { return a.id < b.id; });
+            std::array<bool, max_objects+1> visible{};
+            for (auto slot : owner) visible[slot] = true;
+            std::array<uint8_t, max_objects+1> labels{};
+            uint8_t label = 0;
+            for (auto &c : candidates) {
+                if (!visible[c.slot]) continue;
+                if (request.indexed_masks) {
+                    if (!label) result.track_masks.push_back(std::move(owner));
+                    labels[c.slot] = ++label;
+                } else {
+                    auto &mask = result.track_masks.emplace_back(pixels);
+                    for (size_t k = 0; k < pixels; ++k) mask[k] = owner[k] == c.slot ? 255 : 0;
                 }
-                size_t start = result.mask.size();
-                result.mask.resize(start+pixels);
-                for (size_t k = 0; k < pixels; ++k) result.mask[start+k] = owner[k] == it->track_id ? 255 : 0;
-                ++it;
+                imaging_image mask{result.track_masks.back().data(), pixels, size_t(result.width),
+                                   result.width, result.height, IMAGING_GRAY8};
+                result.tracks.push_back({f, c.id, c.score, mask});
+            }
+            if (label) {
+                for (auto &pixel : result.track_masks.back()) pixel = labels[pixel];
             }
         }
     }
@@ -648,8 +663,5 @@ void run_video(imaging_session &session, const imaging_request &request, imaging
         }
     video.flush(video.count);
     if (result.tracks.size() > INT_MAX) throw std::runtime_error("too many mask tracks");
-    size_t pixels = size_t(result.width)*result.height;
-    for (size_t i = 0; i < result.tracks.size(); ++i)
-        result.tracks[i].mask = {result.mask.data()+pixels*i, pixels, size_t(result.width), result.width, result.height, IMAGING_GRAY8};
 }
 }

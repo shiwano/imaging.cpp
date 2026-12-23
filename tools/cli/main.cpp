@@ -379,6 +379,7 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
     check(imaging_request_create_for_frames("video.segment", &frames, 1, &req));
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
     check(imaging_request_set_text(req, text.data(), text.size()));
+    check(imaging_request_set_int(req, "indexed_masks", 1));
     if (batch) check(imaging_request_set_int(req, "grounding_batch", batch));
     if (history) {
         check(imaging_request_set_int(req, "pointer_history", history));
@@ -394,10 +395,14 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
     const imaging_mask_track *tracks;
     size_t n;
     check(imaging_result_get_tracks(r, "tracks", &tracks, &n));
+    size_t mask_bytes = 0;
+    for (size_t i = 0; i < n; ++i)
+        if (!i || tracks[i].frame_index != tracks[i-1].frame_index) mask_bytes += tracks[i].mask.size;
+    vector<uint8_t> mask;
     if (limit) cout << "frames=" << count << " total_ms=" << ms << " fps=" << count * 1000 / ms
                     << " weights_bytes=" << imaging_session_weight_memory(session)
                     << " workspace_bytes=" << imaging_session_workspace_memory(session)
-                    << " input_bytes=" << frames.size << " mask_bytes=" << n * size_t(image.w) * image.h << "\n";
+                    << " input_bytes=" << frames.size << " mask_bytes=" << mask_bytes << "\n";
     ostringstream json;
     json.precision(9);
     json << "[";
@@ -409,7 +414,9 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
             const auto &t = tracks[i];
             auto name = "mask-" + to_string(f) + "-" + to_string(t.track_id) + ".png";
             if (fs::exists(dir / name)) throw runtime_error("output exists: " + name);
-            write_png(dir / name, image, t.mask.data, PNG_FORMAT_GRAY);
+            mask.resize(t.mask.size);
+            for (size_t k = 0; k < mask.size(); ++k) mask[k] = t.mask.data[k] == i-first+1 ? 255 : 0;
+            write_png(dir / name, image, mask.data(), PNG_FORMAT_GRAY);
             if (i != first) json << ",";
             json << "{\"track_id\":" << t.track_id << ",\"score\":" << t.score << ",\"mask\":\"" << name << "\"}";
         }

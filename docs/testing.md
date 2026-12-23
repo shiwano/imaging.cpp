@@ -251,6 +251,8 @@ python tests/compare_sam3_video.py --backend cuda
 python tests/compare_sam3_video.py --backend cuda --f16
 ffmpeg -i tests/reference/sam3.1-video/1.mkv -frames:v 3 -pix_fmt rgb24 -f rawvideo tests/reference/sam3.1-video/1.rgb
 build/cuda/test-session ../ggen/models/huggingface.co/shiwano/sam3-gguf/sam3.1-video-f16.gguf cuda 0 tests/reference/sam3.1-video/1.rgb
+ffmpeg -i tests/reference/sam3.1-video/17.mkv -frames:v 3 -pix_fmt rgb24 -f rawvideo tests/reference/sam3.1-video/17.rgb
+build/cuda/test-session ../ggen/models/huggingface.co/shiwano/sam3-gguf/sam3.1-video-f16.gguf cuda 0 tests/reference/sam3.1-video/17.rgb 17
 ```
 
 This CUDA benchmark runs the [upstream PyTorch predictor](https://github.com/facebookresearch/sam3/tree/8a0d491a3db545df8ef4a72893a01dbb5de8a33d) only. Put that revision in `tests/upstream/sam3`, including `assets/videos/0001`, and keep the MoGe image used above. Use the SAM 3.1 checkpoint from the table above, Python 3.12, CUDA PyTorch, torchvision, the upstream dependencies, `setuptools<81`, einops, OpenCV, decord and pycocotools.

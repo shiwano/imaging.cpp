@@ -44,6 +44,9 @@ int main(void) {
     CHECK(imaging_request_create_for_frames("video.flow", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.segment", &frames, 1, &req) == IMAGING_OK);
     CHECK(imaging_request_set_text(req, "chair", 5) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "indexed_masks", 1) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "indexed_masks", 0) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "indexed_masks", 2) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "grounding_batch", 16) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "grounding_batch", 17) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "memory_history", 8) == IMAGING_ERR_INVALID_ARGUMENT);
