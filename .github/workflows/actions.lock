@@ -8,6 +8,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v6.3.0'
         - 'cachix/install-nix-action@v31.11.5'
+    '.github/workflows/rerun.yml': []
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
