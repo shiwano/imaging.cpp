@@ -53,7 +53,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots", "video.interpolate", "video.segment", "video.estimate"};
+constexpr const char *task_names[] = {"image.estimate", "image.upscale", "image.matte", "image.segment", "image.inpaint", "image.embed", "text.embed", "image.denoise", "image.deblur", "image.lineart", "image.detect", "video.detect_shots", "video.interpolate", "video.segment", "video.estimate", "video.flow"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -104,6 +104,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             m.family = Family::SAM;
             sam::build(m, 64, 64, 2, arch != "sam-vit-base");
             if (m.sam_video) sam::build(m, 64, 64, 2, true, 2);
+        } else if (arch == "raft-small") {
+            m.family = Family::RAFT;
+            raft::build(m, 128, 128);
         } else if (arch == "rife-4.26") {
             m.family = Family::RIFE;
             rife::build(m, 128, 128);
@@ -301,7 +304,8 @@ imaging_status imaging_device_memory(const imaging_session *s, size_t *available
 
 imaging_status imaging_request_create_for_frames(const char *task, const imaging_frames *chunks, size_t count, imaging_request **out) {
     return create(out, [&](imaging_request &request) {
-        bool pair = task && !std::strcmp(task, "video.interpolate");
+        bool flow = task && !std::strcmp(task, "video.flow");
+        bool pair = flow || (task && !std::strcmp(task, "video.interpolate"));
         bool segment = task && !std::strcmp(task, "video.segment");
         bool depth = task && !std::strcmp(task, "video.estimate");
         bool native = pair || segment || depth;
@@ -310,7 +314,7 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
         // Warp gathers use flattened pixel indices computed in F32.
         if (width < 1 || height < 1 || width > 16384 || height > 16384 ||
-            (pair && int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24)))
+            (pair && !flow && int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24)))
             throw std::invalid_argument("invalid frame dimensions");
         size_t row = width * 3;
         int total = 0;
@@ -325,8 +329,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
                 throw std::invalid_argument("truncated RGB8 frames");
             total += f.count;
         }
-        if (pair && total != 2) throw std::invalid_argument("video.interpolate requires two frames");
-        request.task = depth ? Task::VideoEstimate : segment ? Task::VideoSegment : pair ? Task::Interpolate : Task::DetectShots;
+        if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
+        request.task = flow ? Task::Flow : depth ? Task::VideoEstimate : segment ? Task::VideoSegment : pair ? Task::Interpolate : Task::DetectShots;
         if (native) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
         request.chunks.assign(chunks, chunks + count);
     });
@@ -346,7 +350,7 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed ||
-            Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::Flow || Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 ||
@@ -500,6 +504,7 @@ constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsic
 constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsics"};
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
+    if (r->family == Family::RAFT) return 2;
     if (r->family == Family::VideoDepthAnything) return r->depth_names.size();
     if (r->family == Family::SAM3) return 1 + r->mask_names.size();
     if (task_for(r->family) == Task::Matte) return 2;
@@ -509,6 +514,7 @@ size_t imaging_result_count(const imaging_result *r) {
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::VideoDepthAnything) return r->depth_names[index].c_str();
+    if (r->family == Family::RAFT) return index ? "flow_y" : "flow_x";
     if (r->video_tracks) return "tracks";
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
@@ -571,6 +577,9 @@ imaging_status imaging_result_get_map(const imaging_result *r, const char *name,
         auto i = depth_index(r, name);
         if (i == r->depth_names.size()) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown depth frame");
         *out = {r->depth.data() + i * r->width * r->height, r->width, r->height, 1};
+    } else if (r->family == Family::RAFT && (!std::strcmp(name, "flow_x") || !std::strcmp(name, "flow_y"))) {
+        size_t offset = !std::strcmp(name, "flow_y") ? size_t(r->width) * r->height : 0;
+        *out = {r->flow.data() + offset, r->width, r->height, 1};
     } else if (!r->depth.empty() && !std::strcmp(name, "depth")) *out = {r->depth.data(), r->width, r->height, 1};
     else if (!r->confidence.empty() && !std::strcmp(name, "confidence")) *out = {r->confidence.data(), r->width, r->height, 1};
     else if (!r->normal.empty() && !std::strcmp(name, "normal")) *out = {r->normal.data(), r->width, r->height, 3};

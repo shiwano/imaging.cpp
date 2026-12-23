@@ -138,6 +138,52 @@ int main(int argc, char **argv) {
         bool cpu = argc < 3 || !std::strcmp(argv[2], "cpu");
         return lifecycle(argv[1], options.get(), model, session, request, cpu, tiled);
     };
+    if (imaging_model_supports(model, "video.flow")) {
+        constexpr int stride = 300 * 57 + 11;
+        std::vector<uint8_t> pixels(2 * stride);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31 + i / 113);
+        imaging_frames frames{pixels.data(), pixels.size(), 300, stride, 99, 57, 2, IMAGING_FRAMES_RGB8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_frames("video.flow", &frames, 1, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *reference = nullptr;
+        CHECK(imaging_session_run(session, req, &reference) == IMAGING_OK);
+        imaging_request_free(req);
+        CHECK(imaging_result_count(reference) == 2 && !imaging_result_name(reference, 2));
+        imaging_map x{};
+        CHECK(imaging_result_get_map(reference, "depth", &x) == IMAGING_ERR_NOT_AVAILABLE);
+        for (int i : {0, 1}) {
+            auto name = i ? "flow_y" : "flow_x";
+            CHECK(!std::strcmp(imaging_result_name(reference, i), name));
+            imaging_output_info info{};
+            CHECK(imaging_result_info(reference, name, &info) == IMAGING_OK && info.format == IMAGING_F32_MAP);
+            CHECK(imaging_result_get_map(reference, name, &x) == IMAGING_OK);
+            CHECK(x.width == 99 && x.height == 57 && x.channels == 1);
+        }
+        std::vector<float> saved(x.data, x.data + 99 * 57);
+        frames.count = 1;
+        imaging_frames pair[] = {frames, frames};
+        for (int i : {0, 1}) {
+            pair[1].data = pixels.data() + i * stride;
+            pair[1].size = stride;
+            CHECK(imaging_request_create_for_frames("video.flow", pair, 2, &req) == IMAGING_OK);
+            imaging_result *other = nullptr;
+            CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
+            if (i) CHECK(compare(reference, other) == 0);
+            else {
+                imaging_map changed{};
+                CHECK(imaging_result_get_map(other, "flow_y", &changed) == IMAGING_OK);
+                CHECK(std::memcmp(saved.data(), changed.data, saved.size() * sizeof(float)));
+            }
+            imaging_request_free(req);
+            imaging_result_free(other);
+        }
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(std::equal(saved.begin(), saved.end(), x.data));
+        imaging_result_free(reference);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.interpolate")) {
         constexpr int row = 300, stride = row * 57 + 11;
         std::vector<uint8_t> pixels(2 * stride);

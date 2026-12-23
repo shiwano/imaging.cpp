@@ -60,6 +60,8 @@ For [SAM 3.1 video](models/sam3.md#video-tracking), call `imaging_request_create
 
 `imaging_result_get_tracks(result, "tracks", &data, &count)` returns an array of `imaging_mask_track` in ascending `frame_index`, then `track_id` order. Both indices start at zero. Each record has the initial detection `score` and an original-size `IMAGING_GRAY8` mask. Frames without visible tracks have no records. An empty result has one output named `tracks`, a null data pointer and zero count. The array and mask data remain valid until `imaging_result_free`. For `IMAGING_TRACKS`, output width is the record count, height and channels are 1.
 
+For `video.flow`, pass exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks to `imaging_request_create_for_frames`. Keep the buffers unchanged through the run. See [RAFT input limits](models/raft.md#inference). Read `flow_x` and `flow_y` with `imaging_result_get_map`. Both are single-channel `IMAGING_F32_MAP` outputs at input resolution. Displacements from the first frame to the second are in pixels, positive right and down.
+
 For `video.interpolate`, call `imaging_request_create_for_frames("video.interpolate", chunks, chunk_count, &request)` with exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks. Keep both buffers alive and unchanged through the run. Each side must be 1–16384 pixels. The area after rounding both dimensions up to multiples of 128 must fit in 2²⁴ pixels.
 
 Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
@@ -84,6 +86,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
 | `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                          |
+| `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |

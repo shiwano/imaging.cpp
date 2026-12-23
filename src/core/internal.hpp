@@ -11,11 +11,12 @@
 #include <stdexcept>
 #include <string>
 
-enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE, VideoDepthAnything };
-enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment, VideoEstimate };
+enum class Family { MoGe, DepthAnything3, RealESRGAN, RealCUGAN, NAFNetSIDD, NAFNetGoPro, BEN2, ViTMatte, BiRefNet, SAM, SAM3, LaMa, DINOv2, SigLIP, Anyline, RFDetr, TransNetV2, RIFE, RAFT, VideoDepthAnything };
+enum class Task { Estimate, Upscale, Matte, Segment, Inpaint, Embed, TextEmbed, Denoise, Deblur, Lineart, Detect, DetectShots, Interpolate, VideoSegment, VideoEstimate, Flow };
 
 inline Task task_for(Family family) {
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
+    if (family == Family::RAFT) return Task::Flow;
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
     if (family == Family::RFDetr) return Task::Detect;
@@ -124,7 +125,7 @@ struct imaging_result {
     std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
-    std::vector<float> depth, confidence, normal, points, embedding, probabilities;
+    std::vector<float> flow, depth, confidence, normal, points, embedding, probabilities;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     Family family = Family::MoGe;
@@ -200,6 +201,9 @@ namespace sam {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts, bool hiera, int stage = 0, History *history = nullptr);
 }
 namespace dinov2 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace raft {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace rife {

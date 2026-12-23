@@ -133,14 +133,14 @@ void check(imaging_status status) {
     if (status != IMAGING_OK) throw runtime_error(imaging_last_error());
 }
 
-imaging_request *frame_pair(const Image &a, const Image &b) {
+imaging_request *frame_pair(const Image &a, const Image &b, const char *task = "video.interpolate") {
     auto frame = [](const Image &img) {
         return imaging_frames{img.data.data(), img.data.size(), size_t(img.w) * 3, img.data.size(),
                               img.w, img.h, 1, IMAGING_FRAMES_RGB8};
     };
     imaging_frames frames[] = {frame(a), frame(b)};
     imaging_request *request = nullptr;
-    check(imaging_request_create_for_frames("video.interpolate", frames, 2, &request));
+    check(imaging_request_create_for_frames(task, frames, 2, &request));
     return request;
 }
 
@@ -212,7 +212,7 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
-    if (first == "depth_0") {
+    if (first == "depth_0" || first == "flow_x") {
         for (size_t i = 0; i < imaging_result_count(result); ++i)
             require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
         for (size_t i = 0; i < imaging_result_count(result); ++i) {
@@ -713,7 +713,9 @@ int main(int argc, char **argv) try {
     imaging_request *req = nullptr;
     Image img{}, next{};
     bool interpolate = imaging_model_supports(m, "video.interpolate");
-    if (!interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate");
+    bool flow = imaging_model_supports(m, "video.flow");
+    if (flow && (input.empty() || next_path.empty())) throw invalid_argument("video.flow requires -i and --next");
+    if (!flow && !interpolate && !next_path.empty()) throw invalid_argument("--next requires video.interpolate or video.flow");
     bool video = imaging_model_supports(m, "video.detect_shots");
     if (!cuts.empty() && (!interpolate || !next_path.empty())) throw invalid_argument("--cut requires video input for RIFE");
     bool segment = track && imaging_model_supports(m, "video.segment");
@@ -738,10 +740,10 @@ int main(int argc, char **argv) try {
         else interpolate_video(session, input, output, cuts);
         return 0;
     }
-    if (interpolate) {
+    if (interpolate || flow) {
         img = read_image(input, false);
         next = read_image(next_path, false);
-        req = frame_pair(img, next);
+        req = frame_pair(img, next, flow ? "video.flow" : "video.interpolate");
     } else if (imaging_model_supports(m, "video.estimate")) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.estimate", &frames, 1, &req));
@@ -827,6 +829,7 @@ int main(int argc, char **argv) try {
     if (benchmark) {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
+        if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
         if (arch == "video-depth-anything-small") {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";

@@ -76,6 +76,29 @@ Timing runs used only the initial point, 10 threads, CPU fallback off, fresh ses
 
 Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide CUDA usage peaked at 2153 / 3137 MiB. In a separate 1,000-frame CUDA F16 run (five loops without reset), peak workspace was 661.92 MiB and sampled RSS high-water marks stayed at 898.34 MiB from frame 100 through 997. All five configurations passed reset, session recreation and model reload checks in both precisions. Metal was untested.
 
+## video.flow
+
+[RAFT Small](models/raft.md), two identical RGB8 frames resized from `02_Office.jpg`, 12 updates, 10 threads, CPU fallback off. One pair produces one flow field. First and median timings cover `imaging_session_run`, excluding file I/O. Medians use three runs after one warm-up. CUDA used a populated driver cache. Windows ran F32 then F16 in one C API probe per device. Metal is untested.
+
+| Backend and device at 256 × 144 |         First ms |       Median ms |       Pairs/s | Weights MiB | Workspace MiB |       Mean EPE (px) |
+| ------------------------------- | ---------------: | --------------: | ------------: | ----------: | ------------: | ------------------: |
+| WSL2 CPU, Ryzen AI MAX+ 395     |  493.03 / 687.98 | 466.27 / 659.14 |   2.14 / 1.52 | 3.81 / 1.93 | 14.15 / 11.76 | 0.000005 / 0.001131 |
+| WSL2 CUDA, RTX 5090             |  222.66 / 207.81 |   31.83 / 39.60 | 31.42 / 25.25 | 3.78 / 1.90 | 14.15 / 11.76 | 0.001115 / 0.001120 |
+| Windows ROCm, Radeon 8060S      |   411.29 / 55.00 |   39.22 / 39.94 | 25.50 / 25.04 | 3.78 / 1.90 | 14.15 / 11.76 | 0.000005 / 0.001076 |
+| Windows Vulkan, Radeon 8060S    | 1344.33 / 719.81 |   24.90 / 24.23 | 40.17 / 41.27 | 3.78 / 1.89 | 14.15 / 11.76 | 0.001186 / 0.001186 |
+| Windows Vulkan, RTX 5090        |  2638.80 / 43.67 |   15.73 / 14.95 | 63.58 / 66.89 | 3.78 / 1.89 | 14.15 / 11.76 | 0.001129 / 0.001129 |
+
+[Mean endpoint error](testing.md#raft) compares the first three consecutive pairs of `01_dog.mp4` against Torchvision. On the 257 × 145 Office image, CPU F32 median displacement was (0.031, 0.009) px for identical inputs and (−8.061, 5.099) px for a (−8, 5) px shift. Session checks passed for both precisions on all five configurations.
+
+CPU peak RSS was 30,384 / 31,252 KiB at 256 × 144. CUDA peak VRAM below is device-wide. The correlation pyramid stays F32 for both weight precisions.
+
+| CUDA resolution |        First ms |       Median ms |       Pairs/s |     Workspace MiB |    Peak RSS KiB | Peak VRAM MiB |
+| --------------- | --------------: | --------------: | ------------: | ----------------: | --------------: | ------------: |
+| 256 × 144       | 222.66 / 207.81 |   31.83 / 39.60 | 31.42 / 25.25 |     14.15 / 11.76 | 582936 / 527168 |     911 / 912 |
+| 640 × 360       | 228.73 / 307.57 |   66.07 / 71.67 | 15.14 / 13.95 |   176.52 / 161.57 | 586116 / 591252 |   1074 / 1130 |
+| 1280 × 720      | 362.77 / 388.53 | 188.62 / 204.21 |   5.30 / 4.90 | 2050.60 / 2050.60 | 601688 / 606724 |   2954 / 3087 |
+| 1920 × 1080     | 690.74 / 711.06 | 428.73 / 446.86 |   2.33 / 2.24 | 9859.27 / 9859.27 | 623840 / 606220 | 10782 / 11005 |
+
 ## video.interpolate
 
 [RIFE 4.26](models/rife.md), two identical 256 × 144 RGB8 frames from the Office segment of the TransNet V2 clip below, 10 threads, CPU fallback off. Each run produces one midpoint. First-run timings cover `imaging_session_run` in a C API probe, F32 followed by F16 in one process per device. Medians use three runs after one warm-up, excluding decode and encode. CUDA used a populated driver cache. Values are F32 / F16.

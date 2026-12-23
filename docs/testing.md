@@ -31,6 +31,8 @@ Except for MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` wit
 
 | Guide                                                        | Directory relative to `../ggen/models/`                                                  |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| [RAFT Small](models/raft.md) checkpoint                      | `huggingface.co/hr16/RAFT-v2/raft_small_C_T_V2-01064c6d.pth`                             |
+| RAFT GGUF                                                    | `huggingface.co/shiwano/raft-gguf/raft-small-{f32,f16}.gguf`                             |
 | [RIFE 4.26](models/rife.md) checkpoint                       | `huggingface.co/hzwer/RIFE/RIFEv4.26_0921/`                                              |
 | RIFE GGUF                                                    | `huggingface.co/shiwano/rife-gguf/rife-{f32,f16}.gguf`                                   |
 | [Video Depth Anything Small](models/video_depth_anything.md) | `huggingface.co/depth-anything/Video-Depth-Anything-Small/video_depth_anything_vits.pth` |
@@ -124,6 +126,16 @@ Use ffmpeg and ffprobe with the pinned SAM 2 checkout. The comparison uses the 2
 python tests/compare_sam2_video.py --backend cuda
 python tests/compare_sam2_video.py --backend cuda --f16
 python tests/benchmark.py tests/upstream/sam2/notebooks/videos/bedroom.mp4 --backend cuda --model sam2.1-hiera-tiny-video --runs 200
+```
+
+### RAFT
+
+Use FFmpeg and the pinned MoGe and SAM 2 checkouts. The comparison checks the central median displacement of identical and translated Office images (257 × 145, 24-pixel border excluded). It measures full-frame mean endpoint error against Torchvision for both pairs and three consecutive pairs from `01_dog.mp4` (256 × 144).
+
+```sh
+.venv/bin/python tests/compare_raft.py
+.venv/bin/python tests/compare_raft.py --backend cuda --f16
+.venv/bin/python tests/benchmark.py first.png --backend cuda --model raft-small
 ```
 
 ### RIFE

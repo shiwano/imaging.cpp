@@ -57,6 +57,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows,
     std::unique_ptr<Graph> next;
     switch (model->family) {
         case Family::VideoDepthAnything: throw std::logic_error("expected staged video depth inference");
+        case Family::RAFT: next = raft::build(weights, width, height); break;
         case Family::RIFE: next = rife::build(weights, width, height); break;
         case Family::TransNetV2: next = transnetv2::build(weights); break;
         case Family::RFDetr: next = rf_detr::build(weights, width, height); break;
@@ -160,7 +161,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         plan->configure(*model, request);
         return compute(request, request.image, result);
     }
-    if (request.task == Task::Interpolate) {
+    if (request.task == Task::Interpolate || request.task == Task::Flow) {
         prepare(result.width, result.height, 0, 0);
         plan->configure(*model, request);
         return compute(request, request.image, result);

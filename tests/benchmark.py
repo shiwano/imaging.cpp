@@ -10,6 +10,7 @@ hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
+    "raft-small": hf / "shiwano/raft-gguf",
     "rife": hf / "shiwano/rife-gguf",
     "transnetv2": hf / "shiwano/transnetv2-gguf",
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
@@ -153,7 +154,7 @@ def main():
                     )
                     command[command.index("-i") + 1] = clip
                     command += ["--input-size", "98"]
-                if name == "rife":
+                if name in ("raft-small", "rife"):
                     command += ["--next", args.image]
                 if name in ("sam3", "sam3.1"):
                     command += ["--text", "chair"]
