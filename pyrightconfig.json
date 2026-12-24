@@ -13,6 +13,7 @@
   "venv": ".venv",
   "extraPaths": [
     ".python-packages",
+    "tests/upstream/controlnet_aux/src",
     "tests/upstream/moge",
     "tests/upstream/da3/src",
     "tests/upstream/vda",

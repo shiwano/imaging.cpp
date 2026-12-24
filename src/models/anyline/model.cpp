@@ -6,11 +6,13 @@
 namespace anyline {
 namespace {
 std::vector<float> resize(const imaging_image &image, int width, int height, int stride, int rows);
-std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int height, int stride, int rows);
+std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int height, int stride, int rows,
+                             const imaging_request::LineartParams &params);
 
 struct Anyline : Graph {
     ggml_tensor *rgb, *output;
     std::vector<uint8_t> fine;
+    imaging_request::LineartParams params;
 
     ggml_tensor *smish(ggml_tensor *x) {
         auto y = ggml_scale_bias(c, ggml_sigmoid(c, x), 1, 1);
@@ -67,10 +69,12 @@ struct Anyline : Graph {
         ggml_build_forward_expand(graph, output);
     }
 
+    void configure(const Weights &, const imaging_request &request) override { params = request.lineart; }
+
     void populate(const Weights &, const imaging_image &image) override {
         auto pixels = resize(image, width, height, rgb->ne[0], rgb->ne[1]);
         ggml_backend_tensor_set(rgb, pixels.data(), 0, ggml_nbytes(rgb));
-        fine = lineart(pixels, width, height, rgb->ne[0], rgb->ne[1]);
+        fine = lineart(pixels, width, height, rgb->ne[0], rgb->ne[1], params);
     }
 
     void read(imaging_result &result) const override {
@@ -146,7 +150,8 @@ int reflect(int i, int n) {
     return i < 0 ? -i : i >= n ? 2 * n - 2 - i : i;
 }
 
-std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int height, int stride, int rows) {
+std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int height, int stride, int rows,
+                             const imaging_request::LineartParams &params) {
     float kernel[17], sum = 0;
     for (int i = -8; i <= 8; ++i) sum += kernel[i + 8] = std::exp(-i * i / 8.f);
     for (auto &v : kernel) v /= sum;
@@ -189,10 +194,12 @@ std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int he
     }
     std::vector<uint8_t> fine(width * height);
     for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
-            fine[y * width + x] = uint8_t(std::clamp(intensity[y * stride + x] / divisor * 127, 0.f, 255.f));
+        for (int x = 0; x < width; ++x) {
+            auto value = uint8_t(std::clamp(intensity[y * stride + x] / divisor * 127, 0.f, 255.f));
+            if (value >= params.lower_bound && value <= params.upper_bound) fine[y * width + x] = value;
+        }
 
-    // The reference counts 36 voxels across three identical channels.
+    if (params.min_size <= 1) return fine;
     std::vector<uint8_t> visited(fine.size());
     std::vector<int> component;
     auto visit = [&](int i) {
@@ -212,7 +219,7 @@ std::vector<uint8_t> lineart(const std::vector<float> &pixels, int width, int he
             if (p >= width) visit(p - width);
             if (p < width * (height - 1)) visit(p + width);
         }
-        if (component.size() < 12)
+        if (component.size() < size_t(params.min_size))
             for (int p : component) fine[p] = 0;
     }
     return fine;

@@ -375,7 +375,7 @@ imaging_frames decode_frames(const fs::path &input, Image &image, int limit = 0)
 }
 
 void segment_text(imaging_session *session, const fs::path &input, const fs::path &dir, const string &text, int limit,
-                  int batch, int history) {
+                  int batch, int history, optional<float> threshold) {
     Image image{};
     auto frames = decode_frames(input, image, limit);
     int count = frames.count;
@@ -384,6 +384,7 @@ void segment_text(imaging_session *session, const fs::path &input, const fs::pat
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
     check(imaging_request_set_text(req, text.data(), text.size()));
     check(imaging_request_set_int(req, "indexed_masks", 1));
+    if (threshold) check(imaging_request_set_score_threshold(req, *threshold));
     if (batch) check(imaging_request_set_int(req, "grounding_batch", batch));
     if (history) {
         check(imaging_request_set_int(req, "pointer_history", history));
@@ -644,6 +645,7 @@ int main(int argc, char **argv) try {
     bool verbose = false, fallback = false, refine = false;
     string backend = "cpu", device = "0", threads = "4";
     optional<float> threshold;
+    optional<int> lower_bound, upper_bound, min_size;
     int crop_padding = -1, trimap_radius = 0, tokens = 0, refine_steps = -1, input_size = 0, benchmark = 0;
     for (int i = 1; i < argc; ++i) {
         string key = argument(i);
@@ -653,6 +655,7 @@ int main(int argc, char **argv) try {
                     "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
                     "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
                     "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] "
+                    "[--lower-bound N] [--upper-bound N] [--min-size N] "
                     "[--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
         }
@@ -719,6 +722,12 @@ int main(int argc, char **argv) try {
             tokens = number(value);
         else if (key == "--input-size")
             input_size = number(value);
+        else if (key == "--lower-bound")
+            lower_bound = value == "0" ? 0 : number(value);
+        else if (key == "--upper-bound")
+            upper_bound = value == "0" ? 0 : number(value);
+        else if (key == "--min-size")
+            min_size = value == "0" ? 0 : number(value);
         else if (key == "--score-threshold") {
             float score;
             auto end = value.data() + value.size();
@@ -771,13 +780,14 @@ int main(int argc, char **argv) try {
         if (multiplex && (input.empty() || !text || has_box || !points.empty() || !boxes.empty()))
             throw invalid_argument("SAM 3.1 --track requires only --text");
         if ((text && !multiplex) || (!segment && (has_box || !points.empty() || benchmark)) || !mask_path.empty() ||
-            threshold || crop_padding >= 0 || trimap_radius || refine || refine_steps >= 0 || tokens || input_size)
+            (threshold && !multiplex) || crop_padding >= 0 || trimap_radius || refine || refine_steps >= 0 || tokens ||
+            input_size || lower_bound || upper_bound || min_size)
             throw invalid_argument("incompatible video options");
         imaging_session *session = nullptr;
         check(imaging_session_create(m, opts.get(), &session));
         unique_ptr<imaging_session, decltype(&imaging_session_free)> owner(session, imaging_session_free);
         if (multiplex)
-            segment_text(session, input, output, *text, benchmark, batch, history);
+            segment_text(session, input, output, *text, benchmark, batch, history, threshold);
         else if (segment)
             segment_video(session, input, output, points, has_box ? &box : nullptr, boxes, benchmark);
         else if (track)
@@ -847,6 +857,9 @@ int main(int argc, char **argv) try {
         (refine && imaging_request_set_int(req, "refine_foreground", 1)) ||
         (refine_steps >= 0 && imaging_request_set_int(req, "refine_steps", refine_steps)) ||
         (tokens && imaging_request_set_int(req, "tokens", tokens)) ||
+        (lower_bound && imaging_request_set_int(req, "lower_bound", *lower_bound)) ||
+        (upper_bound && imaging_request_set_int(req, "upper_bound", *upper_bound)) ||
+        (min_size && imaging_request_set_int(req, "min_size", *min_size)) ||
         (input_size && imaging_request_set_int(req, "input_size", input_size)))
         throw invalid_argument(imaging_last_error());
     string arch = imaging_model_architecture(m);

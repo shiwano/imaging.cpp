@@ -239,6 +239,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         if (std::max(result.width, result.height) > 16384)
             throw std::invalid_argument("lineart output exceeds 16384 pixels per side");
         prepare(result.width, result.height, 0, 0);
+        plan->configure(*model, request);
         return compute(request, request.image, result);
     }
     if (request.task == Task::Denoise || request.task == Task::Deblur) {

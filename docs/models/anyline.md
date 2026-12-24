@@ -16,6 +16,10 @@ build/cpu/imaging-cli -m models/anyline-f32.gguf -i input.jpg -o output/anyline
 
 `--input-size N` (C API `input_size`) sets the shorter output side to 64–1280 px, default 1280. The longer side preserves the aspect ratio, rounded to the nearest pixel with ties to even. Outputs over 16384 px per side are rejected. Right and bottom edge padding to multiples of 64 is removed before blending.
 
+Before blending, Anyline keeps fine-line intensities in the inclusive range `--lower-bound` to `--upper-bound` (0–255, defaults 0 and 255). It then removes 4-connected components smaller than `--min-size` pixels (default 12, 0 disables removal). These filters leave the MTEED layer unchanged.
+
+Use `imaging_request_set_int` with `lower_bound`, `upper_bound` and `min_size`. Each update must preserve `0 <= lower_bound <= upper_bound <= 255` and `min_size >= 0`.
+
 ## Convert weights
 
 Download [MTEED.pth](https://huggingface.co/TheMistoAI/MistoLine/resolve/1d9d0b3d48b295cf70d80a0f839a3055672f8393/Anyline/MTEED.pth) to `models/`.

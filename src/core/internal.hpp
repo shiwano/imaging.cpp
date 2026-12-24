@@ -150,6 +150,9 @@ struct imaging_request {
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
+    struct LineartParams {
+        int lower_bound = 0, upper_bound = 255, min_size = 12;
+    } lineart;
     int crop_padding = 0;
     int trimap_radius = 0;
     bool refine_foreground = false;

@@ -436,7 +436,9 @@ imaging_status imaging_request_set_text(imaging_request *r, const char *text, si
 }
 
 imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
-    if (!r || (r->task != Task::Detect && r->task != Task::Segment) || !(threshold >= 0 && threshold <= 1))
+    if (!r ||
+        (r->task != Task::Detect && r->task != Task::Segment && (r->task != Task::VideoSegment || r->chunks.empty())) ||
+        !(threshold >= 0 && threshold <= 1))
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected detection or segmentation score threshold in [0, 1]");
     r->threshold_set = true;
     r->score_threshold = threshold;
@@ -470,10 +472,18 @@ imaging_status imaging_request_set_int(imaging_request *request, const char *key
         request->input_size = value;
         return IMAGING_OK;
     }
-    if (request && request->task == Task::Lineart && key && !std::strcmp(key, "input_size")) {
-        if (value < 64 || value > 1280)
-            return fail(IMAGING_ERR_INVALID_ARGUMENT, "image.lineart requires input_size 64 to 1280");
-        request->input_size = value;
+    if (request && request->task == Task::Lineart && key) {
+        auto &params = request->lineart;
+        if (!std::strcmp(key, "input_size") && value >= 64 && value <= 1280)
+            request->input_size = value;
+        else if (!std::strcmp(key, "lower_bound") && value >= 0 && value <= params.upper_bound)
+            params.lower_bound = value;
+        else if (!std::strcmp(key, "upper_bound") && value >= params.lower_bound && value <= 255)
+            params.upper_bound = value;
+        else if (!std::strcmp(key, "min_size") && value >= 0)
+            params.min_size = value;
+        else
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid image.lineart setting");
         return IMAGING_OK;
     }
     if (request && request->task == Task::Estimate && key && !std::strcmp(key, "refine_steps")) {

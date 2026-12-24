@@ -225,7 +225,7 @@ struct Detector : Pyramid {
         auto tokens = tokenize(*static_cast<const imaging_model &>(host).tokenizer, req.text);
         ggml_backend_tensor_set(ids, tokens.data(), 0, ggml_nbytes(ids));
         video = req.task == Task::VideoSegment;
-        threshold = video ? .4f : req.score_threshold;
+        threshold = video && !req.threshold_set ? .4f : req.score_threshold;
     }
 
     void populate(const Weights &, const imaging_image &) override {

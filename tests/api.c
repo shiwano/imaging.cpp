@@ -53,6 +53,9 @@ int main(void) {
     CHECK(imaging_request_set_int(req, "indexed_masks", 1) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "indexed_masks", 0) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "indexed_masks", 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, NAN) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+    CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "grounding_batch", 16) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "grounding_batch", 17) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "memory_history", 8) == IMAGING_ERR_INVALID_ARGUMENT);
@@ -114,6 +117,14 @@ int main(void) {
     CHECK(imaging_request_set_int(req, "input_size", 63) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 1281) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 1280) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "lower_bound", -1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "upper_bound", 256) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "lower_bound", 100) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "upper_bound", 99) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "upper_bound", 100) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "lower_bound", 101) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "min_size", -1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "min_size", 0) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "tokens", 64) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
     image.size--;

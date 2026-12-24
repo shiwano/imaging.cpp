@@ -35,6 +35,8 @@ Download [sam3.1-video-f16.gguf](https://huggingface.co/shiwano/sam3-gguf/resolv
 build/cuda/imaging-cli --backend cuda -m models/sam3.1-video-f16.gguf -i input.mp4 --track --text "car" -o output/cars
 ```
 
+`--score-threshold S` or `imaging_request_set_score_threshold` sets the minimum grounding score (0–1, default 0.4). Only detections with scores above the threshold reach the tracker. New tracks also require a score of at least 0.65.
+
 `tracks.json` contains one entry per decoded frame in presentation order, including frames with an empty `tracks` array. Each track has `track_id`, the initial detection `score` and a `mask` filename (`mask-FRAME-ID.png`). Indices start at zero. Masks are original-size GRAY8 with values 0 and 255.
 
 The tracker confirms a track after three consecutive matches, with two frames of lookahead. When a propagated mask covers multiple high-confidence detections and only one overlaps the previous mask by at least 0.5 IoM, that detection replaces the merged mask. It uses 16 slots per bucket, up to 32 active objects, and reconditions every 16 frames. An established track expires after 16 consecutive unmatched frames. A new run resets IDs and memory. The CLI holds the decoded RGB8 video and one indexed GRAY8 mask per frame with visible tracks in host memory. It expands one binary mask at a time for PNG output.

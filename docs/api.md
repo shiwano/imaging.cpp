@@ -102,7 +102,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 
-For `image.detect` and SAM 3 / 3.1, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold (default 0.5). See [box coordinates and SAM prompts](models/rf_detr.md#output).
+For `image.detect` and SAM 3 / 3.1, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold. The default is 0.4 for [SAM 3.1 video](models/sam3.md#video-tracking) and 0.5 for images. See [box coordinates and SAM prompts](models/rf_detr.md#output).
 
 For LaMa, pass a matching `IMAGING_GRAY8` mask to `imaging_request_set_mask`. Set [`crop_padding`](models/lama.md#mask-crop) with `imaging_request_set_int` to process the masked region with a margin.
 

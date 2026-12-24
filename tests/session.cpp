@@ -357,6 +357,16 @@ int main(int argc, char **argv) {
         CHECK(imaging_request_set_int(req, "indexed_masks", 1) == IMAGING_OK);
         imaging_result *indexed = nullptr;
         CHECK(imaging_session_run(session, req, &indexed) == IMAGING_OK);
+        if (count) {
+            CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
+            imaging_result *filtered = nullptr;
+            CHECK(imaging_session_run(session, req, &filtered) == IMAGING_OK);
+            const imaging_mask_track *empty = nullptr;
+            size_t remaining = 0;
+            CHECK(imaging_result_get_tracks(filtered, "tracks", &empty, &remaining) == IMAGING_OK);
+            CHECK(!remaining && !empty);
+            imaging_result_free(filtered);
+        }
         imaging_request_free(req);
         imaging_session_free(session);
         imaging_model_free(model);
@@ -634,6 +644,14 @@ int main(int argc, char **argv) {
                 CHECK(output.format == info.format && output.stride == size_t(info.width * info.channels));
                 CHECK(bytes == output.stride * info.height);
                 if (lineart && i == 0) {
+                    CHECK(imaging_request_set_int(req, "upper_bound", 0) == IMAGING_OK);
+                    imaging_result *filtered = nullptr;
+                    CHECK(imaging_session_run(session, req, &filtered) == IMAGING_OK);
+                    imaging_image base;
+                    CHECK(imaging_result_get_image(filtered, name, &base) == IMAGING_OK);
+                    CHECK(base.size == bytes && std::memcmp(base.data, data, bytes));
+                    imaging_result_free(filtered);
+                    CHECK(imaging_request_set_int(req, "upper_bound", 255) == IMAGING_OK);
                     auto original = pixels;
                     std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;
