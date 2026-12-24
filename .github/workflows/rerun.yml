@@ -30,6 +30,6 @@ jobs:
             echo "latest=$latest"
             [ "$latest" = "$RUN_ID" ] || rerun=false
           fi
-          if [ "$rerun" = true ]; then
+          if [ "$rerun" = true ] && [ "$(gh api "$RUN" --jq .run_attempt)" = "$ATTEMPT" ]; then
             gh api --method POST "$RUN/rerun-failed-jobs"
           fi
