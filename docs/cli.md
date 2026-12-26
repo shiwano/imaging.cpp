@@ -12,7 +12,7 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE, [Video Depth Anything](models/video_depth_anything.md), [SAM 3.1 text tracking](models/sam3.md#video-tracking), [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE, [video inpainting](#video-inpainting), [Video Depth Anything](models/video_depth_anything.md), [SAM 3.1 text tracking](models/sam3.md#video-tracking), [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
 
 | Option           | Default  | Description                                                                                    |
 | ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
@@ -34,6 +34,7 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 
 | Option                                                      | Models                                                                                                                                                                                                                         |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--flow-model FILE --mask DIR [--track-id N]`               | [Video inpainting](#video-inpainting) with RAFT Small and per-frame masks or SAM 3.1 tracks. Writes one RGB8 PNG per frame.                                                                                                    |
 | `--next FILE`                                               | Second image for [RAFT](models/raft.md#output) (`flow_x.npy`, `flow_y.npy`) or [RIFE](models/rife.md#output) (`image.png`). Omit for constant-rate RIFE video input and 2× frame rate `video.avi`. Benchmark image pairs only. |
 | `--cut INDEX`                                               | [RIFE](models/rife.md#output) first frame of a new shot, zero-based, greater than zero. Repeat for multiple cuts.                                                                                                              |
 | `--track --text TEXT`, `--grounding-batch N`, `--history N` | [SAM 3.1 Video](models/sam3.md#video-tracking). Writes `tracks.json` and a PNG per visible track per frame. `--benchmark` reports inference time, FPS, weight, workspace, RGB input and output mask sizes.                     |
@@ -51,6 +52,16 @@ The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/re
 | `--mask FILE`                                               | [LaMa](models/lama.md), [ViTMatte](models/vitmatte.md)                                                                                                                                                                         |
 
 Model guides describe accepted values, output filenames, and array layouts.
+
+## Video inpainting
+
+Use `--flow-model` with [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) to run `video.inpaint`. Process one shot at a time. The CLI decodes the entire clip into memory.
+
+Pass `--mask DIR` with one grayscale PNG per decoded frame named `mask-0.png`, `mask-1.png`, etc. Each mask must match the frame dimensions. Nonzero pixels mark holes.
+
+For [SAM 3.1 tracking output](models/sam3.md#video-tracking), use `--mask tracks --track-id 0`. The CLI reads `mask-FRAME-0.png` from that directory. Missing frames for the selected ID have empty masks. At least one matching PNG is required.
+
+Output files are `frame-0.png`, `frame-1.png`, etc. Each RGB8 frame retains its original dimensions. Pixels outside the mask dilated by four 4-connected steps remain unchanged. An empty mask preserves the entire frame.
 
 ## Convert weights
 

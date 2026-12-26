@@ -43,7 +43,12 @@ static int compare(const imaging_result *a, const imaging_result *b) {
         CHECK(imaging_result_info(a, name, &x) == IMAGING_OK);
         CHECK(imaging_result_info(b, name, &y) == IMAGING_OK);
         CHECK(x.format == y.format && x.width == y.width && x.height == y.height && x.channels == y.channels);
-        if (x.format == IMAGING_TRACKS) {
+        if (x.format == IMAGING_FRAMES_RGB8) {
+            imaging_frames u, v;
+            CHECK(imaging_result_get_frames(a, name, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_frames(b, name, &v) == IMAGING_OK);
+            CHECK(u.count == v.count && u.size == v.size && !std::memcmp(u.data, v.data, u.size));
+        } else if (x.format == IMAGING_TRACKS) {
             const imaging_mask_track *m, *n;
             size_t u, v;
             CHECK(imaging_result_get_tracks(a, name, &m, &u) == IMAGING_OK);
@@ -98,7 +103,7 @@ static int compare(const imaging_result *a, const imaging_result *b) {
 }
 
 static int lifecycle(const char *path, imaging_options *options, imaging_model *&model, imaging_session *&session,
-                     imaging_request *request, bool cpu, bool tiled) {
+                     imaging_request *request, bool cpu, bool tiled, imaging_model *flow = nullptr) {
     imaging_result *result = nullptr;
     imaging_request_cancel(request);
     CHECK(imaging_session_run(session, request, &result) == IMAGING_ERR_CANCELLED && !result);
@@ -124,6 +129,7 @@ static int lifecycle(const char *path, imaging_options *options, imaging_model *
                 CHECK(imaging_model_load(path, &model) == IMAGING_OK);
             }
             CHECK(imaging_session_create(model, options, &session) == IMAGING_OK);
+            if (flow) CHECK(imaging_session_set_flow_model(session, flow) == IMAGING_OK);
         }
         CHECK(imaging_session_run(session, request, &result) == IMAGING_OK);
         CHECK(compare(reference, result) == 0);
@@ -150,6 +156,62 @@ int main(int argc, char **argv) {
         bool cpu = argc < 3 || !std::strcmp(argv[2], "cpu");
         return lifecycle(argv[1], options.get(), model, session, request, cpu, tiled);
     };
+    if (imaging_model_supports(model, "video.inpaint") &&
+        (argc == 5 || !imaging_model_supports(model, "image.inpaint"))) {
+        CHECK(argc == 5);
+        imaging_model *flow = nullptr;
+        CHECK(imaging_model_load(argv[4], &flow) == IMAGING_OK);
+        constexpr int w = 25, h = 17, row = 80, stride = row * h + 3, plane = 29 * h + 1;
+        std::vector<uint8_t> pixels(2 * stride), holes(2 * plane);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 37);
+        holes[29 * 8 + 12] = holes[plane + 29 * 8 + 12] = 255;
+        imaging_frames rgb{pixels.data(), pixels.size(), row, stride, w, h, 2, IMAGING_FRAMES_RGB8};
+        imaging_frames masks{holes.data(), holes.size(), 29, plane, w, h, 2, IMAGING_FRAMES_GRAY8};
+        imaging_request *req;
+        CHECK(imaging_request_create_for_frames("video.inpaint", &rgb, 1, &req) == IMAGING_OK);
+        imaging_result *a, *b;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_ERR_INVALID_ARGUMENT && !a);
+        CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_ERR_INVALID_ARGUMENT && !a);
+        CHECK(imaging_session_set_flow_model(session, model) == IMAGING_ERR_INVALID_ARGUMENT);
+        CHECK(imaging_session_set_flow_model(session, flow) == IMAGING_OK);
+        CHECK(lifecycle(argv[1], options.get(), model, session, req, false, false, flow) == 0);
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_frames split[] = {rgb, rgb}, ms[] = {masks, masks};
+        split[0].count = split[1].count = ms[0].count = ms[1].count = 1;
+        split[1].data += stride;
+        split[1].size -= stride;
+        ms[1].data += plane;
+        ms[1].size -= plane;
+        CHECK(imaging_request_create_for_frames("video.inpaint", split, 2, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_masks(req, ms, 2) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        CHECK(compare(a, b) == 0);
+        imaging_result_free(b);
+        std::fill(holes.begin(), holes.end(), 0);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        imaging_request_free(req);
+        CHECK(imaging_trim_pools(session) == IMAGING_OK);
+        imaging_session_free(session);
+        imaging_model_free(flow);
+        imaging_model_free(model);
+        imaging_frames out, empty;
+        CHECK(imaging_result_get_frames(a, "frames", &out) == IMAGING_OK);
+        CHECK(imaging_result_get_frames(b, "frames", &empty) == IMAGING_OK);
+        CHECK(out.count == 2 && out.width == w && out.height == h && out.size == 6 * w * h);
+        for (int t = 0; t < 2; ++t)
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x) {
+                    auto src = pixels.data() + t * stride + y * row + 3 * x;
+                    auto offset = ((t * h + y) * w + x) * 3;
+                    CHECK(!std::memcmp(empty.data + offset, src, 3));
+                    if (std::abs(x - 12) + std::abs(y - 8) > 4) CHECK(!std::memcmp(out.data + offset, src, 3));
+                }
+        imaging_result_free(a);
+        imaging_result_free(b);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.flow")) {
         constexpr int stride = 300 * 57 + 11;
         std::vector<uint8_t> pixels(2 * stride);

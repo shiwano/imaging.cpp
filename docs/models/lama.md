@@ -1,20 +1,20 @@
-# big-lama
+# LaMa
 
-Fill a masked region. This example uses the mask from the [SAM ViT-B quick start](sam.md#quick-start) on the same input image.
+Fill masked regions in an image or [remove objects from a video](#video-inpainting) with big-lama.
 
 ## Quick start
 
-Save [`big-lama-f16.gguf`](https://huggingface.co/shiwano/lama-gguf/resolve/main/big-lama-f16.gguf) under `models/`. Run from the repository root with the [CPU build](../building.md#cpu).
+Save [`big-lama-f16.gguf`](https://huggingface.co/shiwano/lama-gguf/resolve/main/big-lama-f16.gguf) under `models/`. This example uses the [CPU build](../building.md#cpu) and the mask from the [SAM ViT-B quick start](sam.md#quick-start) on the same image.
 
 ```sh
 build/cpu/imaging-cli -m models/big-lama-f16.gguf -i input.png -o output/lama --mask output/sam/mask.png
 ```
 
-| Field             | Value           |
-| ----------------- | --------------- |
-| Task              | `image.inpaint` |
-| GGUF architecture | `big-lama`      |
-| Weights           | Apache-2.0      |
+| Field             | Value                            |
+| ----------------- | -------------------------------- |
+| Tasks             | `image.inpaint`, `video.inpaint` |
+| GGUF architecture | `big-lama`                       |
+| Weights           | Apache-2.0                       |
 
 ## Mask
 
@@ -31,6 +31,16 @@ Disconnected regions share one crop. The crop stops at the image edges. An empty
 
 The internal long side of the full image or crop is capped at 512 px. The output `image.png` is RGB8 at the original resolution.
 Pixels where the mask is zero retain the original RGB values.
+
+## Video inpainting
+
+Save the [RAFT Small](raft.md#quick-start) weights alongside `big-lama-f16.gguf`. Install ffmpeg and ffprobe on PATH. Pass a single shot and a directory of [per-frame masks](../cli.md#video-inpainting).
+
+```sh
+build/cpu/imaging-cli -m models/big-lama-f16.gguf --flow-model models/raft-small-f32.gguf -i shot.mp4 --mask masks -o output/lama
+```
+
+RAFT Small estimates bidirectional flow at the original resolution, subject to [RAFT input limits](raft.md#inference). Flow interpolation solves the discrete Laplace equation. For each masked pixel, the search looks up to five frames back, then up to five frames ahead. Each step must have less than one pixel of round-trip error. LaMa fills the remaining holes.
 
 ## Convert weights
 

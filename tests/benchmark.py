@@ -10,6 +10,7 @@ hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
+    "fgt-lafc": hf / "shiwano/fgt-gguf",
     "raft-small": hf / "shiwano/raft-gguf",
     "rife": hf / "shiwano/rife-gguf",
     "transnetv2": hf / "shiwano/transnetv2-gguf",
@@ -129,7 +130,7 @@ def main():
                     command += ["--track", "--text", "person"]
                 if video:
                     command += ["--track", "--point", "230,250"]
-                if name == "video-depth-anything-small":
+                if name in ("video-depth-anything-small", "fgt-lafc"):
                     clip = Path(directory) / "clip.mkv"
                     subprocess.run(
                         [
@@ -153,7 +154,17 @@ def main():
                         check=True,
                     )
                     command[command.index("-i") + 1] = clip
-                    command += ["--input-size", "98"]
+                    if name == "fgt-lafc":
+                        from PIL import Image, ImageDraw
+
+                        mask = Image.new("L", (161, 113))
+                        ImageDraw.Draw(mask).rectangle((65, 40, 96, 72), fill=255)
+                        for i in range(5):
+                            mask.save(Path(directory, f"mask-{i}.png"))
+                        raft = cases["raft-small"] / f"raft-small-{precision}.gguf"
+                        command += ["--flow-model", raft, "--mask", directory]
+                    else:
+                        command += ["--input-size", "98"]
                 if name in ("raft-small", "rife"):
                     command += ["--next", args.image]
                 if name in ("sam3", "sam3.1"):

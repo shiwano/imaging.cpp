@@ -14,7 +14,7 @@
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
-    CHECK(imaging_abi_version() == 0x10005);
+    CHECK(imaging_abi_version() == 0x10006);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2 && IMAGING_DEPTH_RELATIVE_INVERSE == 3);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -35,7 +35,21 @@ int main(void) {
     imaging_request *req = NULL;
     uint8_t video[3888] = {0};
     imaging_frames frames = {video, sizeof(video), 144, 3888, 48, 27, 1, IMAGING_FRAMES_RGB8};
+    CHECK(imaging_request_create_for_frames("video.inpaint", &frames, 1, &req) == IMAGING_OK);
+    imaging_frames masks = {video, sizeof(video), 48, 1296, 48, 27, 1, IMAGING_FRAMES_GRAY8};
+    CHECK(imaging_request_set_masks(req, &frames, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_masks(req, &masks, 0) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_OK);
+    masks.count = 2;
+    CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    masks.count = 1;
+    masks.size = 1295;
+    CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    masks.size = masks.row_stride = masks.frame_stride = SIZE_MAX;
+    CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.estimate", &frames, 1, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "input_size", 517) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "tokens", 256) == IMAGING_ERR_INVALID_ARGUMENT);

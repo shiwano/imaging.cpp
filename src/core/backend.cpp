@@ -56,6 +56,9 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     switch (model->family) {
     case Family::VideoDepthAnything:
         throw std::logic_error("expected staged video depth inference");
+    case Family::FGT:
+        next = inpaint::build(weights, width, height, cols);
+        break;
     case Family::RAFT:
         next = raft::build(weights, width, height);
         break;
@@ -175,6 +178,7 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task, model->sam_video))
         throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::VideoInpaint) return inpaint::run(*this, request, result);
     if (request.task == Task::VideoSegment) {
         if (model->family == Family::SAM3) {
             if (request.chunks.empty() || request.text.empty())

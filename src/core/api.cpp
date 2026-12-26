@@ -52,10 +52,10 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate",    "image.upscale", "image.matte",    "image.segment",
-                                      "image.inpaint",     "image.embed",   "text.embed",     "image.denoise",
-                                      "image.deblur",      "image.lineart", "image.detect",   "video.detect_shots",
-                                      "video.interpolate", "video.segment", "video.estimate", "video.flow"};
+constexpr const char *task_names[] = {
+    "image.estimate",    "image.upscale", "image.matte",    "image.segment", "image.inpaint", "image.embed",
+    "text.embed",        "image.denoise", "image.deblur",   "image.lineart", "image.detect",  "video.detect_shots",
+    "video.interpolate", "video.segment", "video.estimate", "video.flow",    "video.inpaint"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -65,7 +65,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
 }
 
 uint32_t imaging_abi_version() {
-    return 0x10005;
+    return 0x10006;
 }
 const char *imaging_build_version() {
     return IMAGING_VERSION;
@@ -121,6 +121,10 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 m.family = Family::SAM;
                 sam::build(m, 64, 64, 2, arch != "sam-vit-base");
                 if (m.sam_video) sam::build(m, 64, 64, 2, true, 2);
+            } else if (arch == "fgt-lafc") {
+                m.family = Family::FGT;
+                inpaint::build(m, 24, 24, 0);
+                inpaint::build(m, 24, 24, 1);
             } else if (arch == "raft-small") {
                 m.family = Family::RAFT;
                 raft::build(m, 128, 128);
@@ -311,8 +315,9 @@ void imaging_session_free(imaging_session *s) {
 
 size_t imaging_session_weight_memory(const imaging_session *s) {
     if (!s) return 0;
-    if (s->device_model) return ggml_backend_buffer_get_size(s->device_model->buffer.get());
-    return ggml_used_mem(s->model->weights.get());
+    size_t bytes = s->device_model ? ggml_backend_buffer_get_size(s->device_model->buffer.get())
+                                   : ggml_used_mem(s->model->weights.get());
+    return bytes + imaging_session_weight_memory(s->flow_session.get());
 }
 size_t imaging_session_workspace_memory(const imaging_session *s) {
     if (!s) return 0;
@@ -323,13 +328,17 @@ size_t imaging_session_workspace_memory(const imaging_session *s) {
     }
     if (s->scheduler) bytes += ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
     if (s->allocator) bytes += ggml_gallocr_get_buffer_size(s->allocator.get(), 0);
-    return bytes;
+    return bytes + imaging_session_workspace_memory(s->flow_session.get());
 }
 size_t imaging_session_memory(const imaging_session *s) {
     return imaging_session_weight_memory(s) + imaging_session_workspace_memory(s);
 }
 imaging_status imaging_trim_pools(imaging_session *s) {
     if (!s) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing session");
+    if (s->flow_session) {
+        auto status = imaging_trim_pools(s->flow_session.get());
+        if (status != IMAGING_OK) return status;
+    }
     if (!s->plan && !s->allocator && !s->scheduler && !s->sam3_cache.buffer && !s->sam_history) return IMAGING_OK;
     ggml_backend_ptr fresh(ggml_backend_dev_init(ggml_backend_get_device(s->backend.get()), nullptr));
     if (!fresh) return fail(IMAGING_ERR_NOT_AVAILABLE, "cannot reset backend pools");
@@ -357,7 +366,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool pair = flow || (task && !std::strcmp(task, "video.interpolate"));
         bool segment = task && !std::strcmp(task, "video.segment");
         bool depth = task && !std::strcmp(task, "video.estimate");
-        bool native = pair || segment || depth;
+        bool inpaint = task && !std::strcmp(task, "video.inpaint");
+        bool native = pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -379,7 +389,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = flow      ? Task::Flow
+        request.task = inpaint   ? Task::VideoInpaint
+                       : flow    ? Task::Flow
                        : depth   ? Task::VideoEstimate
                        : segment ? Task::VideoSegment
                        : pair    ? Task::Interpolate
@@ -403,7 +414,8 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
-            Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::VideoInpaint || Task(index) == Task::VideoEstimate ||
+            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -555,6 +567,50 @@ imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x
     return IMAGING_OK;
 }
 
+imaging_status imaging_session_set_flow_model(imaging_session *s, const imaging_model *model) {
+    if (!s || !imaging_model_supports(s->model, "video.inpaint") || !model || model->family != Family::RAFT)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected video inpainting session and RAFT Small");
+    imaging_session *flow = nullptr;
+    auto status = imaging_session_create(model, &s->options, &flow);
+    if (status == IMAGING_OK) s->flow_session.reset(flow);
+    return status;
+}
+
+imaging_status imaging_request_set_masks(imaging_request *r, const imaging_frames *chunks, size_t count) {
+    if (!r || r->task != Task::VideoInpaint || !chunks || !count || count > INT_MAX)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected video.inpaint and mask frames");
+    int left = 0;
+    for (auto &f : r->chunks) left += f.count;
+    size_t row = r->image.width;
+    for (size_t i = 0; i < count; ++i) {
+        auto &f = chunks[i];
+        if (!f.data || f.format != IMAGING_FRAMES_GRAY8 || f.width != r->image.width || f.height != r->image.height ||
+            f.count < 1 || f.count > left || f.row_stride < row || f.frame_stride < row ||
+            (f.frame_stride - row) / f.row_stride < size_t(f.height - 1))
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid mask frames or strides");
+        size_t bytes = (f.height - 1) * f.row_stride + row;
+        if (f.size < bytes || (f.size - bytes) / f.frame_stride < size_t(f.count - 1))
+            return fail(IMAGING_ERR_INVALID_ARGUMENT, "truncated mask frames");
+        left -= f.count;
+    }
+    if (left) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing mask frames");
+    try {
+        r->masks.assign(chunks, chunks + count);
+        return IMAGING_OK;
+    } catch (const std::exception &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "mask allocation failed");
+    }
+}
+
+imaging_status imaging_result_get_frames(const imaging_result *r, const char *name, imaging_frames *out) {
+    if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or frames");
+    if (!r->frame_count || std::strcmp(name, "frames")) return fail(IMAGING_ERR_NOT_AVAILABLE, "no RGB8 frames");
+    size_t row = 3 * r->width;
+    *out = {r->image.data(), r->image.size(),    row, row * r->height, r->width, r->height,
+            r->frame_count,  IMAGING_FRAMES_RGB8};
+    return IMAGING_OK;
+}
+
 imaging_status imaging_request_set_mask(imaging_request *r, const imaging_image *mask) {
     if (!r || (r->task != Task::Inpaint && r->task != Task::Matte) || !mask || !mask->data ||
         mask->format != IMAGING_GRAY8 || mask->width != r->image.width || mask->height != r->image.height ||
@@ -599,6 +655,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::VideoDepthAnything) return r->depth_names[index].c_str();
     if (r->family == Family::RAFT) return index ? "flow_y" : "flow_x";
+    if (r->frame_count) return "frames";
     if (r->video_tracks) return "tracks";
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
@@ -638,7 +695,9 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
     }
     for (size_t i = 0; i < imaging_result_count(r); ++i) {
         if (std::strcmp(imaging_result_name(r, i), name)) continue;
-        if (task_for(r->family) == Task::Matte)
+        if (r->frame_count)
+            *out = {IMAGING_FRAMES_RGB8, r->width, r->height, 3};
+        else if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::TransNetV2)
             *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
@@ -741,7 +800,8 @@ imaging_status imaging_result_get_image(const imaging_result *r, const char *nam
         *out = {r->mask.data(), r->mask.size(), size_t(r->width), r->width, r->height, IMAGING_GRAY8};
         return IMAGING_OK;
     }
-    if (r->image.empty() || std::strcmp(name, "image")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown image");
+    if (r->frame_count || r->image.empty() || std::strcmp(name, "image"))
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown image");
     imaging_output_info info{};
     imaging_result_info(r, name, &info);
     *out = {r->image.data(), r->image.size(), size_t(info.width) * info.channels, info.width, info.height, info.format};

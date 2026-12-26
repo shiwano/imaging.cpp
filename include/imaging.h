@@ -39,7 +39,8 @@ typedef enum imaging_format {
     IMAGING_F32_VECTOR,
     IMAGING_DETECTIONS,
     IMAGING_FRAMES_RGB8,
-    IMAGING_TRACKS
+    IMAGING_TRACKS,
+    IMAGING_FRAMES_GRAY8
 } imaging_format;
 
 typedef enum imaging_depth_kind {
@@ -140,6 +141,11 @@ IMAGING_API imaging_status imaging_request_set_score_threshold(imaging_request *
 IMAGING_API imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value);
 IMAGING_API imaging_status imaging_request_add_point(imaging_request *request, int x, int y, int foreground);
 IMAGING_API imaging_status imaging_request_set_box(imaging_request *request, int x0, int y0, int x1, int y1);
+IMAGING_API imaging_status imaging_session_set_flow_model(imaging_session *session, const imaging_model *model);
+IMAGING_API imaging_status imaging_request_set_masks(imaging_request *request, const imaging_frames *chunks,
+                                                     size_t count);
+IMAGING_API imaging_status imaging_result_get_frames(const imaging_result *result, const char *name,
+                                                     imaging_frames *out);
 IMAGING_API imaging_status imaging_request_set_mask(imaging_request *request, const imaging_image *mask);
 IMAGING_API imaging_status imaging_request_set_progress_callback(imaging_request *request,
                                                                  imaging_progress_callback callback, void *user_data);

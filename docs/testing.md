@@ -128,6 +128,20 @@ python tests/compare_sam2_video.py --backend cuda --f16
 python tests/benchmark.py tests/upstream/sam2/notebooks/videos/bedroom.mp4 --backend cuda --model sam2.1-hiera-tiny-video --runs 200
 ```
 
+### Video inpainting
+
+Use [the converter](models/fgt.md#convert-weights) with the checkpoints and both configuration YAML files under `../ggen/models/huggingface.co/hitachinsk/FGT/`. Store `fgt-lafc-{f32,f16}.gguf` under `../ggen/models/huggingface.co/shiwano/fgt-gguf/`. Check out [FGT at b6b01e3](https://github.com/hitachinsk/FGT/tree/b6b01e3fc82931e050cf4d7062f3879f70677bad) under `tests/upstream/FGT/`. Install PyTorch, PyYAML, NumPy, Pillow and FFmpeg.
+
+```sh
+python tests/compare_fgt.py --backend cpu
+python tests/compare_fgt.py --backend cuda --f16
+python tests/benchmark.py first.png --backend cuda --model fgt-lafc
+build/cuda/test-session models/fgt-lafc-f16.gguf cuda 0 models/raft-small-f16.gguf
+build/cuda/test-session models/big-lama-f16.gguf cuda 0 models/raft-small-f16.gguf
+```
+
+The comparison runs LAFC and FGT separately on three 120 × 48 frames and checks single-frame completion and overwrite protection through the CLI. The session checks exercise padded strides, chunk splits, cancellation, model reloads, empty masks and result lifetime.
+
 ### RAFT
 
 Use FFmpeg and the pinned MoGe and SAM 2 checkouts. The comparison checks the central median displacement of identical and translated Office images (257 × 145, 24-pixel border excluded). It measures full-frame mean endpoint error against Torchvision for both pairs and three consecutive pairs from `01_dog.mp4` (256 × 144).

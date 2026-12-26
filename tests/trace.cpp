@@ -1,4 +1,5 @@
 #include "core/internal.hpp"
+#include "models/inpaint/model.hpp"
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -45,6 +46,7 @@ int main(int argc, char **argv) try {
     }
     if (argc != 7 && argc != 8) throw std::invalid_argument("model backend width height tokens rgb-file [device]");
     int width = std::stoi(argv[3]), height = std::stoi(argv[4]);
+    require(width > 0 && height > 0 && width <= 16384 && height <= 16384, "invalid dimensions");
     std::vector<uint8_t> pixels(size_t(width) * height * 3);
     std::ifstream input(argv[6], std::ios::binary);
     require(bool(input.read(reinterpret_cast<char *>(pixels.data()), pixels.size())), "invalid input");
@@ -59,6 +61,21 @@ int main(int argc, char **argv) try {
     imaging_session *s;
     check(imaging_session_create(m, &options, &s));
     std::unique_ptr<imaging_session> session(s);
+    if (m->family == Family::FGT) {
+        int frames = std::stoi(argv[5]);
+        require(width > 0 && height > 0 && width % 24 == 0 && height % 24 == 0 && frames >= 0, "invalid FGT size");
+        s->prepare(width, height, frames, 0);
+        auto &values = static_cast<inpaint::Network &>(*s->plan).input;
+        values.resize(size_t(width) * height * (frames ? 6 * frames : 9));
+        input.seekg(0);
+        require(bool(input.read(reinterpret_cast<char *>(values.data()), values.size() * sizeof(float))),
+                "short input");
+        imaging_result r{};
+        s->compute({}, {}, r);
+        std::ofstream out("inpaint.f32", std::ios::binary);
+        require(bool(out.write(reinterpret_cast<const char *>(r.flow.data()), r.flow.size() * sizeof(float))), "write");
+        return 0;
+    }
     imaging_session *other;
     check(imaging_session_create(m, &options, &other));
     std::unique_ptr<imaging_session> second(other);

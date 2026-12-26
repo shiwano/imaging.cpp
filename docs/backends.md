@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 47 public functions in `imaging.h` with ABI 1.0.5. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 51 public functions in `imaging.h` with ABI 1.0.6. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -75,6 +75,17 @@ Timing runs used only the initial point, 10 threads, CPU fallback off, fresh ses
 | Windows Vulkan, RTX 5090            |      4 |  1869.21 / 572.58 |   220.14 / 200.37 |   1.58 / 3.41 |    395.89 / 353.52 |
 
 Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide CUDA usage peaked at 2153 / 3137 MiB. In a separate 1,000-frame CUDA F16 run (five loops without reset), peak workspace was 661.92 MiB and sampled RSS high-water marks stayed at 898.34 MiB from frame 100 through 997. All five configurations passed reset, session recreation and model reload checks in both precisions. Metal was untested.
+
+## video.inpaint
+
+[FGT + LAFC](models/fgt.md) with RAFT Small, five copies of SAM 3 `truck.jpg` resized to 161 × 113, mask at (65, 40) through (96, 72), working size 168 × 120. Linux, 10 threads, CPU fallback off. First call and median of three subsequent runs exclude decoding, mask loading and PNG output. Memory includes both models. Workspace excludes host frame buffers and flow fields.
+
+| Device            |      First ms |     Median ms |    Frames/s |    Weights MiB |   Workspace MiB |
+| ----------------- | ------------: | ------------: | ----------: | -------------: | --------------: |
+| Ryzen AI MAX+ 395 | 19669 / 25023 | 19518 / 25517 | 0.26 / 0.20 | 165.62 / 83.04 | 290.79 / 285.56 |
+| RTX 5090          |  9411 / 10879 |     575 / 605 | 8.69 / 8.27 | 165.49 / 82.91 | 290.79 / 285.56 |
+
+On a 16-frame 432 × 240 pan with a slowly moving truck, CUDA mask-region RGB8 MAE against the PyTorch pipeline with RAFT Small was 0.63 / 0.65 for FGT + LAFC and 0.93 / 0.98 for LaMa with propagation. Pixels outside the dilated mask matched the input exactly. Both pipelines passed CPU and CUDA session checks. ROCm, Vulkan and Metal are untested for this task.
 
 ## video.flow
 

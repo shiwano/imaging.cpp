@@ -20,6 +20,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes GGUF down
 
 | Family                                                      | Task                              | Variants                                                     | Output                                                     |
 | ----------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| [FGT](docs/models/fgt.md)                                   | Video inpainting                  | FGT + LAFC with RAFT Small                                   | RGB8 sequence                                              |
 | [RAFT](docs/models/raft.md)                                 | Optical flow                      | Small C_T_V2                                                 | X and Y displacement maps in pixels                        |
 | [RIFE](docs/models/rife.md)                                 | Frame interpolation               | 4.26                                                         | RGB8 midpoint or 2× frame rate video                       |
 | [Video Depth Anything](docs/models/video_depth_anything.md) | Offline video depth estimation    | Small                                                        | Relative inverse depth per frame                           |
@@ -34,7 +35,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes GGUF down
 | [SAM 2.1](docs/models/sam2_1.md)                            | Image segmentation and tracking   | Hiera Tiny                                                   | Binary mask per image or video frame                       |
 | [SAM 3.1 Video](docs/models/sam3.md#video-tracking)         | Tracking with a text prompt       | Object Multiplex                                             | Frame indices, track IDs, masks and scores                 |
 | [SAM 3 / 3.1](docs/models/sam3.md)                          | Segmentation with a text prompt   | Image detector                                               | Instance masks, boxes and scores                           |
-| [LaMa](docs/models/lama.md)                                 | Inpainting                        | big-lama                                                     | RGB image                                                  |
+| [LaMa](docs/models/lama.md)                                 | Image and video inpainting        | big-lama, with RAFT Small for video                          | RGB image or RGB8 sequence                                 |
 | [RF-DETR](docs/models/rf_detr.md)                           | Object detection and tracking     | Nano                                                         | Boxes, COCO class IDs, scores and track IDs                |
 | [Anyline](docs/models/anyline.md)                           | Line art extraction               | MTEED                                                        | White lines on black, 1280 px short side by default        |
 | [NAFNet](docs/models/nafnet.md)                             | Denoising and deblurring          | SIDD and GoPro, width32 / width64                            | RGB image at the input resolution                          |

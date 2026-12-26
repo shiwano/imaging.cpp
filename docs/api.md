@@ -62,6 +62,10 @@ For [SAM 3.1 video](models/sam3.md#video-tracking), call `imaging_request_create
 
 By default, each track has a binary mask (0 or 255). With `imaging_request_set_int(request, "indexed_masks", 1)`, all records in a frame share one GRAY8 mask. Pixel value 0 is background. Values 1–32 select the corresponding record within that frame, starting at 1 in ascending `track_id` order. Use the record's `track_id` across frames. Set `indexed_masks` to 0 to restore binary masks.
 
+For `video.inpaint`, create a session with [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md). Call `imaging_session_set_flow_model(session, raft)` with a loaded RAFT Small model. Both model handles must outlive the session. The flow session inherits the backend, device, thread count and fallback settings.
+
+Pass one shot to `imaging_request_create_for_frames("video.inpaint", chunks, count, &request)` as `IMAGING_FRAMES_RGB8`. Supply `IMAGING_FRAMES_GRAY8` chunks with `imaging_request_set_masks(request, masks, mask_chunk_count)`. Nonzero pixels mark holes. Dimensions and total frame counts must match. Chunk boundaries and strides can differ. Keep both sets of buffers unchanged through the run. Read `imaging_result_get_frames(result, "frames", &frames)` for a result-owned, tightly packed RGB8 sequence of the same length and dimensions.
+
 For `video.flow`, pass exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks to `imaging_request_create_for_frames`. Keep the buffers unchanged through the run. See [RAFT input limits](models/raft.md#inference). Read `flow_x` and `flow_y` with `imaging_result_get_map`. Both are single-channel `IMAGING_F32_MAP` outputs at input resolution. Displacements from the first frame to the second are in pixels, positive right and down.
 
 For `video.interpolate`, call `imaging_request_create_for_frames("video.interpolate", chunks, chunk_count, &request)` with exactly two equally sized `IMAGING_FRAMES_RGB8` frames in one or two chunks. Keep both buffers alive and unchanged through the run. Each side must be 1–16384 pixels. The area after rounding both dimensions up to multiples of 128 must fit in 2²⁴ pixels.
@@ -88,6 +92,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
 | `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
 | `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                          |
+| `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                          |
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
@@ -153,4 +158,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.5 is `0x010005`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.6 is `0x010006`) and `imaging_build_version()` for the build identifier.

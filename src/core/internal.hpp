@@ -31,6 +31,7 @@ enum class Family {
     TransNetV2,
     RIFE,
     RAFT,
+    FGT,
     VideoDepthAnything
 };
 enum class Task {
@@ -49,11 +50,13 @@ enum class Task {
     Interpolate,
     VideoSegment,
     VideoEstimate,
-    Flow
+    Flow,
+    VideoInpaint
 };
 
 inline Task task_for(Family family) {
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
+    if (family == Family::FGT) return Task::VideoInpaint;
     if (family == Family::RAFT) return Task::Flow;
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
@@ -70,6 +73,7 @@ inline Task task_for(Family family) {
 }
 
 inline bool supports_task(Family family, Task task, bool sam_video) {
+    if (task == Task::VideoInpaint) return family == Family::LaMa || family == Family::FGT;
     if (task == Task::VideoSegment) return sam_video;
     return task == task_for(family) || (family == Family::SigLIP && task == Task::TextEmbed);
 }
@@ -139,7 +143,7 @@ struct imaging_request {
     std::vector<Point> points;
     std::array<int, 4> box{};
     std::string text;
-    std::vector<imaging_frames> chunks;
+    std::vector<imaging_frames> chunks, masks;
     imaging_image mask{};
     imaging_image image{};
     Task task = Task::Estimate;
@@ -166,6 +170,7 @@ struct imaging_result {
     bool refine_foreground = false;
     int width, height;
     std::optional<LogitParams> logit_params;
+    int frame_count = 0;
     bool video_tracks = false;
     std::vector<imaging_mask_track> tracks;
     std::vector<std::vector<uint8_t>> track_masks;
@@ -217,6 +222,7 @@ struct History {
 struct imaging_session {
     const imaging_model *model;
     imaging_options options;
+    std::unique_ptr<imaging_session> flow_session;
     ggml_backend_ptr backend, cpu;
     std::shared_ptr<Weights> device_model;
     sam3::ImageCache sam3_cache;
@@ -249,6 +255,10 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts
 }
 namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace inpaint {
+void run(imaging_session &, const imaging_request &, imaging_result &);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int frames);
 }
 namespace raft {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);

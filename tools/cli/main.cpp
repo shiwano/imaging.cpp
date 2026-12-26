@@ -634,7 +634,8 @@ int wmain(int argc, wchar_t **argv) try {
 int main(int argc, char **argv) try {
     auto argument = [&](int i) { return string(argv[i]); };
 #endif
-    string model, input, output, mask_path, next_path;
+    string model, input, output, mask_path, next_path, flow_path;
+    optional<int> track_id;
     set<int> cuts;
     vector<array<int, 5>> boxes;
     optional<string> text;
@@ -654,7 +655,8 @@ int main(int argc, char **argv) try {
                     "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) "
                     "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
                     "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
-                    "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N]] "
+                    "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N] | "
+                    "--flow-model FILE --mask DIR [--track-id N]] "
                     "[--lower-bound N] [--upper-bound N] [--min-size N] "
                     "[--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
@@ -705,6 +707,10 @@ int main(int argc, char **argv) try {
             cuts.insert(number(value));
         else if (key == "--next")
             next_path = value;
+        else if (key == "--flow-model")
+            flow_path = value;
+        else if (key == "--track-id")
+            track_id = value == "0" ? 0 : number(value);
         else if (key == "--mask")
             mask_path = value;
         else if (key == "--point" || key == "--negative-point") {
@@ -761,6 +767,12 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
     imaging_request *req = nullptr;
     Image img{}, next{};
+    bool inpaint = !flow_path.empty();
+    if (inpaint && (!imaging_model_supports(m, "video.inpaint") || input.empty() || mask_path.empty() || track ||
+                    !fs::is_directory(mask_path) || crop_padding >= 0))
+        throw invalid_argument("video.inpaint requires LaMa or FGT, -i VIDEO, --flow-model RAFT and --mask DIR");
+    if (!inpaint && (track_id || string(imaging_model_architecture(m)) == "fgt-lafc"))
+        throw invalid_argument("video.inpaint requires --flow-model");
     bool interpolate = imaging_model_supports(m, "video.interpolate");
     bool flow = imaging_model_supports(m, "video.flow");
     if (flow && (input.empty() || next_path.empty())) throw invalid_argument("video.flow requires -i and --next");
@@ -796,7 +808,10 @@ int main(int argc, char **argv) try {
             interpolate_video(session, input, output, cuts);
         return 0;
     }
-    if (interpolate || flow) {
+    if (inpaint) {
+        auto frames = decode_frames(input, img);
+        check(imaging_request_create_for_frames("video.inpaint", &frames, 1, &req));
+    } else if (interpolate || flow) {
         img = read_image(input, false);
         next = read_image(next_path, false);
         req = frame_pair(img, next, flow ? "video.flow" : "video.interpolate");
@@ -833,14 +848,45 @@ int main(int argc, char **argv) try {
     if (imaging_model_supports(m, "image.segment") && !text && !has_box && points.empty())
         throw invalid_argument("expected a point, box or text prompt");
     bool vitmatte = string(imaging_model_architecture(m)) == "vitmatte-small-composition-1k";
-    if ((imaging_model_supports(m, "image.inpaint") || vitmatte) != !mask_path.empty())
+    if ((inpaint || imaging_model_supports(m, "image.inpaint") || vitmatte) != !mask_path.empty())
         throw invalid_argument("--mask is required exclusively for LaMa and ViTMatte");
     for (auto p : points)
         if (imaging_request_add_point(req, p[0], p[1], p[2])) throw invalid_argument(imaging_last_error());
     if (has_box && imaging_request_set_box(req, box[0], box[1], box[2], box[3]))
         throw invalid_argument(imaging_last_error());
     vector<uint8_t> mask;
-    if (!mask_path.empty()) {
+    unique_ptr<imaging_model, decltype(&imaging_model_free)> flow_weights(nullptr, imaging_model_free);
+    if (inpaint) {
+        size_t size = size_t(img.w) * img.h;
+        int count = int(img.data.size() / (3 * size));
+        for (int i = 0; i < count; ++i) {
+            auto path = fs::path(output) / ("frame-" + to_string(i) + ".png");
+            if (fs::exists(path)) throw runtime_error("output exists: " + path.string());
+        }
+        mask.resize(size * count);
+        int found = 0;
+        string suffix = track_id ? "-" + to_string(*track_id) + ".png" : ".png";
+        for (int i = 0; i < count; ++i) {
+            auto path = fs::path(mask_path) / ("mask-" + to_string(i) + suffix);
+            if (track_id && !fs::exists(path)) continue;
+            auto pixels = read_image(path.string(), false);
+            if (pixels.w != img.w || pixels.h != img.h) throw invalid_argument("mask dimensions differ from video");
+            for (size_t j = 0; j < size; ++j) {
+                auto rgb = pixels.data.data() + 3 * j;
+                if (rgb[0] != rgb[1] || rgb[0] != rgb[2]) throw invalid_argument("expected grayscale masks");
+                mask[i * size + j] = rgb[0];
+            }
+            ++found;
+        }
+        if (!found) throw invalid_argument("track ID not found");
+        if (fs::exists(fs::path(mask_path) / ("mask-" + to_string(count) + suffix)))
+            throw invalid_argument("extra mask frames");
+        imaging_frames masks{mask.data(), mask.size(), size_t(img.w), size, img.w, img.h, count, IMAGING_FRAMES_GRAY8};
+        check(imaging_request_set_masks(req, &masks, 1));
+        imaging_model *aux;
+        check(imaging_model_load(flow_path.c_str(), &aux));
+        flow_weights.reset(aux);
+    } else if (!mask_path.empty()) {
         auto pixels = read_image(mask_path, false);
         mask.resize(size_t(pixels.w) * pixels.h);
         for (size_t i = 0; i < mask.size(); ++i) {
@@ -870,6 +916,7 @@ int main(int argc, char **argv) try {
     imaging_session *s = nullptr;
     check(imaging_session_create(m, opts.get(), &s));
     unique_ptr<imaging_session, decltype(&imaging_session_free)> session(s, imaging_session_free);
+    if (inpaint) check(imaging_session_set_flow_model(s, flow_weights.get()));
     vector<double> times;
     double first_ms = 0;
     for (int i = 0;; ++i) {
@@ -884,7 +931,16 @@ int main(int argc, char **argv) try {
         else
             times.push_back(ms);
         if (i == benchmark) {
-            save(output, img, r, threshold.value_or(.5f));
+            if (inpaint) {
+                imaging_frames frames{};
+                check(imaging_result_get_frames(r, "frames", &frames));
+                fs::create_directories(output);
+                for (int j = 0; j < frames.count; ++j) {
+                    auto path = fs::path(output) / ("frame-" + to_string(j) + ".png");
+                    write_png(path, img, frames.data + j * frames.frame_stride, PNG_FORMAT_RGB);
+                }
+            } else
+                save(output, img, r, threshold.value_or(.5f));
             break;
         }
     }
@@ -892,7 +948,7 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (arch == "video-depth-anything-small") {
+        if (inpaint || arch == "video-depth-anything-small") {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";
         }
