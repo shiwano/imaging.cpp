@@ -80,12 +80,12 @@ Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide
 
 [FGT + LAFC](models/fgt.md) with RAFT Small, five copies of SAM 3 `truck.jpg` resized to 161 × 113, mask at (65, 40) through (96, 72), working size 168 × 120. Linux, 10 threads, CPU fallback off. First call and median of three subsequent runs exclude decoding, mask loading and PNG output. Memory includes both models. Workspace excludes host frame buffers and flow fields.
 
-| Device            |      First ms |     Median ms |    Frames/s |    Weights MiB |   Workspace MiB |
-| ----------------- | ------------: | ------------: | ----------: | -------------: | --------------: |
-| Ryzen AI MAX+ 395 | 19669 / 25023 | 19518 / 25517 | 0.26 / 0.20 | 165.62 / 83.04 | 290.79 / 285.56 |
-| RTX 5090          |  9411 / 10879 |     575 / 605 | 8.69 / 8.27 | 165.49 / 82.91 | 290.79 / 285.56 |
+| Device            |      First ms |     Median ms |      Frames/s |    Weights MiB |   Workspace MiB |
+| ----------------- | ------------: | ------------: | ------------: | -------------: | --------------: |
+| Ryzen AI MAX+ 395 | 17057 / 22490 | 16798 / 22269 |   0.30 / 0.22 | 165.62 / 83.04 | 290.79 / 285.56 |
+| RTX 5090          |   5110 / 6345 |     359 / 378 | 13.93 / 13.22 | 165.49 / 82.91 | 290.79 / 285.56 |
 
-On a 16-frame 432 × 240 pan with a slowly moving truck, CUDA mask-region RGB8 MAE against the PyTorch pipeline with RAFT Small was 0.63 / 0.65 for FGT + LAFC and 0.93 / 0.98 for LaMa with propagation. Pixels outside the dilated mask matched the input exactly. Both pipelines passed CPU and CUDA session checks. ROCm, Vulkan and Metal are untested for this task.
+On a 16-frame 432 × 240 pan with a slowly moving truck, CUDA mask-region RGB8 MAE against the PyTorch pipeline with RAFT Small was 0.93 / 0.98 for LaMa with propagation. Pixels outside the dilated mask matched the input exactly. Both models passed CPU and CUDA session checks. ROCm, Vulkan and Metal are untested for this task.
 
 ## video.flow
 

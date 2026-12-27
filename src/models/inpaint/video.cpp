@@ -1,12 +1,19 @@
 #include "model.hpp"
+#include "sample.hpp"
 #include "io/image.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <future>
+#include <limits>
 
 namespace inpaint {
 namespace {
 using Bytes = std::vector<uint8_t>;
 using Field = std::vector<float>;
+constexpr int copy_reach = 48;
+constexpr float color_tolerance = 24;
+
 struct Frame {
     Bytes rgb, mask, expanded, holes, filled;
     Field flow[2];
@@ -22,29 +29,6 @@ Bytes dilate(Bytes mask, int w, int h, int iterations) {
     }
     return mask;
 }
-
-struct Sample {
-    int i[4];
-    float weight[4];
-    Sample(int w, int h, float x, float y) {
-        int a = int(x), b = int(y);
-        x -= a;
-        y -= b;
-        i[0] = b * w + a;
-        i[1] = i[0] + (a < w - 1);
-        i[2] = i[0] + (b < h - 1 ? w : 0);
-        i[3] = i[2] + (a < w - 1);
-        weight[0] = (1 - x) * (1 - y);
-        weight[1] = x * (1 - y);
-        weight[2] = (1 - x) * y;
-        weight[3] = x * y;
-    }
-    template <class V> float get(const V *v, int step = 1) const {
-        float value = 0;
-        for (int k = 0; k < 4; ++k) value += weight[k] * v[step * i[k]];
-        return value;
-    }
-};
 
 uint8_t byte(float v) {
     return uint8_t(std::clamp(v + .5f, 0.f, 255.f));
@@ -115,12 +99,11 @@ struct Video {
         if (i + w < n) fn(i + w);
     }
 
-    template <class Edge, class Boundary>
-    bool solve(const std::vector<int> &pixels, Field &values, Edge weight, Boundary rhs) {
+    template <class Boundary> bool solve(const std::vector<int> &pixels, Field &values, Boundary rhs) {
         std::vector<double> p(n), r(n), ap(n), solution(n);
         double rr = 0;
         for (int i : pixels) {
-            neighbors(i, [&](int j) { r[i] += weight(i, j) * rhs(i, j); });
+            neighbors(i, [&](int j) { r[i] += rhs(j); });
             p[i] = r[i];
             rr += r[i] * r[i];
         }
@@ -131,7 +114,7 @@ struct Video {
             double pap = 0;
             for (int i : pixels) {
                 double val = 0;
-                neighbors(i, [&](int j) { val += weight(i, j) * (p[i] - p[j]); });
+                neighbors(i, [&](int j) { val += p[i] - p[j]; });
                 ap[i] = val;
                 pap += val * p[i];
             }
@@ -157,7 +140,7 @@ struct Video {
         Field values(n);
         for (int ch = 0; ch < 2; ++ch) {
             auto u = v.data() + n * ch;
-            if (!solve(pixels, values, [](int, int) { return 1; }, [&](int, int j) { return mask[j] ? 0.f : u[j]; }))
+            if (!solve(pixels, values, [&](int j) { return mask[j] ? 0.f : u[j]; }))
                 throw std::runtime_error("flow interpolation failed to converge");
             for (int i : pixels) u[i] = values[i];
         }
@@ -237,6 +220,24 @@ struct Video {
         }
     }
 
+    Sample at(float x, float y) const { return {w, h, std::clamp(x, 0.f, w - 1.f), std::clamp(y, 0.f, h - 1.f)}; }
+
+    // Moves a working-resolution position to the adjacent frame. Returns the round-trip error or -1 if unreliable.
+    float follow(int t, int d, float &x, float &y) const {
+        auto &flow = frames[t].flow[d];
+        auto &inverse = frames[t + (d ? 1 : -1)].flow[1 - d];
+        const auto from = at(x, y);
+        float dx = from.get(flow.data()), dy = from.get(flow.data() + n);
+        x += dx;
+        y += dy;
+        // FGT positions are original pixel centers, which extend past the outermost working centers.
+        const float margin = fgt ? .5f : 0;
+        if (!(x >= -margin && x <= w - 1 + margin && y >= -margin && y <= h - 1 + margin)) return -1;
+        const auto to = at(x, y);
+        float error = std::hypot(dx + to.get(inverse.data()), dy + to.get(inverse.data() + n));
+        return error < 1.f ? error : -1;
+    }
+
     void propagate(int t) {
         auto &a = frames[t];
         auto unknown = a.holes;
@@ -246,20 +247,12 @@ struct Video {
                 float x = i % w, y = i / w;
                 int j = t, step = d ? 1 : -1;
                 for (int k = 0; k < 5 && j + step >= 0 && j + step < length; ++k) {
-                    auto &v = frames[j].flow[d];
-                    Sample s0(w, h, x, y);
-                    float dx = s0.get(v.data()), dy = s0.get(v.data() + n);
-                    x += dx;
-                    y += dy;
-                    if (!(x >= 0 && x <= w - 1 && y >= 0 && y <= h - 1)) break;
+                    if (follow(j, d, x, y) < 0) break;
                     j += step;
                     auto &src = frames[j];
-                    Sample s1(w, h, x, y);
-                    auto &inv = src.flow[1 - d];
-                    float err = std::hypot(dx + s1.get(inv.data()), dy + s1.get(inv.data() + n));
-                    if (!(err < 1.f)) break;
-                    if (s1.get(src.holes.data()) > 0) continue;
-                    for (int ch = 0; ch < 3; ++ch) a.filled[3 * i + ch] = byte(s1.get(src.rgb.data() + ch, 3));
+                    Sample sample(w, h, x, y);
+                    if (sample.masked(src.holes.data())) continue;
+                    for (int ch = 0; ch < 3; ++ch) a.filled[3 * i + ch] = byte(sample.get(src.rgb.data() + ch, 3));
                     unknown[i] = 0;
                     break;
                 }
@@ -269,111 +262,6 @@ struct Video {
     }
 
     std::vector<Bytes> pending;
-
-    bool missing(const Frame &a, int i) const {
-        return a.holes[i] || (i % w < w - 1 && a.holes[i + 1]) || (i + w < n && a.holes[i + w]);
-    }
-
-    void gradients(int t) {
-        auto &a = frames[t];
-        Bytes absent(n);
-        std::vector<std::array<float, 6>> grad(n);
-        for (int i = 0; i < n; ++i) {
-            if (!missing(a, i)) continue;
-            float total = 0;
-            for (int d = 0; d < 2; ++d) {
-                int j = t, p = i, step = d ? 1 : -1;
-                float u = 0, v = 0, ex = 0, ey = 0;
-                while (j + step >= 0 && j + step < length) {
-                    auto &flow = frames[j].flow[d];
-                    float x = p % w + flow[p], y = p / w + flow[n + p];
-                    if (!(x >= 0 && x < w - 1 && y >= 0 && y < h - 1)) break;
-                    auto &src = frames[j + step];
-                    auto &other = src.flow[1 - d];
-                    Sample back(w, h, std::nearbyint(32 * x) / 32, std::nearbyint(32 * y) / 32);
-                    float dx = std::abs(flow[p] + back.get(other.data()));
-                    float dy = std::abs(flow[n + p] + back.get(other.data() + n));
-                    if (!(std::hypot(dx, dy) < 5)) break;
-                    ex = std::max(ex, dx);
-                    ey = std::max(ey, dy);
-                    int ix = int(std::nearbyint(x)), iy = int(std::nearbyint(y));
-                    if (ix >= w - 1 || iy >= h - 1) break;
-                    p = iy * w + ix;
-                    j += step;
-                    u += x - ix;
-                    v += y - iy;
-                    if (missing(src, p)) continue;
-                    x = std::nearbyint(32 * (ix + u)) / 32;
-                    y = std::nearbyint(32 * (iy + v)) / 32;
-                    if (x < 0 || x >= w - 1 || y < 0 || y >= h - 1) break;
-                    Sample sample(w, h, x, y);
-                    float weight = std::exp(-10 * std::hypot(ex, ey));
-                    float available = 0;
-                    for (int k = 0; k < 4; ++k) {
-                        int q = sample.i[k];
-                        if (q % w == w - 1 || q + w >= n || missing(src, q)) continue;
-                        available += sample.weight[k];
-                        for (int ch = 0; ch < 6; ++ch) {
-                            int neighbor = q + (ch < 3 ? 1 : w);
-                            int delta = src.rgb[3 * neighbor + ch % 3] - src.rgb[3 * q + ch % 3];
-                            grad[i][ch] += weight * sample.weight[k] * delta;
-                        }
-                    }
-                    if (!available) continue;
-                    total += weight * available;
-                    break;
-                }
-            }
-            absent[i] = total == 0;
-            if (total)
-                for (float &g : grad[i]) g /= total;
-        }
-
-        std::vector<int> queue;
-        Bytes exterior(n);
-        auto visit = [&](int i) {
-            if (!absent[i] && !exterior[i]) {
-                exterior[i] = 1;
-                queue.push_back(i);
-            }
-        };
-        for (int i = 0; i < n; ++i)
-            if (i < w || i >= n - w || i % w == 0 || i % w == w - 1) visit(i);
-        for (size_t k = 0; k < queue.size(); ++k) neighbors(queue[k], visit);
-
-        auto left = a.holes, right = a.holes;
-        for (int i = 0; i < n; ++i)
-            if ((i % w && !left[i - 1] && exterior[i - 1]) || (i >= w && !left[i - w] && exterior[i - w])) left[i] = 0;
-        for (int i = n - 1; i >= 0; --i)
-            if (exterior[i] && ((i % w < w - 1 && !right[i + 1]) || (i + w < n && !right[i + w]))) right[i] = 0;
-
-        auto unknown = a.holes;
-        std::vector<int> active;
-        Field values(n);
-        for (int i = 0; i < n; ++i)
-            if (a.holes[i]) {
-                active.push_back(i);
-                unknown[i] = left[i] && right[i];
-            }
-        // Interior edges occur in both endpoint equations, boundary edges only once.
-        auto weight = [&](int i, int j) {
-            if (!exterior[std::min(i, j)]) return 0;
-            return a.holes[j] ? 2 : 1;
-        };
-        for (int ch = 0; ch < 3; ++ch) {
-            auto rhs = [&](int i, int j) {
-                float g = grad[std::min(i, j)][ch + (std::abs(i - j) == 1 ? 0 : 3)];
-                return (a.holes[j] ? 0.f : a.rgb[3 * j + ch]) + (i < j ? -g : g);
-            };
-            if (!solve(active, values, weight, rhs)) {
-                unknown = a.holes;
-                break;
-            }
-            for (int i : active)
-                if (!unknown[i]) a.filled[3 * i + ch] = uint8_t(std::clamp(values[i], 0.f, 255.f));
-        }
-        pending.push_back(std::move(unknown));
-    }
 
     void lama(int t) {
         auto &a = frames[t];
@@ -391,7 +279,7 @@ struct Video {
     void complete() {
         std::vector<Field> averages(length);
         for (int center = 0; center < length; center += 5) {
-            request.report(.8f + .19f * center / length);
+            request.report(.7f + .2f * center / length);
             int first = std::max(0, center - 5), end = std::min(length, center + 6);
             std::vector<int> ids;
             bool needed = false;
@@ -440,28 +328,135 @@ struct Video {
         }
     }
 
+    template <class F> void parallel(int count, F fn) const {
+        std::atomic<int> next{0};
+        auto work = [&] {
+            for (int i; (i = next++) < count;) fn(i);
+        };
+        std::vector<std::future<void>> tasks;
+        for (int i = 1; i < s.options.threads; ++i) tasks.push_back(std::async(std::launch::async, work));
+        work();
+        for (auto &task : tasks) task.get();
+    }
+
+    // Frames are composited in order. Copies only read pixels outside the masks, which are never written.
+    void composite(int t, imaging_result &r) {
+        auto &a = frames[t];
+        if (std::find(a.mask.begin(), a.mask.end(), 1) == a.mask.end()) return;
+        const int width = r.width, height = r.height;
+        const size_t area = size_t(width) * height;
+        const float sx = float(w) / width, sy = float(h) / height;
+        auto working = [&](int x, int y) { return std::array{(x + .5f) * sx - .5f, (y + .5f) * sy - .5f}; };
+        auto original = [&](float x, float y) {
+            return Sample(width, height, std::clamp((x + .5f) / sx - .5f, 0.f, width - 1.f),
+                          std::clamp((y + .5f) / sy - .5f, 0.f, height - 1.f));
+        };
+        const auto fill =
+            w == width && h == height ? a.filled : imaging::resize_rgb(a.filled, w, h, width, height, false);
+        auto copies = fill;
+        Bytes known(area);
+        parallel(height, [&](int row) {
+            for (int col = 0; col < width; ++col) {
+                const size_t i = size_t(row) * width + col;
+                known[i] = !a.mask[i];
+                if (known[i]) continue;
+                const auto start = working(col, row);
+                const auto guide = at(start[0], start[1]);
+                float best = std::numeric_limits<float>::infinity();
+                for (int d = 0; d < 2; ++d) {
+                    auto [x, y] = start;
+                    float cost = 0;
+                    int j = t, step = d ? 1 : -1;
+                    for (int k = 0; k < copy_reach && j + step >= 0 && j + step < length; ++k) {
+                        float error = follow(j, d, x, y);
+                        if (error < 0) break;
+                        j += step;
+                        cost += error + .02f;
+                        if (cost >= best) break;
+                        auto &src = frames[j];
+                        auto pixel = original(x, y);
+                        if (pixel.masked(src.mask.data())) continue;
+                        const auto color = at(x, y);
+                        float difference = 0;
+                        for (int ch = 0; ch < 3; ++ch)
+                            difference +=
+                                std::abs(color.get(src.rgb.data() + ch, 3) - guide.get(a.filled.data() + ch, 3));
+                        if (difference > 3 * color_tolerance) continue;
+                        for (int ch = 0; ch < 3; ++ch)
+                            copies[3 * i + ch] = byte(pixel.get(r.image.data() + j * area * 3 + ch, 3));
+                        known[i] = 1;
+                        best = cost;
+                        break;
+                    }
+                }
+            }
+        });
+
+        const int radius = std::max(3, height / 135), side = 2 * radius + 1;
+        std::vector<int> counts(area), columns(width);
+        auto row_counts = [&](int y) { return counts.data() + size_t(std::clamp(y, 0, height - 1)) * width; };
+        for (int y = 0; y < height; ++y) {
+            auto src = known.data() + size_t(y) * width;
+            auto at = [&](int x) { return src[std::clamp(x, 0, width - 1)]; };
+            int sum = 0;
+            for (int x = -radius; x <= radius; ++x) sum += at(x);
+            for (int x = 0; x < width; ++x) {
+                row_counts(y)[x] = sum;
+                sum += at(x + radius + 1) - at(x - radius);
+            }
+        }
+        for (int y = -radius; y <= radius; ++y)
+            for (int x = 0; x < width; ++x) columns[x] += row_counts(y)[x];
+        auto out = r.image.data() + t * area * 3;
+        for (int row = 0; row < height; ++row) {
+            for (int col = 0; col < width; ++col) {
+                const size_t i = size_t(row) * width + col;
+                if (!a.mask[i]) continue;
+                float weight = known[i] ? std::max(0.f, 2.f * columns[col] / (side * side) - 1) : 0;
+                float color[3], previous[3], difference = 0;
+                for (int ch = 0; ch < 3; ++ch)
+                    color[ch] = weight * copies[3 * i + ch] + (1 - weight) * fill[3 * i + ch];
+                auto [x, y] = working(col, row);
+                weight = 0;
+                if (t && follow(t, 0, x, y) >= 0) {
+                    auto pixel = original(x, y);
+                    for (int ch = 0; ch < 3; ++ch) {
+                        previous[ch] = pixel.get(out - area * 3 + ch, 3);
+                        difference += std::abs(previous[ch] - color[ch]) / 3;
+                    }
+                    weight = .5f * std::clamp(2 - 2 * difference / color_tolerance, 0.f, 1.f);
+                }
+                for (int ch = 0; ch < 3; ++ch)
+                    out[3 * i + ch] = byte(weight > 0 ? weight * previous[ch] + (1 - weight) * color[ch] : color[ch]);
+            }
+            for (int x = 0; x < width; ++x) columns[x] += row_counts(row + radius + 1)[x] - row_counts(row - radius)[x];
+        }
+    }
+
     void process(imaging_result &r) {
         if (std::none_of(frames.begin(), frames.end(),
                          [](const Frame &a) { return std::find(a.holes.begin(), a.holes.end(), 1) != a.holes.end(); }))
             return;
         flows();
+        if (fgt) {
+            for (auto &a : frames) pending.push_back(a.holes);
+            complete();
+            for (int i = 0; i < length; ++i) {
+                request.report(.9f + .09f * i / length);
+                composite(i, r);
+            }
+            return;
+        }
+        const int size = r.width * r.height;
         for (int i = 0; i < length; ++i) {
             request.report(.7f + .1f * i / length);
-            if (fgt)
-                gradients(i);
-            else {
-                propagate(i);
-                lama(i);
-            }
+            propagate(i);
+            lama(i);
         }
-        if (fgt) complete();
-        int size = r.width * r.height;
         for (int i = 0; i < length; ++i) {
             auto &a = frames[i];
-            auto &pixels = a.filled;
-            if (w != r.width || h != r.height) pixels = imaging::resize_rgb(pixels, w, h, r.width, r.height, false);
             for (int j = 0; j < size; ++j)
-                if (a.mask[j]) std::copy_n(pixels.data() + 3 * j, 3, r.image.data() + (size_t(i) * size + j) * 3);
+                if (a.mask[j]) std::copy_n(a.filled.data() + 3 * j, 3, r.image.data() + (size_t(i) * size + j) * 3);
         }
     }
 };

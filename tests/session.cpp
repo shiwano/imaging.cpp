@@ -192,6 +192,44 @@ int main(int argc, char **argv) {
         std::fill(holes.begin(), holes.end(), 0);
         CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
         imaging_request_free(req);
+        if (!std::strcmp(imaging_model_architecture(model), "fgt-lafc")) {
+            constexpr int cols = 864, lines = 96, count = 3, size = cols * lines;
+            std::vector<uint8_t> scene(size * 3), clip, occluder(size * count);
+            uint32_t seed = 1;
+            for (int y = 0; y < lines; ++y)
+                for (int x = 0; x < cols * 3; ++x) {
+                    int cell = y / 4 * 4 * cols * 3 + x / 12 * 12 + x % 3;
+                    if (y % 4 == 0 && x / 3 % 4 == 0) seed = seed * 1664525 + 1013904223;
+                    scene[y * cols * 3 + x] =
+                        y * cols * 3 + x == cell ? uint8_t(104 + (seed >> (24 - 8 * (x % 3))) % 48) : scene[cell];
+                }
+            for (int t = 0; t < count; ++t) {
+                clip.insert(clip.end(), scene.begin(), scene.end());
+                for (int y = 28; y < 68; ++y)
+                    for (int x = 0; x < 40; ++x) {
+                        int i = (t * lines + y) * cols + 120 + t * 160 + x;
+                        occluder[i] = 1;
+                        std::fill_n(clip.begin() + 3 * i, 3, uint8_t(255));
+                    }
+            }
+            imaging_frames moving{clip.data(), clip.size(), cols * 3, size * 3,
+                                  cols,        lines,       count,    IMAGING_FRAMES_RGB8};
+            imaging_frames hole{occluder.data(), occluder.size(), cols, size, cols, lines, count, IMAGING_FRAMES_GRAY8};
+            CHECK(imaging_request_create_for_frames("video.inpaint", &moving, 1, &req) == IMAGING_OK);
+            CHECK(imaging_request_set_masks(req, &hole, 1) == IMAGING_OK);
+            imaging_result *restored;
+            CHECK(imaging_session_run(session, req, &restored) == IMAGING_OK);
+            imaging_request_free(req);
+            imaging_frames output;
+            CHECK(imaging_result_get_frames(restored, "frames", &output) == IMAGING_OK);
+            double error = 0;
+            for (size_t i = 0; i < clip.size(); ++i)
+                if (occluder[i / 3]) error += std::abs(output.data[i] - scene[i % scene.size()]);
+            error /= 3. * 40 * 40 * count;
+            std::printf("restored background MAE %.2f\n", error);
+            CHECK(error < 2);
+            imaging_result_free(restored);
+        }
         CHECK(imaging_trim_pools(session) == IMAGING_OK);
         imaging_session_free(session);
         imaging_model_free(flow);

@@ -140,7 +140,7 @@ build/cuda/test-session models/fgt-lafc-f16.gguf cuda 0 models/raft-small-f16.gg
 build/cuda/test-session models/big-lama-f16.gguf cuda 0 models/raft-small-f16.gguf
 ```
 
-The comparison runs LAFC and FGT separately on three 120 × 48 frames and checks single-frame completion and overwrite protection through the CLI. The session checks exercise padded strides, chunk splits, cancellation, model reloads, empty masks and result lifetime.
+The comparison runs LAFC and FGT separately on three 120 × 48 frames and checks single-frame completion and overwrite protection through the CLI. The session checks exercise padded strides, chunk splits, cancellation, model reloads, empty masks and result lifetime. For FGT, they also check that a static background behind a moving mask is restored at the original resolution.
 
 ### RAFT
 
