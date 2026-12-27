@@ -1,5 +1,5 @@
 #include "core/internal.hpp"
-#include "models/inpaint/model.hpp"
+#include "models/fgt/model.hpp"
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -65,7 +65,7 @@ int main(int argc, char **argv) try {
         int frames = std::stoi(argv[5]);
         require(width > 0 && height > 0 && width % 24 == 0 && height % 24 == 0 && frames >= 0, "invalid FGT size");
         s->prepare(width, height, frames, 0);
-        auto &values = static_cast<inpaint::Network &>(*s->plan).input;
+        auto &values = static_cast<fgt::Network &>(*s->plan).input;
         values.resize(size_t(width) * height * (frames ? 6 * frames : 9));
         input.seekg(0);
         require(bool(input.read(reinterpret_cast<char *>(values.data()), values.size() * sizeof(float))),

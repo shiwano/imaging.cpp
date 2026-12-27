@@ -1,13 +1,13 @@
-#include "model.hpp"
 #include "sample.hpp"
 #include "io/image.hpp"
+#include "models/fgt/model.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <future>
 #include <limits>
 
-namespace inpaint {
+namespace video_inpaint {
 namespace {
 using Bytes = std::vector<uint8_t>;
 using Field = std::vector<float>;
@@ -38,11 +38,11 @@ struct Video {
     imaging_session &s;
     const imaging_request &request;
     int w, h, n, length;
-    bool fgt;
+    bool use_fgt;
     std::vector<Frame> frames;
 
     Video(imaging_session &session, const imaging_request &q, imaging_result &r)
-        : s(session), request(q), w(r.width), h(r.height), length(0), fgt(s.model->family == Family::FGT) {
+        : s(session), request(q), w(r.width), h(r.height), length(0), use_fgt(s.model->family == Family::FGT) {
         if (!s.flow_session || q.masks.empty())
             throw std::invalid_argument("video.inpaint requires RAFT Small and masks");
         for (auto &chunk : q.chunks) length += chunk.count;
@@ -51,7 +51,7 @@ struct Video {
         r.frame_count = length;
         r.image.resize(size * length);
         frames.resize(length);
-        if (fgt) {
+        if (use_fgt) {
             double scale = std::min({1., 432. / w, 432. / h, std::sqrt(432. * 240 / (w * h))});
             w = std::max(24, int(w * scale / 24 + .5) * 24);
             h = std::max(24, int(h * scale / 24 + .5) * 24);
@@ -148,7 +148,7 @@ struct Video {
 
     Field infer(int t, Field input) {
         s.prepare(w, h, t, 0);
-        auto &net = static_cast<Network &>(*s.plan);
+        auto &net = static_cast<fgt::Network &>(*s.plan);
         net.input.swap(input);
         imaging_result out{};
         s.compute(request, {}, out, 0, 0);
@@ -157,7 +157,7 @@ struct Video {
     }
 
     void flows() {
-        int a = fgt ? 2 * w : w, b = fgt ? 2 * h : h;
+        int a = use_fgt ? 2 * w : w, b = use_fgt ? 2 * h : h;
         auto &raft = *s.flow_session;
         if (length == 1) return;
         raft.prepare(a, b, 0, 0);
@@ -170,12 +170,12 @@ struct Video {
                 auto &first = frames[t].rgb;
                 auto &second = frames[t + (d ? 1 : -1)].rgb;
                 Bytes larger_first, larger_second;
-                if (fgt) {
+                if (use_fgt) {
                     larger_first = imaging::resize_rgb(first, w, h, a, b, false);
                     larger_second = imaging::resize_rgb(second, w, h, a, b, false);
                 }
-                auto &src = fgt ? larger_first : first;
-                auto &dst = fgt ? larger_second : second;
+                auto &src = use_fgt ? larger_first : first;
+                auto &dst = use_fgt ? larger_second : second;
                 imaging_request pair;
                 pair.chunks.push_back(
                     {dst.data(), dst.size(), size_t(3 * a), dst.size(), a, b, 1, IMAGING_FRAMES_RGB8});
@@ -183,7 +183,7 @@ struct Video {
                 imaging_result result{};
                 raft.compute(request, {src.data(), src.size(), size_t(3 * a), a, b, IMAGING_RGB8}, result, 0, 0);
                 auto &flow = raw[j];
-                if (!fgt)
+                if (!use_fgt)
                     flow = std::move(result.flow);
                 else {
                     flow.resize(n * 2);
@@ -192,12 +192,12 @@ struct Video {
                         for (int k = 0; k < 2; ++k) flow[i + k * n] = sample.get(result.flow.data() + k * a * b) * .5f;
                     }
                 }
-                if (fgt) frames[t].flow[d] = flow;
+                if (use_fgt) frames[t].flow[d] = flow;
                 if (std::find(frames[t].expanded.begin(), frames[t].expanded.end(), 1) != frames[t].expanded.end())
                     diffuse(flow, frames[t].expanded);
-                if (!fgt) frames[t].flow[d] = std::move(flow);
+                if (!use_fgt) frames[t].flow[d] = std::move(flow);
             }
-            if (!fgt) continue;
+            if (!use_fgt) continue;
             for (int j = 0; j < length - 1; ++j) {
                 auto &frame = frames[start + j];
                 if (std::find(frame.expanded.begin(), frame.expanded.end(), 1) == frame.expanded.end()) continue;
@@ -231,7 +231,7 @@ struct Video {
         x += dx;
         y += dy;
         // FGT positions are original pixel centers, which extend past the outermost working centers.
-        const float margin = fgt ? .5f : 0;
+        const float margin = use_fgt ? .5f : 0;
         if (!(x >= -margin && x <= w - 1 + margin && y >= -margin && y <= h - 1 + margin)) return -1;
         const auto to = at(x, y);
         float error = std::hypot(dx + to.get(inverse.data()), dy + to.get(inverse.data() + n));
@@ -438,7 +438,7 @@ struct Video {
                          [](const Frame &a) { return std::find(a.holes.begin(), a.holes.end(), 1) != a.holes.end(); }))
             return;
         flows();
-        if (fgt) {
+        if (use_fgt) {
             for (auto &a : frames) pending.push_back(a.holes);
             complete();
             for (int i = 0; i < length; ++i) {

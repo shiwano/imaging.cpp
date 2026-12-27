@@ -256,8 +256,10 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int prompts
 namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
-namespace inpaint {
+namespace video_inpaint {
 void run(imaging_session &, const imaging_request &, imaging_result &);
+}
+namespace fgt {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int frames);
 }
 namespace raft {

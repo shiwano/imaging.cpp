@@ -123,8 +123,8 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 if (m.sam_video) sam::build(m, 64, 64, 2, true, 2);
             } else if (arch == "fgt-lafc") {
                 m.family = Family::FGT;
-                inpaint::build(m, 24, 24, 0);
-                inpaint::build(m, 24, 24, 1);
+                fgt::build(m, 24, 24, 0);
+                fgt::build(m, 24, 24, 1);
             } else if (arch == "raft-small") {
                 m.family = Family::RAFT;
                 raft::build(m, 128, 128);

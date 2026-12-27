@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace inpaint {
+namespace fgt {
 namespace {
 using T = ggml_tensor *;
 using std::string;

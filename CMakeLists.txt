@@ -48,8 +48,7 @@ set(IMAGING_SOURCES
     src/models/lama/model.cpp
     src/models/video_depth_anything/model.cpp
     src/models/raft/model.cpp
-    src/models/inpaint/video.cpp
-    src/models/inpaint/model.cpp
+    src/models/fgt/model.cpp
     src/models/rife/model.cpp
     src/models/transnetv2/model.cpp
     src/models/moge/model.cpp
@@ -66,6 +65,7 @@ set(IMAGING_SOURCES
     src/models/vitmatte/model.cpp
     src/models/ben2/model.cpp
     src/models/ben2/foreground.cpp
+    src/pipelines/video_inpaint/video.cpp
     src/io/lanczos.cpp
 )
 option(IMAGING_BUILD_SHARED "Build imaging as a shared library" ${BUILD_SHARED_LIBS})

@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace inpaint {
+namespace video_inpaint {
 struct Sample {
     int i[4];
     float weight[4];

@@ -1,7 +1,7 @@
 #pragma once
 #include "core/internal.hpp"
 
-namespace inpaint {
+namespace fgt {
 struct Network : Graph {
     using Graph::Graph;
     std::vector<float> input;
