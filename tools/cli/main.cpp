@@ -918,6 +918,7 @@ int main(int argc, char **argv) try {
                     : imaging_model_supports(m, "image.detect")      ? "image.detect"
                     : imaging_model_supports(m, "image.lineart")     ? "image.lineart"
                     : imaging_model_supports(m, "image.denoise")     ? "image.denoise"
+                    : imaging_model_supports(m, "image.colorize")    ? "image.colorize"
                     : imaging_model_supports(m, "image.deblur")      ? "image.deblur"
                     : imaging_model_supports(m, "image.upscale")     ? "image.upscale"
                                                                      : "image.estimate";

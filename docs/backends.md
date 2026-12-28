@@ -510,6 +510,28 @@ WSL2, 10 threads, CPU fallback off. Median of three runs after one warm-up on `0
 
 Each 8-connected group of missing or added pixels on CUDA F16 contained at most two pixels. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.
 
+### DDColor Tiny
+
+Linux (WSL2), 10 threads, CPU fallback off. Grayscale portrait (`Audrey Hepburn.jpg`, 915 × 1210), 512 × 512 model input. Medians exclude one warm-up. The CPU benchmark used three runs, CUDA used ten. A separate CPU session test ran concurrently. Peak RSS covers the CLI process. Device peaks include other GPU users. Values are F32 / F16.
+
+| Backend               |       Median (ms) | Session weights (bytes) | Workspace (MiB) |  Peak RSS (KiB) | Device peak (MiB) |
+| --------------------- | ----------------: | ----------------------: | --------------: | --------------: | ----------------: |
+| Ryzen AI MAX+ 395 CPU | 6791.49 / 8714.01 |   220193840 / 110565488 | 571.20 / 562.29 | 836160 / 922284 |                 — |
+| RTX 5090 CUDA         |     80.71 / 83.18 |   220020992 / 110392832 | 571.20 / 562.29 | 869180 / 821704 |     27371 / 27395 |
+
+[PyTorch comparisons](testing.md#ddcolor-tiny) used two DDColor test photos, MoGe's mountain photo and a separate white-on-black Anyline output from `08_CatGirl.png`. Edge error measures chroma differences from PyTorch near input edges. Lightness change compares the RGB8 result with the grayscale input.
+
+| Input              |   CPU mean ΔE76 |  CUDA mean ΔE76 | CUDA F16 mean absolute L\* change | CUDA F16 edge error |
+| ------------------ | --------------: | --------------: | --------------------------------: | ------------------: |
+| Audrey Hepburn     | 0.0024 / 0.0326 | 0.0341 / 0.0428 |                            0.1190 |              0.0593 |
+| 05_Mountain        | 0.0004 / 0.0106 | 0.0227 / 0.0330 |                            0.1214 |              0.0391 |
+| Detroit circa 1915 | 0.0004 / 0.0471 | 0.0487 / 0.0580 |                            0.1156 |              0.0516 |
+| Anime line art     | 0.0003 / 0.0025 | 0.0092 / 0.0041 |                            0.0143 |              0.0075 |
+
+The line art stayed nearly monochrome (mean Lab chroma 0.22 on CUDA F16, compared with 5.21–11.38 for photos). Across all cases the 99th percentile ΔE76 was below 0.77. GRAY8 and equivalent RGB8 inputs produced byte-identical outputs in both precisions on CPU and CUDA.
+
+Recommended GGUF is F16 (105.3 MiB, F32 209.9 MiB). It halves the weight size and keeps mean ΔE76 below 0.06 on these inputs. F32 was faster on both backends. ROCm, Vulkan and Metal were untested.
+
 ### YuNet
 
 Linux (WSL2), 10 threads, CPU fallback off, threshold 0.9. Median of 10 CLI benchmark runs after one warm-up. Inputs are scikit-image's astronaut (512 × 512) and the Office photo (900 × 598). Values are F32 / F16. Peak RSS covers the process. Device peaks include other GPU users.

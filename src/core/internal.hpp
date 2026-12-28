@@ -16,6 +16,7 @@ enum class Family {
     DepthAnything3,
     RealESRGAN,
     RealCUGAN,
+    DDColor,
     NAFNetSIDD,
     NAFNetGoPro,
     BEN2,
@@ -59,7 +60,8 @@ enum class Task {
     VideoEmbed,
     TrackPoints,
     VideoClassify,
-    DetectFace
+    DetectFace,
+    Colorize
 };
 
 inline Task task_for(Family family) {
@@ -74,6 +76,7 @@ inline Task task_for(Family family) {
     if (family == Family::YuNet) return Task::DetectFace;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
+    if (family == Family::DDColor) return Task::Colorize;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
     if (family == Family::RealESRGAN || family == Family::RealCUGAN) return Task::Upscale;
@@ -334,6 +337,9 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 
 namespace anyline {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace ddcolor {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace nafnet {

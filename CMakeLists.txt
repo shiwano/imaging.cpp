@@ -63,6 +63,7 @@ set(IMAGING_SOURCES
     src/models/rf_detr/bytetrack.cpp
     src/models/anyline/model.cpp
     src/models/yunet/model.cpp
+    src/models/ddcolor/model.cpp
     src/models/nafnet/model.cpp
     src/models/real_cugan/model.cpp
     src/models/realesrgan/model.cpp

@@ -112,6 +112,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
+| `image.colorize`     | [DDColor Tiny](models/ddcolor.md)                                                      | `image` (RGB8, input dimensions)                  |
 | `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
 | `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |

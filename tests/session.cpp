@@ -681,6 +681,7 @@ int main(int argc, char **argv) {
     bool inpaint = imaging_model_supports(model, "image.inpaint");
     bool embed = imaging_model_supports(model, "image.embed");
     bool denoise = imaging_model_supports(model, "image.denoise");
+    bool colorize = imaging_model_supports(model, "image.colorize");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
     if (imaging_model_supports(model, "image.detect_face")) {
@@ -766,14 +767,15 @@ int main(int argc, char **argv) {
         imaging_session_free(other);
     }
     bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
-    if (segment || inpaint || embed || denoise || deblur || lineart || detect) {
-        auto task = detect    ? "image.detect"
-                    : segment ? "image.segment"
-                    : inpaint ? "image.inpaint"
-                    : embed   ? "image.embed"
-                    : denoise ? "image.denoise"
-                    : lineart ? "image.lineart"
-                              : "image.deblur";
+    if (segment || inpaint || embed || colorize || denoise || deblur || lineart || detect) {
+        auto task = detect     ? "image.detect"
+                    : segment  ? "image.segment"
+                    : inpaint  ? "image.inpaint"
+                    : embed    ? "image.embed"
+                    : colorize ? "image.colorize"
+                    : denoise  ? "image.denoise"
+                    : lineart  ? "image.lineart"
+                               : "image.deblur";
         auto name = detect || sam3 ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
@@ -914,6 +916,30 @@ int main(int argc, char **argv) {
                 CHECK(output.width == info.width && output.height == info.height);
                 CHECK(output.format == info.format && output.stride == size_t(info.width * info.channels));
                 CHECK(bytes == output.stride * info.height);
+                if (colorize && i == 0) {
+                    std::vector<uint8_t> rgb(71 * 17);
+                    for (int y = 0; y < 17; ++y)
+                        for (int x = 0; x < 23; ++x) {
+                            uint8_t v = uint8_t(11 * x + 7 * y);
+                            mask[y * 25 + x] = v;
+                            std::fill_n(rgb.data() + y * 71 + x * 3, 3, v);
+                        }
+                    imaging_image neutral{rgb.data(), rgb.size(), 71, 23, 17, IMAGING_RGB8};
+                    imaging_result *results[2]{};
+                    int j = 0;
+                    for (auto input : {&gray, &neutral}) {
+                        imaging_request *other = nullptr;
+                        CHECK(imaging_request_create_for_task(task, input, &other) == IMAGING_OK);
+                        CHECK(imaging_session_run(session, other, &results[j]) == IMAGING_OK);
+                        imaging_request_free(other);
+                        ++j;
+                    }
+                    CHECK(compare(results[0], results[1]) == 0);
+                    imaging_image changed;
+                    CHECK(imaging_result_get_image(results[0], name, &changed) == IMAGING_OK);
+                    CHECK(changed.size == bytes && std::memcmp(changed.data, data, bytes));
+                    for (auto result : results) imaging_result_free(result);
+                }
                 if (lineart && i == 0) {
                     CHECK(imaging_request_set_int(req, "upper_bound", 0) == IMAGING_OK);
                     imaging_result *filtered = nullptr;

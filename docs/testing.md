@@ -45,6 +45,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | Video Depth Anything GGUF                                         | `huggingface.co/shiwano/video-depth-anything-gguf/`                                      |
 | [TransNet V2](models/transnetv2.md) PyTorch checkpoint            | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`                           |
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
+| [DDColor Tiny](models/ddcolor.md) checkpoint and config           | `huggingface.co/piddnad/ddcolor_paper_tiny/`                                             |
+| DDColor GGUF                                                      | `huggingface.co/shiwano/ddcolor-gguf/`                                                   |
 | [YuNet](models/yunet.md) ONNX                                     | `huggingface.co/opencv/face_detection_yunet/`                                            |
 | YuNet GGUF                                                        | `huggingface.co/shiwano/yunet-gguf/`                                                     |
 | [RF-DETR Nano](models/rf_detr.md) checkpoint                      | `huggingface.co/Roboflow/rf-detr-nano/`                                                  |
@@ -193,6 +195,17 @@ Use the Python 3.14 reference environment and `make setup-references`. Compare i
 .venv/bin/python tests/compare_bytetrack.py --backend cpu
 .venv/bin/python tests/compare_bytetrack.py --backend cuda --f16
 ```
+
+### DDColor Tiny
+
+Download `config.json` and `pytorch_model.bin` from [ddcolor_paper_tiny](https://huggingface.co/piddnad/ddcolor_paper_tiny/tree/cf9fd99c1d7472689ec7413441c1b799a51866a3).
+
+```sh
+python tests/compare_ddcolor.py tests/upstream/moge/example_images/05_Mountain.jpg --backend cpu
+python tests/compare_ddcolor.py "tests/upstream/DDColor/assets/test_images/Audrey Hepburn.jpg" --backend cuda --f16
+```
+
+The script converts each input to grayscale and compares the CLI with the upstream PyTorch `ColorizationPipeline`. Mean ΔE76 must be below 1 and the 99th percentile below 5. It reports mean absolute L* change from the input and mean a*b* distance from the reference within two pixels of Canny edges (thresholds 80 and 160). Inputs and outputs are saved under `tests/reference/ddcolor-*`.
 
 ### YuNet
 

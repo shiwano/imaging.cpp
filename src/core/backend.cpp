@@ -107,6 +107,9 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
         next =
             depth_anything3::build(weights, width, height, cols, rows, model->architecture == "depth-anything-3-base");
         break;
+    case Family::DDColor:
+        next = ddcolor::build(weights, width, height);
+        break;
     case Family::NAFNetSIDD:
     case Family::NAFNetGoPro: {
         bool cuda = !std::strcmp(options.backend, "CUDA");
@@ -208,7 +211,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         plan->configure(*model, request);
         return compute(request, request.image, result);
     }
-    if (request.task == Task::Interpolate || request.task == Task::Flow) {
+    if (request.task == Task::Colorize || request.task == Task::Interpolate || request.task == Task::Flow) {
         prepare(result.width, result.height, 0, 0);
         plan->configure(*model, request);
         return compute(request, request.image, result);

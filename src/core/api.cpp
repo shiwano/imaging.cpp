@@ -53,10 +53,10 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
 }
 
 constexpr const char *task_names[] = {
-    "image.estimate",     "image.upscale",  "image.matte",      "image.segment", "image.inpaint", "image.embed",
-    "text.embed",         "image.denoise",  "image.deblur",     "image.lineart", "image.detect",  "video.detect_shots",
-    "video.interpolate",  "video.segment",  "video.estimate",   "video.flow",    "video.inpaint", "video.embed",
-    "video.track_points", "video.classify", "image.detect_face"};
+    "image.estimate",     "image.upscale",  "image.matte",       "image.segment", "image.inpaint", "image.embed",
+    "text.embed",         "image.denoise",  "image.deblur",      "image.lineart", "image.detect",  "video.detect_shots",
+    "video.interpolate",  "video.segment",  "video.estimate",    "video.flow",    "video.inpaint", "video.embed",
+    "video.track_points", "video.classify", "image.detect_face", "image.colorize"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -179,6 +179,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "anyline") {
                 m.family = Family::Anyline;
                 anyline::build(m, 64, 64);
+            } else if (arch == "ddcolor-tiny") {
+                m.family = Family::DDColor;
+                ddcolor::build(m, 1, 1);
             } else if (arch == "nafnet-sidd-width32" || arch == "nafnet-gopro-width32" ||
                        arch == "nafnet-sidd-width64" || arch == "nafnet-gopro-width64") {
                 m.family = arch.find("sidd") != std::string::npos ? Family::NAFNetSIDD : Family::NAFNetGoPro;

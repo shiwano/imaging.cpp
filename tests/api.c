@@ -155,6 +155,10 @@ int main(void) {
     CHECK(imaging_request_set_progress_callback(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_matrix(NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(!strcmp(imaging_status_string(IMAGING_ERR_CANCELLED), "cancelled"));
+    CHECK(imaging_request_create_for_task("image.colorize", &image, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 512) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, 0.5f) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.lineart", &image, &req) == IMAGING_OK);
     CHECK(imaging_request_set_score_threshold(req, 0.5f) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 63) == IMAGING_ERR_INVALID_ARGUMENT);
