@@ -252,6 +252,26 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         require_new("shots.json");
         return write_shots(dir / "shots.json", result, threshold);
     }
+    if (first == "faces") {
+        require_new("faces.json");
+        const imaging_face *data;
+        size_t count;
+        check(imaging_result_get_faces(result, "faces", &data, &count));
+        ofstream file(dir / "faces.json");
+        file.exceptions(ios::badbit | ios::failbit);
+        file << setprecision(9) << "[";
+        for (size_t i = 0; i < count; ++i) {
+            const auto &f = data[i];
+            file << (i ? ",\n" : "\n") << "  {\"box\":[" << f.x0 << ',' << f.y0 << ',' << f.x1 << ',' << f.y1
+                 << "],\"landmarks\":[";
+            for (int j = 0; j < 5; ++j)
+                file << (j ? ",[" : "[") << f.landmarks[j][0] << ',' << f.landmarks[j][1] << ']';
+            file << "],\"score\":" << f.score << '}';
+        }
+        file << "\n]\n";
+        file.close();
+        return;
+    }
     if (first == "detections") {
         require_new("detections.json");
         const imaging_detection *data;
@@ -890,16 +910,17 @@ int main(int argc, char **argv) try {
     } else if (input.empty()) {
         check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
     } else {
-        auto task = imaging_model_supports(m, "image.segment")   ? "image.segment"
-                    : imaging_model_supports(m, "image.inpaint") ? "image.inpaint"
-                    : imaging_model_supports(m, "image.embed")   ? "image.embed"
-                    : imaging_model_supports(m, "image.matte")   ? "image.matte"
-                    : imaging_model_supports(m, "image.detect")  ? "image.detect"
-                    : imaging_model_supports(m, "image.lineart") ? "image.lineart"
-                    : imaging_model_supports(m, "image.denoise") ? "image.denoise"
-                    : imaging_model_supports(m, "image.deblur")  ? "image.deblur"
-                    : imaging_model_supports(m, "image.upscale") ? "image.upscale"
-                                                                 : "image.estimate";
+        auto task = imaging_model_supports(m, "image.segment")       ? "image.segment"
+                    : imaging_model_supports(m, "image.inpaint")     ? "image.inpaint"
+                    : imaging_model_supports(m, "image.embed")       ? "image.embed"
+                    : imaging_model_supports(m, "image.matte")       ? "image.matte"
+                    : imaging_model_supports(m, "image.detect_face") ? "image.detect_face"
+                    : imaging_model_supports(m, "image.detect")      ? "image.detect"
+                    : imaging_model_supports(m, "image.lineart")     ? "image.lineart"
+                    : imaging_model_supports(m, "image.denoise")     ? "image.denoise"
+                    : imaging_model_supports(m, "image.deblur")      ? "image.deblur"
+                    : imaging_model_supports(m, "image.upscale")     ? "image.upscale"
+                                                                     : "image.estimate";
         img = read_image(input, imaging_model_supports(m, "image.matte"));
         auto stride = img.data.size() / img.h;
         imaging_image rgb{img.data.data(), img.data.size(), stride,

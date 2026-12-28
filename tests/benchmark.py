@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    "yunet": hf / "shiwano/yunet-gguf",
     "videomae-base-kinetics": hf / "shiwano/videomae-gguf",
     "cotracker3-offline": hf / "shiwano/cotracker3-gguf",
     "videoprism-lvt-base": hf / "shiwano/videoprism-gguf",

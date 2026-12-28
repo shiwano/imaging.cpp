@@ -45,6 +45,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | Video Depth Anything GGUF                                         | `huggingface.co/shiwano/video-depth-anything-gguf/`                                      |
 | [TransNet V2](models/transnetv2.md) PyTorch checkpoint            | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`                           |
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
+| [YuNet](models/yunet.md) ONNX                                     | `huggingface.co/opencv/face_detection_yunet/`                                            |
+| YuNet GGUF                                                        | `huggingface.co/shiwano/yunet-gguf/`                                                     |
 | [RF-DETR Nano](models/rf_detr.md) checkpoint                      | `huggingface.co/Roboflow/rf-detr-nano/`                                                  |
 | RF-DETR Nano GGUF                                                 | `huggingface.co/shiwano/rf-detr-gguf/`                                                   |
 | [MoGe-3](models/moge3.md)                                         | `huggingface.co/microsoft/moge-3-vitl/`                                                  |
@@ -191,6 +193,15 @@ Use the Python 3.14 reference environment and `make setup-references`. Compare i
 .venv/bin/python tests/compare_bytetrack.py --backend cpu
 .venv/bin/python tests/compare_bytetrack.py --backend cuda --f16
 ```
+
+### YuNet
+
+```sh
+python tests/compare_yunet.py --backend cpu
+python tests/compare_yunet.py --backend cuda --f16
+```
+
+The comparison decodes the ONNX heads with PyTorch, applies OpenCV NMS and checks against `FaceDetectorYN` 5.1.0. Cases include a blank image, scikit-image's astronaut, a mirrored pair and a crop at the left edge at three scales. The CLI must match face counts with one-to-one box IoU > 0.99, landmark distance < 0.25 px and absolute score error < 0.005. Results are saved under `tests/reference/yunet/`.
 
 ### RF-DETR Nano
 

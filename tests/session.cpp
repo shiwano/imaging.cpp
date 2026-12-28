@@ -60,6 +60,12 @@ static int compare(const imaging_result *a, const imaging_result *b) {
                       m[j].score == n[j].score);
                 CHECK(m[j].mask.size == n[j].mask.size && !std::memcmp(m[j].mask.data, n[j].mask.data, m[j].mask.size));
             }
+        } else if (x.format == IMAGING_FACES) {
+            const imaging_face *m, *n;
+            size_t u, v;
+            CHECK(imaging_result_get_faces(a, name, &m, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_faces(b, name, &n, &v) == IMAGING_OK);
+            CHECK(u == v && u == size_t(x.width) && u > 0 && !std::memcmp(m, n, u * sizeof(*m)));
         } else if (x.format == IMAGING_DETECTIONS) {
             const imaging_detection *m, *n;
             size_t u, v;
@@ -677,6 +683,41 @@ int main(int argc, char **argv) {
     bool denoise = imaging_model_supports(model, "image.denoise");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
+    if (imaging_model_supports(model, "image.detect_face")) {
+        std::vector<uint8_t> pixels(97 * 17);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        imaging_image img{pixels.data(), pixels.size(), 97, 23, 17, IMAGING_RGBA8};
+        imaging_request *req;
+        CHECK(imaging_request_create_for_task("image.detect_face", &img, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *r, *changed;
+        CHECK(imaging_session_run(session, req, &r) == IMAGING_OK);
+        CHECK(imaging_result_count(r) == 1 && !std::strcmp(imaging_result_name(r, 0), "faces"));
+        const imaging_face *faces, *other;
+        size_t n, count;
+        CHECK(imaging_result_get_faces(r, "detections", &faces, &n) == IMAGING_ERR_NOT_AVAILABLE);
+        CHECK(imaging_result_get_faces(r, "faces", &faces, &n) == IMAGING_OK && n);
+        imaging_output_info info;
+        CHECK(imaging_result_info(r, "faces", &info) == IMAGING_OK && info.format == IMAGING_FACES &&
+              size_t(info.width) == n);
+        std::vector<imaging_face> saved(faces, faces + n);
+        std::fill(pixels.begin(), pixels.end(), 0);
+        CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+        CHECK(imaging_result_get_faces(changed, "faces", &other, &count) == IMAGING_OK);
+        CHECK(count != n || std::memcmp(faces, other, n * sizeof(*faces)));
+        imaging_result_free(changed);
+        CHECK(imaging_request_set_score_threshold(req, 1) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &changed) == IMAGING_OK);
+        CHECK(imaging_result_get_faces(changed, "faces", &other, &count) == IMAGING_OK && !other && !count);
+        imaging_result_free(changed);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(!std::memcmp(faces, saved.data(), n * sizeof(*faces)));
+        imaging_result_free(r);
+        return 0;
+    }
     bool detect = imaging_model_supports(model, "image.detect");
     if (detect) {
         imaging_session *other = nullptr;

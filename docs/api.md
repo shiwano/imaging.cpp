@@ -108,6 +108,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                       |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
+| `image.detect_face`  | [YuNet](models/yunet.md)                                                               | `faces`                                           |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
 | `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
@@ -150,7 +151,9 @@ The session owns the returned `const imaging_track *` until its next successful 
 
 ## Results
 
-For detection, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
+For `image.detect_face`, set a finite threshold in [0, 1] with `imaging_request_set_score_threshold` (default 0.9). The single output `faces` has format `IMAGING_FACES`, width equal to the face count, height 1 and one channel. `imaging_result_get_faces(result, "faces", &data, &count)` returns `IMAGING_OK`, NULL data and count 0 for an empty result. Each `imaging_face` contains float `x0, y0, x1, y1`, `landmarks[5][2]` and `score`. See [coordinates and point order](models/yunet.md#output).
+
+For `image.detect`, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
 
 Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `imaging_result_info` for format and dimensions. Output pointers remain valid until `imaging_result_free`.
 
@@ -161,6 +164,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
 | `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
 | `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |
+| `imaging_result_get_faces`        | `const imaging_face *` and element count         |
 | `imaging_result_get_detections`   | `const imaging_detection *` and element count    |
 | `imaging_result_get_vector`       | Float pointer and element count                  |
 | `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
@@ -169,4 +173,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.7 is `0x010007`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.8 is `0x010008`) and `imaging_build_version()` for the build identifier.

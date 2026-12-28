@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 52 public functions in `imaging.h` with ABI 1.0.7. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 53 public functions in `imaging.h` with ABI 1.0.8. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -509,6 +509,26 @@ WSL2, 10 threads, CPU fallback off. Median of three runs after one warm-up on `0
 | `08_CatGirl.png` |     0.0016 / 0.0136 |      0.0135 / 0.0437 |               0.0055% / 0.0081% |
 
 Each 8-connected group of missing or added pixels on CUDA F16 contained at most two pixels. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.
+
+### YuNet
+
+Linux (WSL2), 10 threads, CPU fallback off, threshold 0.9. Median of 10 CLI benchmark runs after one warm-up. Inputs are scikit-image's astronaut (512 × 512) and the Office photo (900 × 598). Values are F32 / F16. Peak RSS covers the process. Device peaks include other GPU users.
+
+| Backend               | Input     |    Median (ms) | Session weights (bytes) | Workspace (MiB) |  Peak RSS (KiB) | Device peak (MiB) |
+| --------------------- | --------- | -------------: | ----------------------: | --------------: | --------------: | ----------------: |
+| Ryzen AI MAX+ 395 CPU | Astronaut |  44.71 / 60.20 |         252656 / 149520 |   13.75 / 10.38 |   27200 / 30732 |                 — |
+| Ryzen AI MAX+ 395 CPU | Office    | 88.61 / 109.60 |         252656 / 149520 |   29.59 / 22.33 |   49136 / 56108 |                 — |
+| RTX 5090 CUDA         | Astronaut |    4.23 / 4.31 |         216576 / 113792 |   13.75 / 10.38 | 537388 / 573140 |     28037 / 27372 |
+| RTX 5090 CUDA         | Office    |    6.32 / 5.96 |         216576 / 113792 |   29.59 / 22.33 | 529156 / 601628 |     27378 / 27380 |
+
+All 11 [comparison cases](testing.md#yunet) matched OpenCV 5.1.0 face counts, including zero, one and two faces. At threshold 0.9 both detectors found the full portrait and the left-edge crop at original and half size. Both missed the quarter-size faces (128 × 128 and 79 × 83 inputs) and recovered them at 0.5.
+
+| Backend |       Minimum box IoU | Maximum landmark distance (px) | Maximum absolute score error |
+| ------- | --------------------: | -----------------------------: | ---------------------------: |
+| CPU     | 0.9999999 / 0.9995263 |            0.000022 / 0.037883 |        0.0000001 / 0.0000525 |
+| CUDA    | 0.9990774 / 0.9994226 |            0.021005 / 0.036069 |        0.0002643 / 0.0000860 |
+
+Recommended GGUF: F32 (221,760 bytes). F16 (118,624 bytes) used less workspace. F32 had lower CPU errors and latency on both inputs. ROCm, Vulkan and Metal were untested.
 
 ### RF-DETR Nano
 

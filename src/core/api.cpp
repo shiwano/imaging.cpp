@@ -52,11 +52,11 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate",    "image.upscale", "image.matte",        "image.segment",
-                                      "image.inpaint",     "image.embed",   "text.embed",         "image.denoise",
-                                      "image.deblur",      "image.lineart", "image.detect",       "video.detect_shots",
-                                      "video.interpolate", "video.segment", "video.estimate",     "video.flow",
-                                      "video.inpaint",     "video.embed",   "video.track_points", "video.classify"};
+constexpr const char *task_names[] = {
+    "image.estimate",     "image.upscale",  "image.matte",      "image.segment", "image.inpaint", "image.embed",
+    "text.embed",         "image.denoise",  "image.deblur",     "image.lineart", "image.detect",  "video.detect_shots",
+    "video.interpolate",  "video.segment",  "video.estimate",   "video.flow",    "video.inpaint", "video.embed",
+    "video.track_points", "video.classify", "image.detect_face"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -66,7 +66,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
 }
 
 uint32_t imaging_abi_version() {
-    return 0x10007;
+    return 0x10008;
 }
 const char *imaging_build_version() {
     return IMAGING_VERSION;
@@ -170,6 +170,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
                 m.family = Family::DepthAnything3;
                 depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
+            } else if (arch == "yunet") {
+                m.family = Family::YuNet;
+                yunet::build(m, 32, 32);
             } else if (arch == "rf-detr-nano") {
                 m.family = Family::RFDetr;
                 rf_detr::build(m, 384, 384);
@@ -470,7 +473,8 @@ imaging_status imaging_request_set_text(imaging_request *r, const char *text, si
 
 imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
     if (!r ||
-        (r->task != Task::Detect && r->task != Task::Segment && (r->task != Task::VideoSegment || r->chunks.empty())) ||
+        (r->task != Task::Detect && r->task != Task::DetectFace && r->task != Task::Segment &&
+         (r->task != Task::VideoSegment || r->chunks.empty())) ||
         !(threshold >= 0 && threshold <= 1))
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected detection or segmentation score threshold in [0, 1]");
     r->threshold_set = true;
@@ -684,6 +688,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
     if (r->family == Family::VideoMAE) return "class_probabilities";
     if (r->family == Family::TransNetV2) return "probabilities";
+    if (r->family == Family::YuNet) return "faces";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
     if (!r->embedding.empty()) return "embedding";
@@ -731,6 +736,8 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {IMAGING_TRACKS, int(r->tracks.size()), 1, 1};
         else if ((r->family == Family::SAM3 && i) || r->family == Family::Anyline || !std::strcmp(name, "mask"))
             *out = {IMAGING_GRAY8, r->width, r->height, 1};
+        else if (r->family == Family::YuNet)
+            *out = {IMAGING_FACES, int(r->faces.size()), 1, 1};
         else if (r->family == Family::RFDetr || r->family == Family::SAM3)
             *out = {IMAGING_DETECTIONS, int(r->detections.size()), 1, 1};
         else if (!std::strcmp(name, "image"))
@@ -786,6 +793,16 @@ imaging_status imaging_result_get_tracks(const imaging_result *r, const char *na
     if (!r->video_tracks || std::strcmp(name, "tracks")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown tracks");
     *data = r->tracks.empty() ? nullptr : r->tracks.data();
     *count = r->tracks.size();
+    return IMAGING_OK;
+}
+
+imaging_status imaging_result_get_faces(const imaging_result *r, const char *name, const imaging_face **data,
+                                        size_t *count) {
+    if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing faces output");
+    if (r->family != Family::YuNet || std::strcmp(name, "faces"))
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown faces");
+    *data = r->faces.empty() ? nullptr : r->faces.data();
+    *count = r->faces.size();
     return IMAGING_OK;
 }
 

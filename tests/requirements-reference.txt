@@ -8,6 +8,7 @@ scikit-image==0.26.0
 scipy==1.18.1
 pillow==12.3.0
 opencv-python-headless==5.1.0.95
+onnx==1.24.0
 huggingface-hub==0.36.0
 utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37
 easydict==1.15

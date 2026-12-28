@@ -26,6 +26,7 @@ def main():
     birefnet = [*standard, "--input-size", str(args.input_size or 1024)]
     office = tests / "upstream/moge/example_images/02_Office.jpg"
     cases = [
+        ("compare_yunet.py", standard[1:]),
         ("compare_video_depth_anything.py", standard),
         ("compare_raft.py", standard[1:]),
         ("compare_rife.py", standard),

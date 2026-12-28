@@ -30,6 +30,7 @@ enum class Family {
     VideoPrism,
     SigLIP,
     Anyline,
+    YuNet,
     RFDetr,
     TransNetV2,
     RIFE,
@@ -57,7 +58,8 @@ enum class Task {
     VideoInpaint,
     VideoEmbed,
     TrackPoints,
-    VideoClassify
+    VideoClassify,
+    DetectFace
 };
 
 inline Task task_for(Family family) {
@@ -69,6 +71,7 @@ inline Task task_for(Family family) {
     if (family == Family::RAFT) return Task::Flow;
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
+    if (family == Family::YuNet) return Task::DetectFace;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
@@ -192,6 +195,7 @@ struct imaging_result {
     std::vector<std::vector<uint8_t>> track_masks;
     std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
+    std::vector<imaging_face> faces;
     void read_embedding(ggml_tensor *output);
     std::vector<float> flow, depth, confidence, normal, points, point_tracks, embedding, probabilities;
     std::vector<uint8_t> mask, image;
@@ -321,6 +325,9 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
+}
+namespace yunet {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace rf_detr {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
