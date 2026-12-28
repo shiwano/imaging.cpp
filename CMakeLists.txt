@@ -43,6 +43,7 @@ set(IMAGING_SOURCES
     src/models/sam3/video.cpp
     src/models/sam3/tokenizer.cpp
     src/models/dinov2/model.cpp
+    src/models/cotracker3/model.cpp
     src/models/videoprism/model.cpp
     src/models/videoprism/tokenizer.cpp
     src/models/siglip/model.cpp

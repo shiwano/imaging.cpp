@@ -212,7 +212,7 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
-    if (first == "depth_0" || first == "flow_x") {
+    if (first == "point_tracks" || first == "depth_0" || first == "flow_x") {
         for (size_t i = 0; i < imaging_result_count(result); ++i)
             require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
         for (size_t i = 0; i < imaging_result_count(result); ++i) {
@@ -846,6 +846,10 @@ int main(int argc, char **argv) try {
     } else if (!input.empty() && imaging_model_supports(m, "video.embed")) {
         auto frames = sample_clip(input, img);
         check(imaging_request_create_for_frames("video.embed", &frames, 1, &req));
+    } else if (imaging_model_supports(m, "video.track_points")) {
+        if (points.empty()) throw invalid_argument("video.track_points requires --point X,Y");
+        auto frames = decode_frames(input, img);
+        check(imaging_request_create_for_frames("video.track_points", &frames, 1, &req));
     } else if (imaging_model_supports(m, "video.estimate")) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.estimate", &frames, 1, &req));
@@ -979,7 +983,8 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (inpaint || arch == "video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
+        if (inpaint || arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
+            (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";
         }

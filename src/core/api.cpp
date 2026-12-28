@@ -52,10 +52,11 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {
-    "image.estimate",    "image.upscale", "image.matte",    "image.segment", "image.inpaint", "image.embed",
-    "text.embed",        "image.denoise", "image.deblur",   "image.lineart", "image.detect",  "video.detect_shots",
-    "video.interpolate", "video.segment", "video.estimate", "video.flow",    "video.inpaint", "video.embed"};
+constexpr const char *task_names[] = {"image.estimate",    "image.upscale", "image.matte",       "image.segment",
+                                      "image.inpaint",     "image.embed",   "text.embed",        "image.denoise",
+                                      "image.deblur",      "image.lineart", "image.detect",      "video.detect_shots",
+                                      "video.interpolate", "video.segment", "video.estimate",    "video.flow",
+                                      "video.inpaint",     "video.embed",   "video.track_points"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -150,6 +151,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "dinov2-small") {
                 m.family = Family::DINOv2;
                 dinov2::build(m, 224, 224);
+            } else if (arch == "cotracker3-offline") {
+                m.family = Family::CoTracker3;
+                cotracker3::validate(m);
             } else if (arch == "videoprism-lvt-base") {
                 m.family = Family::VideoPrism;
                 videoprism::load(m, file.get());
@@ -371,12 +375,14 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool depth = task && !std::strcmp(task, "video.estimate");
         bool inpaint = task && !std::strcmp(task, "video.inpaint");
         bool embed = task && !std::strcmp(task, "video.embed");
-        bool native = embed || pair || segment || depth || inpaint;
+        bool points = task && !std::strcmp(task, "video.track_points");
+        bool native = points || embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
         // Warp gathers use flattened pixel indices computed in F32.
-        if (width < 1 || height < 1 || width > 16384 || height > 16384 ||
+        int minimum = points ? 2 : 1;
+        if (width < minimum || height < minimum || width > 16384 || height > 16384 ||
             (pair && !flow && int64_t((width + 127) & ~127) * ((height + 127) & ~127) > (1 << 24)))
             throw std::invalid_argument("invalid frame dimensions");
         size_t row = width * 3;
@@ -393,7 +399,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = embed     ? Task::VideoEmbed
+        request.task = points    ? Task::TrackPoints
+                       : embed   ? Task::VideoEmbed
                        : inpaint ? Task::VideoInpaint
                        : flow    ? Task::Flow
                        : depth   ? Task::VideoEstimate
@@ -419,7 +426,7 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
-            Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
+            Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
             Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
@@ -552,10 +559,11 @@ void imaging_request_reset_cancel(imaging_request *r) {
 }
 
 imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int foreground) {
-    if (!r || !r->chunks.empty() || (r->task != Task::Segment && r->task != Task::VideoSegment) || x < 0 ||
-        x >= r->image.width || y < 0 || y >= r->image.height || (foreground != 0 && foreground != 1) ||
-        r->points.size() >= 256)
-        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid SAM point or too many points");
+    bool tracking = r && r->task == Task::TrackPoints && foreground == 1;
+    bool sam = r && r->chunks.empty() && (r->task == Task::Segment || r->task == Task::VideoSegment);
+    if ((!tracking && !sam) || x < 0 || x >= r->image.width || y < 0 || y >= r->image.height ||
+        (foreground != 0 && foreground != 1) || r->points.size() >= 256)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid point or too many points");
     try {
         r->points.push_back({x, y, foreground});
         return IMAGING_OK;
@@ -659,6 +667,7 @@ size_t imaging_result_count(const imaging_result *r) {
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
     if (r->family == Family::VideoDepthAnything) return r->depth_names[index].c_str();
+    if (r->family == Family::CoTracker3) return "point_tracks";
     if (r->family == Family::RAFT) return index ? "flow_y" : "flow_x";
     if (r->frame_count) return "frames";
     if (r->video_tracks) return "tracks";
@@ -719,7 +728,9 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
         else if (!std::strcmp(name, "intrinsics"))
             *out = {IMAGING_F32_MATRIX, 3, 3, 1};
         else {
-            int channels = !std::strcmp(name, "normal") || !std::strcmp(name, "points") ? 3 : 1;
+            int channels =
+                !std::strcmp(name, "normal") || !std::strcmp(name, "points") || !std::strcmp(name, "point_tracks") ? 3
+                                                                                                                   : 1;
             *out = {IMAGING_F32_MAP, r->width, r->height, channels};
         }
         return IMAGING_OK;
@@ -742,6 +753,8 @@ imaging_status imaging_result_get_map(const imaging_result *r, const char *name,
         *out = {r->confidence.data(), r->width, r->height, 1};
     else if (!r->normal.empty() && !std::strcmp(name, "normal"))
         *out = {r->normal.data(), r->width, r->height, 3};
+    else if (!r->point_tracks.empty() && !std::strcmp(name, "point_tracks"))
+        *out = {r->point_tracks.data(), r->width, r->height, 3};
     else if (!r->points.empty() && !std::strcmp(name, "points"))
         *out = {r->points.data(), r->width, r->height, 3};
     else

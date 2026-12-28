@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "co-tracker": (
+        "facebookresearch/co-tracker",
+        "82e02e8029753ad4ef13cf06be7f4fc5facdda4d",
+    ),
     "videoprism": (
         "google-deepmind/videoprism",
         "4f831e332b80d6e77bdd43882206f23aba2a67a7",

@@ -54,6 +54,8 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
     switch (model->family) {
+    case Family::CoTracker3:
+        throw std::logic_error("expected staged point tracking");
     case Family::VideoDepthAnything:
         throw std::logic_error("expected staged video depth inference");
     case Family::FGT:
@@ -181,6 +183,7 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task, model->sam_video))
         throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
     if (request.task == Task::VideoInpaint) return video_inpaint::run(*this, request, result);
     if (request.task == Task::VideoSegment) {
         if (model->family == Family::SAM3) {

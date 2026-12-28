@@ -25,6 +25,7 @@ enum class Family {
     SAM3,
     LaMa,
     DINOv2,
+    CoTracker3,
     VideoPrism,
     SigLIP,
     Anyline,
@@ -53,10 +54,12 @@ enum class Task {
     VideoEstimate,
     Flow,
     VideoInpaint,
-    VideoEmbed
+    VideoEmbed,
+    TrackPoints
 };
 
 inline Task task_for(Family family) {
+    if (family == Family::CoTracker3) return Task::TrackPoints;
     if (family == Family::VideoPrism) return Task::VideoEmbed;
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
     if (family == Family::FGT) return Task::VideoInpaint;
@@ -186,7 +189,7 @@ struct imaging_result {
     std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
     void read_embedding(ggml_tensor *output);
-    std::vector<float> flow, depth, confidence, normal, points, embedding, probabilities;
+    std::vector<float> flow, depth, confidence, normal, points, point_tracks, embedding, probabilities;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     Family family = Family::MoGe;
@@ -249,6 +252,10 @@ struct imaging_session {
     void execute(const imaging_request &request, imaging_result &result);
 };
 
+namespace cotracker3 {
+void validate(const Weights &);
+void run(imaging_session &, const imaging_request &, imaging_result &);
+}
 namespace sam3 {
 void validate_video(const Weights &);
 void run_video(imaging_session &, const imaging_request &, imaging_result &);

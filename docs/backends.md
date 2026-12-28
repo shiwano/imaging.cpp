@@ -128,6 +128,26 @@ Peak CLI RSS was 66 / 62 MiB on CPU and 580 / 554 MiB on CUDA. Device-wide CUDA 
 
 Across the 255 × 143 synthetic cases, the largest mean absolute errors were 0.000146 / 0.080552 on CPU and 0.127181 / 0.087938 on CUDA. The fast-motion case had the largest individual errors, 1 / 9 and 14 / 11 RGB8 levels respectively. Its PyTorch PSNR was 15.7655 dB.
 
+## video.track_points
+
+[CoTracker3 offline](models/cotracker3.md), WSL2, F32 / F16 GGUF. [PyTorch comparison](testing.md#cotracker3-offline) with `scaled_offline.pth`, 25 RGB8 frames at 320 × 192, two points and a vertical occluder. EPE measures Euclidean distance to the predictor in input pixels over all points after frame zero, including hidden points. Visibility matched on all 50 samples. Both precisions passed the byte-identical [session checks](testing.md#session-checks) on CPU and CUDA. ROCm, Vulkan and Metal were not tested.
+
+| Backend     |       Mean EPE px |        Max EPE px |
+| ----------- | ----------------: | ----------------: |
+| CPU AVX-512 | 0.00053 / 0.00077 | 0.00246 / 0.00369 |
+| CUDA        | 0.00119 / 0.00597 | 0.00547 / 0.03011 |
+
+A second comparison used the first ten frames of [apple.mp4](https://github.com/facebookresearch/co-tracker/blob/82e02e8029753ad4ef13cf06be7f4fc5facdda4d/assets/apple.mp4) resized to 321 × 193 with FFmpeg. Queries were (160, 96), (110, 85), (150, 130) and (53, 100). Mean EPE was 0.00035 / 0.00095 px on CPU and 0.00140 / 0.00475 px on CUDA. All 40 visibility flags matched.
+
+The benchmark used five copies of `02_Office.jpg` at 161 × 113, points (80, 56) and (15, 21), a five-frame window at 512 × 384, six iterations, ten threads and CPU fallback off. First is the warm-up run. Medians cover three subsequent CPU runs or five CUDA runs, excluding decoding and file I/O. Device-wide peaks include other GPU users.
+
+| Backend                   |          First ms |         Median ms |           FPS | Session weights MiB |   Workspace MiB |    Peak RSS KiB | Device peak MiB |
+| ------------------------- | ----------------: | ----------------: | ------------: | ------------------: | --------------: | --------------: | --------------: |
+| Ryzen AI MAX+ 395 AVX-512 | 2497.63 / 2277.84 | 2400.07 / 1957.59 |   2.08 / 2.55 |       97.16 / 48.88 | 223.50 / 135.75 | 380376 / 420640 |               — |
+| RTX 5090 CUDA             | 4880.66 / 6092.85 |    95.82 / 118.38 | 52.18 / 42.24 |       97.09 / 48.82 | 223.50 / 135.75 | 684996 / 688208 |   27008 / 26950 |
+
+The recommended F16 GGUF reduces the download from 97.1 to 48.8 MiB and the five-frame workspace from 223.5 to 135.8 MiB. Maximum EPE stayed below 0.031 px on both clips. F32 had lower median latency on CUDA.
+
 ## video.embed / text.embed
 
 [VideoPrism-LvT-B](models/videoprism.md), WSL2, F32 / F16 GGUF. The [reference comparison](testing.md#videoprism-lvt-b) used JAX/Flax, 16 frames sampled from 19 RGB8 frames at 288 × 288 and six text inputs. Text columns report the worst case. Both tasks passed the byte-identical session checks on both backends and precisions. ROCm, Vulkan and Metal were not tested.

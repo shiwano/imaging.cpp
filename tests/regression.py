@@ -52,6 +52,8 @@ def main():
         cases.append(
             ("compare_fgt.py", ["--source", tests / "upstream/FGT", *standard[1:]])
         )
+    if (tests / "reference/cotracker3/apple.npy").is_file():
+        cases.append(("compare_cotracker3.py", standard[1:]))
     if (tests / "reference/videoprism/video.npy").is_file():
         cases.append(("compare_videoprism.py", standard[1:]))
     if (tests / "reference/sam3.1-video/1-3.npz").is_file():

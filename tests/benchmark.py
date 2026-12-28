@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    "cotracker3-offline": hf / "shiwano/cotracker3-gguf",
     "videoprism-lvt-base": hf / "shiwano/videoprism-gguf",
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "fgt-lafc": hf / "shiwano/fgt-gguf",
@@ -136,7 +137,11 @@ def main():
                     command += ["--track", "--text", "person"]
                 if video:
                     command += ["--track", "--point", "230,250"]
-                if name in ("video-depth-anything-small", "fgt-lafc"):
+                if name in (
+                    "video-depth-anything-small",
+                    "fgt-lafc",
+                    "cotracker3-offline",
+                ):
                     clip = Path(directory) / "clip.mkv"
                     subprocess.run(
                         [
@@ -160,7 +165,9 @@ def main():
                         check=True,
                     )
                     command[command.index("-i") + 1] = clip
-                    if name == "fgt-lafc":
+                    if name == "cotracker3-offline":
+                        command += ["--point", "80,56", "--point", "15,21"]
+                    elif name == "fgt-lafc":
                         from PIL import Image, ImageDraw
 
                         mask = Image.new("L", (161, 113))

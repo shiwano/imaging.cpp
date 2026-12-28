@@ -72,6 +72,8 @@ For `video.interpolate`, call `imaging_request_create_for_frames("video.interpol
 
 Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
 
+For [CoTracker3 offline](models/cotracker3.md), create a `video.track_points` request with `imaging_request_create_for_frames`. Keep the equally sized `IMAGING_FRAMES_RGB8` frames unchanged through the run. Add 1–256 first-frame points with `imaging_request_add_point(request, x, y, 1)`. Read `imaging_result_get_map(result, "point_tracks", &map)`. The `IMAGING_F32_MAP` has width = point count, height = frame count and three channels (x, y, visible). Index by `map.data + 3 * (frame * map.width + point)` in insertion order.
+
 For [VideoPrism-LvT-B](models/videoprism.md), call `imaging_request_create_for_frames("video.embed", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Read one unit vector per clip or text query with `imaging_result_get_vector(result, "embedding", &data, &count)`. Both tasks return 768 floats.
 
 For [Video Depth Anything](models/video_depth_anything.md), call `imaging_request_create_for_frames("video.estimate", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Set `input_size` with `imaging_request_set_int` if needed. For each zero-based frame index `i`, pass `imaging_result_name(result, i)` to `imaging_result_get_map`. Each map has one channel and remains valid until the result is freed. The depth kind is `IMAGING_DEPTH_RELATIVE_INVERSE`.
@@ -97,6 +99,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                          |
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
+| `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                             | `point_tracks`                                    |
 | `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                       |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
