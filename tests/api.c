@@ -64,6 +64,13 @@ int main(void) {
     CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.embed", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.reconstruct", &frames, 1, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "window", 2) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "window", 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "window", 5) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 504) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "input_size", 503) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.estimate", &frames, 1, &req) == IMAGING_OK);
     CHECK(imaging_request_set_masks(req, &masks, 1) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_OK);
@@ -99,6 +106,8 @@ int main(void) {
           IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.classify", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.embed", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.reconstruct", &invalid_chunk, 1, &req) ==
+          IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.estimate", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.segment", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     invalid_chunk = frames;
@@ -133,6 +142,7 @@ int main(void) {
     CHECK(imaging_request_create_for_task("video.track_points", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.classify", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.embed", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("video.reconstruct", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);

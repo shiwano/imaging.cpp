@@ -80,6 +80,8 @@ For [VideoMAE](models/videomae.md), call `imaging_request_create_for_frames("vid
 
 For [VideoPrism-LvT-B](models/videoprism.md), call `imaging_request_create_for_frames("video.embed", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Read one unit vector per clip or text query with `imaging_result_get_vector(result, "embedding", &data, &count)`. Both tasks return 768 floats.
 
+For [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction), pass one shot to `imaging_request_create_for_frames("video.reconstruct", chunks, count, &request)`. Supply equally sized RGB8 frames in presentation order. Set `window` and `input_size` with `imaging_request_set_int`. Each run starts a new coordinate system. Results enumerate four outputs per frame in the order below. Use `imaging_result_get_map` for depth and points and `imaging_result_get_matrix` for both camera matrices.
+
 For [Video Depth Anything](models/video_depth_anything.md), call `imaging_request_create_for_frames("video.estimate", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Set `input_size` with `imaging_request_set_int` if needed. For each zero-based frame index `i`, pass `imaging_result_name(result, i)` to `imaging_result_get_map`. Each map has one channel and remains valid until the result is freed. `imaging_result_depth_kind` returns `IMAGING_DEPTH_RELATIVE_INVERSE` for Small and `IMAGING_DEPTH_METRIC_Z` (meters) for Metric Small.
 
 For `video.detect_shots`, call `imaging_request_create_for_frames("video.detect_shots", chunks, chunk_count, &request)` with a nonempty array of `imaging_frames`. Each chunk holds one or more 48 × 27 `IMAGING_FRAMES_RGB8` frames. The total frame count must fit in a positive `int`. The request copies the descriptors. Keep the pixel buffers alive and unchanged through each run.
@@ -90,33 +92,34 @@ For `text.embed`, call `imaging_request_create_for_text("text.embed", text, size
 
 Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
 
-| Task                 | Models                                                                                 | Result names                                      |
-| -------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `image.estimate`     | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                   | `depth`, `normal`, `points`, `mask`, `intrinsics` |
-| `image.estimate`     | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`     |
-| `image.matte`        | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                   |
-| `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                            |
-| `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …               |
-| `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                           |
-| `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                            |
-| `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                          |
-| `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                          |
-| `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
-| `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
-| `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                             | `point_tracks`                                    |
-| `video.classify`     | [VideoMAE Base Kinetics-400](models/videomae.md)                                       | `class_probabilities`                             |
-| `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                       |
-| `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
-| `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
-| `image.detect_face`  | [YuNet](models/yunet.md)                                                               | `faces`                                           |
-| `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
-| `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)             |
-| `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                           |
-| `image.colorize`     | [DDColor Tiny](models/ddcolor.md)                                                      | `image` (RGB8, input dimensions)                  |
-| `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
-| `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
-| `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
-| `text.embed`         | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                | `embedding`                                       |
+| Task                 | Models                                                                                 | Result names                                          |
+| -------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `image.estimate`     | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                   | `depth`, `normal`, `points`, `mask`, `intrinsics`     |
+| `image.estimate`     | [Depth Anything 3](models/depth_anything3.md)                                          | `depth`, `confidence`, `points`, `intrinsics`         |
+| `image.matte`        | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md) | `image`, `mask`                                       |
+| `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                     | `mask`                                                |
+| `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                          | `detections`, `mask_0`, `mask_1`, …                   |
+| `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                               |
+| `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                                |
+| `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                              |
+| `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                              |
+| `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                    |
+| `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                               |
+| `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                             | `point_tracks`                                        |
+| `video.classify`     | [VideoMAE Base Kinetics-400](models/videomae.md)                                       | `class_probabilities`                                 |
+| `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                           |
+| `video.reconstruct`  | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)         | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
+| `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                               |
+| `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                       |
+| `image.detect_face`  | [YuNet](models/yunet.md)                                                               | `faces`                                               |
+| `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                          |
+| `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)                 |
+| `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                               |
+| `image.colorize`     | [DDColor Tiny](models/ddcolor.md)                                                      | `image` (RGB8, input dimensions)                      |
+| `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                               |
+| `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                     |
+| `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                           |
+| `text.embed`         | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                | `embedding`                                           |
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 
@@ -163,7 +166,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_get_map`          | Float32 HWC depth, confidence, normals or points |
 | `imaging_result_depth_kind`       | Metric Z, relative Z or relative inverse depth   |
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
-| `imaging_result_get_matrix`       | Row-major 3 × 3 camera matrix named `intrinsics` |
+| `imaging_result_get_matrix`       | Row-major 3 × 3 intrinsics or 3 × 4 extrinsics   |
 | `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |
 | `imaging_result_get_faces`        | `const imaging_face *` and element count         |
 | `imaging_result_get_detections`   | `const imaging_detection *` and element count    |

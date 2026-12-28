@@ -105,6 +105,13 @@ python tests/compare_depth_anything3.py input.png --cli build/cpu/imaging-cli
 python tests/compare_depth_anything3.py input.png --cli build/cuda/imaging-cli --backend cuda
 ```
 
+For `video.reconstruct`, use `depth-anything-3-small-video-{f32,f16}.gguf` in the same directory. The comparison uses seven lossless crops of a textured plane, PyTorch with `ref_view_strategy="first"` and windows of 2, 3 and 4 frames. It checks depth, K, world-to-camera poses and point reprojection. See [trajectory metrics](backends.md#videoreconstruct).
+
+```sh
+python tests/compare_reconstruction.py tests/upstream/moge/example_images/02_Office.jpg --cli build/cpu/imaging-cli
+python tests/compare_reconstruction.py tests/upstream/moge/example_images/02_Office.jpg --cli build/cuda/imaging-cli --backend cuda --f16 --benchmark
+```
+
 ### ViTMatte-S
 
 Save `model.safetensors`, `config.json` and `preprocessor_config.json` from [6a58ad7](https://huggingface.co/hustvl/vitmatte-small-composition-1k/tree/6a58ad7646403c1df626fbd746900aec7361ea1d). The test compares binary mask conversion with an explicit trimap and checks unknown alpha against Transformers.

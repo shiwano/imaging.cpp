@@ -110,10 +110,13 @@ void write_png(const fs::path &path, const Image &image, const uint8_t *pixels, 
     if (!png_image_write_to_file(&png, path.string().c_str(), 0, pixels, 0, nullptr)) throw runtime_error(png.message);
 }
 
-void write_npy(const fs::path &path, const imaging_map &map, bool embedding = false) {
-    string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.height) + ", " +
-                    to_string(map.width) + ", " + to_string(map.channels) + "), }";
-    if (embedding) header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + to_string(map.width) + ",), }";
+void write_npy(const fs::path &path, const imaging_map &map, imaging_format format = IMAGING_F32_MAP) {
+    string shape = to_string(map.width) + ",";
+    if (format != IMAGING_F32_VECTOR) {
+        shape = to_string(map.height) + ", " + to_string(map.width);
+        if (format == IMAGING_F32_MAP) shape += ", " + to_string(map.channels);
+    }
+    string header = "{'descr': '<f4', 'fortran_order': False, 'shape': (" + shape + "), }";
     header.append(63 - (header.size() + 10) % 64, ' ');
     header += '\n';
     ofstream file;
@@ -238,6 +241,14 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
             require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
         for (size_t i = 0; i < imaging_result_count(result); ++i) {
             auto name = imaging_result_name(result, i);
+            imaging_output_info info{};
+            check(imaging_result_info(result, name, &info));
+            if (info.format == IMAGING_F32_MATRIX) {
+                imaging_matrix matrix{};
+                check(imaging_result_get_matrix(result, name, &matrix));
+                write_npy(dir / (string(name) + ".npy"), {matrix.data, matrix.cols, matrix.rows, 1}, info.format);
+                continue;
+            }
             imaging_map map{};
             check(imaging_result_get_map(result, name, &map));
             write_npy(dir / (string(name) + ".npy"), map);
@@ -306,7 +317,7 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         const float *data;
         size_t count;
         check(imaging_result_get_vector(result, "embedding", &data, &count));
-        write_npy(dir / "embedding.npy", {data, int(count), 1, 1}, true);
+        write_npy(dir / "embedding.npy", {data, int(count), 1, 1}, IMAGING_F32_VECTOR);
         return;
     }
     imaging_image output_image{};
@@ -714,6 +725,8 @@ int main(int argc, char **argv) try {
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
+    bool reconstruct = false;
+    int window = 0;
     int batch = 0, history = 0;
     bool has_box = false, track = false;
     bool verbose = false, fallback = false, refine = false;
@@ -725,7 +738,8 @@ int main(int argc, char **argv) try {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
             cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | "
-                    "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX] | -i image [--next FILE] [--text TEXT] | --text TEXT) "
+                    "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX | --reconstruct [--window N]] | -i image [--next FILE] "
+                    "[--text TEXT] | --text TEXT) "
                     "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
                     "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
                     "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N] | "
@@ -733,6 +747,10 @@ int main(int argc, char **argv) try {
                     "[--lower-bound N] [--upper-bound N] [--min-size N] "
                     "[--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
+        }
+        if (key == "--reconstruct") {
+            reconstruct = true;
+            continue;
         }
         if (key == "--track") {
             track = true;
@@ -799,6 +817,8 @@ int main(int argc, char **argv) try {
             refine_steps = value == "0" ? 0 : number(value);
         else if (key == "--tokens")
             tokens = number(value);
+        else if (key == "--window")
+            window = number(value);
         else if (key == "--input-size")
             input_size = number(value);
         else if (key == "--lower-bound")
@@ -840,6 +860,9 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
     imaging_request *req = nullptr;
     Image img{}, next{};
+    if (window && !reconstruct) throw invalid_argument("--window requires --reconstruct");
+    if (reconstruct && (!imaging_model_supports(m, "video.reconstruct") || input.empty() || track))
+        throw invalid_argument("--reconstruct requires DA3 Small video and -i VIDEO");
     bool inpaint = !flow_path.empty();
     if (inpaint && (!imaging_model_supports(m, "video.inpaint") || input.empty() || mask_path.empty() || track ||
                     !fs::is_directory(mask_path) || crop_padding >= 0))
@@ -881,7 +904,10 @@ int main(int argc, char **argv) try {
             interpolate_video(session, input, output, cuts);
         return 0;
     }
-    if (inpaint) {
+    if (reconstruct) {
+        auto frames = decode_frames(input, img);
+        check(imaging_request_create_for_frames("video.reconstruct", &frames, 1, &req));
+    } else if (inpaint) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.inpaint", &frames, 1, &req));
     } else if (interpolate || flow) {
@@ -929,6 +955,7 @@ int main(int argc, char **argv) try {
         check(imaging_request_create_for_task(task, &rgb, &req));
     }
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+    if (window) check(imaging_request_set_int(req, "window", window));
     if (!input.empty() && text) check(imaging_request_set_text(req, text->data(), text->size()));
     if (imaging_model_supports(m, "image.segment") && !text && !has_box && points.empty())
         throw invalid_argument("expected a point, box or text prompt");
@@ -1033,7 +1060,7 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (inpaint || arch == "videomae-base-kinetics" || arch == "cotracker3-offline" ||
+        if (reconstruct || inpaint || arch == "videomae-base-kinetics" || arch == "cotracker3-offline" ||
             arch == "video-depth-anything-small" || arch == "metric-video-depth-anything-small" ||
             (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);

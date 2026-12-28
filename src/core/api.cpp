@@ -52,16 +52,17 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {
-    "image.estimate",     "image.upscale",  "image.matte",       "image.segment", "image.inpaint", "image.embed",
-    "text.embed",         "image.denoise",  "image.deblur",      "image.lineart", "image.detect",  "video.detect_shots",
-    "video.interpolate",  "video.segment",  "video.estimate",    "video.flow",    "video.inpaint", "video.embed",
-    "video.track_points", "video.classify", "image.detect_face", "image.colorize"};
+constexpr const char *task_names[] = {"image.estimate",    "image.upscale",  "image.matte",        "image.segment",
+                                      "image.inpaint",     "image.embed",    "text.embed",         "image.denoise",
+                                      "image.deblur",      "image.lineart",  "image.detect",       "video.detect_shots",
+                                      "video.interpolate", "video.segment",  "video.estimate",     "video.flow",
+                                      "video.inpaint",     "video.embed",    "video.track_points", "video.classify",
+                                      "image.detect_face", "image.colorize", "video.reconstruct"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
     for (size_t i = 0; i < std::size(task_names); ++i)
-        if (!std::strcmp(task, task_names[i])) return supports_task(m->family, Task(i), m->sam_video);
+        if (!std::strcmp(task, task_names[i])) return supports_task(m->family, Task(i), m->sam_video, m->reconstruct);
     return 0;
 }
 
@@ -167,7 +168,15 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 m.family = Family::MoGe;
                 moge::build(m, 28, 28, 2, 2);
                 if (arch == "moge-3-vitl") moge::validate_refiner(m);
-            } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base") {
+            } else if (arch == "depth-anything-3-small" || arch == "depth-anything-3-base" ||
+                       arch == "depth-anything-3-small-video") {
+                m.reconstruct = arch == "depth-anything-3-small-video";
+                if (m.reconstruct) {
+                    m.matrix("cam_dec.fc_t.weight", 768, 3);
+                    m.tensor("cam_dec.fc_t.bias", 3);
+                    m.matrix("cam_dec.fc_qvec.weight", 768, 4);
+                    m.tensor("cam_dec.fc_qvec.bias", 4);
+                }
                 m.family = Family::DepthAnything3;
                 depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
             } else if (arch == "yunet") {
@@ -384,12 +393,13 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool flow = task && !std::strcmp(task, "video.flow");
         bool pair = flow || (task && !std::strcmp(task, "video.interpolate"));
         bool segment = task && !std::strcmp(task, "video.segment");
+        bool reconstruct = task && !std::strcmp(task, "video.reconstruct");
         bool depth = task && !std::strcmp(task, "video.estimate");
         bool inpaint = task && !std::strcmp(task, "video.inpaint");
         bool embed = task && !std::strcmp(task, "video.embed");
         bool points = task && !std::strcmp(task, "video.track_points");
         bool classify = task && !std::strcmp(task, "video.classify");
-        bool native = classify || points || embed || pair || segment || depth || inpaint;
+        bool native = reconstruct || classify || points || embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -412,15 +422,16 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = classify  ? Task::VideoClassify
-                       : points  ? Task::TrackPoints
-                       : embed   ? Task::VideoEmbed
-                       : inpaint ? Task::VideoInpaint
-                       : flow    ? Task::Flow
-                       : depth   ? Task::VideoEstimate
-                       : segment ? Task::VideoSegment
-                       : pair    ? Task::Interpolate
-                                 : Task::DetectShots;
+        request.task = reconstruct ? Task::Reconstruct
+                       : classify  ? Task::VideoClassify
+                       : points    ? Task::TrackPoints
+                       : embed     ? Task::VideoEmbed
+                       : inpaint   ? Task::VideoInpaint
+                       : flow      ? Task::Flow
+                       : depth     ? Task::VideoEstimate
+                       : segment   ? Task::VideoSegment
+                       : pair      ? Task::Interpolate
+                                   : Task::DetectShots;
         if (native) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
         request.chunks.assign(chunks, chunks + count);
     });
@@ -442,7 +453,7 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
             Task(index) == Task::VideoClassify || Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed ||
             Task(index) == Task::VideoInpaint || Task(index) == Task::VideoEstimate ||
-            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::Reconstruct || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -503,6 +514,16 @@ imaging_status imaging_request_set_int(imaging_request *request, const char *key
         if (value < 0 || value > 16384)
             return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected crop_padding from 0 to 16384");
         request->crop_padding = value;
+        return IMAGING_OK;
+    }
+    if (request && request->task == Task::Reconstruct && key) {
+        if (!std::strcmp(key, "window") && value >= 2 && value <= 4)
+            request->window = value;
+        else if (!std::strcmp(key, "input_size") && value >= 14 && value <= 504 && value % 14 == 0)
+            request->input_size = value;
+        else
+            return fail(IMAGING_ERR_INVALID_ARGUMENT,
+                        "video.reconstruct requires window 2-4 or input_size 14-504 in multiples of 14");
         return IMAGING_OK;
     }
     if (request && request->task == Task::VideoEstimate && key && !std::strcmp(key, "input_size")) {
@@ -675,7 +696,7 @@ constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsic
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
     if (r->family == Family::RAFT) return 2;
-    if (r->family == Family::VideoDepthAnything) return r->depth_names.size();
+    if (!r->depth_names.empty()) return r->depth_names.size();
     if (r->family == Family::SAM3) return 1 + r->mask_names.size();
     if (task_for(r->family) == Task::Matte) return 2;
     if (r->family == Family::DepthAnything3) return std::size(da3_names);
@@ -683,7 +704,7 @@ size_t imaging_result_count(const imaging_result *r) {
 }
 const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (index >= imaging_result_count(r)) return nullptr;
-    if (r->family == Family::VideoDepthAnything) return r->depth_names[index].c_str();
+    if (!r->depth_names.empty()) return r->depth_names[index].c_str();
     if (r->family == Family::CoTracker3) return "point_tracks";
     if (r->family == Family::RAFT) return index ? "flow_y" : "flow_x";
     if (r->frame_count) return "frames";
@@ -716,12 +737,32 @@ static size_t depth_index(const imaging_result *r, const char *name) {
     return r->depth_names.size();
 }
 
+static size_t reconstruction_index(const imaging_result *r, const char *name) {
+    auto suffix = std::strchr(name, '_');
+    size_t frame;
+    if (suffix && std::from_chars(suffix + 1, name + std::strlen(name), frame).ec == std::errc{} &&
+        frame < r->cameras.size()) {
+        for (size_t i = frame * 4; i < frame * 4 + 4; ++i)
+            if (r->depth_names[i] == name) return i;
+    }
+    return r->depth_names.size();
+}
+
 imaging_status imaging_result_info(const imaging_result *r, const char *name, imaging_output_info *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or info");
     if (r->family == Family::VideoDepthAnything) {
         if (depth_index(r, name) == r->depth_names.size())
             return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown depth frame");
         *out = {IMAGING_F32_MAP, r->width, r->height, 1};
+        return IMAGING_OK;
+    }
+    if (!r->cameras.empty()) {
+        auto i = reconstruction_index(r, name);
+        if (i == r->depth_names.size()) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown reconstruction output");
+        if (i % 4 < 2)
+            *out = {IMAGING_F32_MAP, r->width, r->height, i % 4 ? 3 : 1};
+        else
+            *out = {IMAGING_F32_MATRIX, i % 4 == 2 ? 3 : 4, 3, 1};
         return IMAGING_OK;
     }
     for (size_t i = 0; i < imaging_result_count(r); ++i) {
@@ -759,7 +800,12 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
 
 imaging_status imaging_result_get_map(const imaging_result *r, const char *name, imaging_map *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or map");
-    if (r->family == Family::VideoDepthAnything) {
+    if (!r->cameras.empty()) {
+        auto i = reconstruction_index(r, name);
+        if (i == r->depth_names.size() || i % 4 >= 2) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown map");
+        size_t offset = i / 4 * r->width * r->height;
+        *out = {i % 4 ? r->points.data() + 3 * offset : r->depth.data() + offset, r->width, r->height, i % 4 ? 3 : 1};
+    } else if (r->family == Family::VideoDepthAnything) {
         auto i = depth_index(r, name);
         if (i == r->depth_names.size()) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown depth frame");
         *out = {r->depth.data() + i * r->width * r->height, r->width, r->height, 1};
@@ -857,6 +903,13 @@ imaging_status imaging_result_get_image(const imaging_result *r, const char *nam
 }
 imaging_status imaging_result_get_matrix(const imaging_result *r, const char *name, imaging_matrix *out) {
     if (!r || !name || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result, name or matrix");
+    if (!r->cameras.empty()) {
+        auto i = reconstruction_index(r, name);
+        if (i == r->depth_names.size() || i % 4 < 2) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");
+        auto &camera = r->cameras[i / 4];
+        *out = {i % 4 == 2 ? camera.k.data() : camera.extrinsics.data(), 3, i % 4 == 2 ? 3 : 4};
+        return IMAGING_OK;
+    }
     if (r->points.empty() || std::strcmp(name, "intrinsics")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");
     *out = {r->intrinsics.data(), 3, 3};
     return IMAGING_OK;

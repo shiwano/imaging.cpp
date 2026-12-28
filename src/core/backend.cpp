@@ -49,7 +49,9 @@ void configure_backend(imaging_session &s) {
 }
 
 void imaging_session::prepare(int width, int height, int cols, int rows, decltype(&ggml_backend_supports_op) supports) {
-    if (plan && plan->width == width && plan->height == height && plan->w == cols && plan->h == rows) return;
+    if (plan && !plan->reconstruction_views && plan->width == width && plan->height == height && plan->w == cols &&
+        plan->h == rows)
+        return;
 
     const Weights &weights = device_model ? *device_model : static_cast<const Weights &>(*model);
     std::unique_ptr<Graph> next;
@@ -190,7 +192,7 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 }
 
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
-    if (!supports_task(model->family, request.task, model->sam_video))
+    if (!supports_task(model->family, request.task, model->sam_video, model->reconstruct))
         throw std::invalid_argument("task incompatible with model");
     if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
     if (request.task == Task::VideoInpaint) return video_inpaint::run(*this, request, result);
@@ -293,6 +295,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         rows = (int(std::nearbyint(result.height * scale)) + 7) / 14;
     }
     if (!cols || !rows || int64_t(cols) * rows > 4096) throw std::invalid_argument("unsupported token grid");
+    if (request.task == Task::Reconstruct) return depth_anything3::reconstruct(*this, request, result, cols, rows);
     prepare(result.width, result.height, cols, rows);
     if (v3) return moge::run(*this, request, result, request.refine_steps < 0 ? 3 : request.refine_steps);
     compute(request, request.image, result);

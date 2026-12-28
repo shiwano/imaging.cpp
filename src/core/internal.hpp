@@ -61,7 +61,8 @@ enum class Task {
     TrackPoints,
     VideoClassify,
     DetectFace,
-    Colorize
+    Colorize,
+    Reconstruct
 };
 
 inline Task task_for(Family family) {
@@ -87,7 +88,8 @@ inline Task task_for(Family family) {
     return Task::Estimate;
 }
 
-inline bool supports_task(Family family, Task task, bool sam_video) {
+inline bool supports_task(Family family, Task task, bool sam_video, bool reconstruct) {
+    if (task == Task::Reconstruct) return reconstruct;
     if (task == Task::VideoInpaint) return family == Family::LaMa || family == Family::FGT;
     if (task == Task::VideoSegment) return sam_video;
     if (task == Task::TextEmbed) return family == Family::SigLIP || family == Family::VideoPrism;
@@ -125,7 +127,7 @@ struct imaging_model : Weights {
     Family family;
     std::string architecture;
     std::vector<std::string> class_labels;
-    bool sam_video = false;
+    bool sam_video = false, reconstruct = false;
     std::shared_ptr<sam3::Tokenizer> tokenizer;
     std::shared_ptr<videoprism::Tokenizer> videoprism;
     std::shared_ptr<siglip::Config> siglip;
@@ -173,6 +175,7 @@ struct imaging_request {
     float score_threshold = 0.5f;
     bool indexed_masks = false;
     int grounding_batch = 1, memory_history = 7, pointer_history = 16;
+    int window = 4;
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
@@ -203,6 +206,11 @@ struct imaging_result {
     std::vector<float> flow, depth, confidence, normal, points, point_tracks, embedding, probabilities;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
+    struct Camera {
+        std::array<float, 9> k;
+        std::array<float, 12> extrinsics;
+    };
+    std::vector<Camera> cameras;
     Family family = Family::MoGe;
     imaging_depth_kind depth_kind = IMAGING_DEPTH_RELATIVE_Z;
 };
@@ -215,6 +223,7 @@ struct Graph {
     ggml_context *c = context.get();
     ggml_cgraph *graph = ggml_new_graph_custom(c, nodes, false);
     const int width, height, w, h;
+    int reconstruction_views = 0;
     Graph(const Weights &m, int width, int height, int cols, int rows)
         : model(m), width(width), height(height), w(cols), h(rows) {}
     virtual ~Graph() = default;
@@ -366,6 +375,7 @@ void refine(imaging_session &, const imaging_request &, imaging_result &, int st
 void project(imaging_result &result, float scale);
 }
 namespace depth_anything3 {
+void reconstruct(imaging_session &, const imaging_request &, imaging_result &, int cols, int rows);
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int cols, int rows, bool base);
 }
 void imaging_log_message(const char *text);

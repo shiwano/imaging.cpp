@@ -22,6 +22,7 @@ cases = {
     "transnetv2": hf / "shiwano/transnetv2-gguf",
     "moge-2-vitl-normal": hf / "microsoft/moge-2-vitl-normal",
     "moge-3-vitl": hf / "microsoft/moge-3-vitl",
+    "depth-anything-3-small-video": hf / "shiwano/depth-anything-gguf",
     "depth-anything-3-small": hf / "shiwano/depth-anything-gguf",
     "depth-anything-3-base": hf / "shiwano/depth-anything-gguf",
     "birefnet-lite": hf / "ZhengPeng7/BiRefNet_lite",
@@ -142,6 +143,7 @@ def main():
                 if video:
                     command += ["--track", "--point", "230,250"]
                 if name in (
+                    "depth-anything-3-small-video",
                     "video-depth-anything-small",
                     "metric-video-depth-anything-small",
                     "fgt-lafc",
@@ -170,7 +172,9 @@ def main():
                         check=True,
                     )
                     command[command.index("-i") + 1] = clip
-                    if name == "cotracker3-offline":
+                    if name == "depth-anything-3-small-video":
+                        command += ["--reconstruct", "--input-size", "196"]
+                    elif name == "cotracker3-offline":
                         command += ["--point", "80,56", "--point", "15,21"]
                     elif name == "fgt-lafc":
                         from PIL import Image, ImageDraw

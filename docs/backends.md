@@ -184,6 +184,41 @@ The benchmark used the upstream 100-frame `water_bottle_drumming.mp4` at 512 × 
 
 The recommended F16 GGUF is 480.2 MiB versus 951.5 MiB for F32. It retained video cosine similarity above 0.99999 and reduced median latency on both backends.
 
+## video.reconstruct
+
+[Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction), WSL2, 10 threads, CPU fallback off. Timings exclude decoding and file I/O. First output is the full first run. FPS uses the median of three further runs. Peak RSS covers the CLI process. Device peak is total GPU memory in use, including concurrent workloads. ROCm, Vulkan and Metal are untested.
+
+Five identical 161 × 113 frames from `02_Office.jpg`, `input_size=196`, window 4, F32 / F16.
+
+| Backend           |    First ms |   Median ms |           FPS |  Weights MiB | Workspace MiB |    Peak RSS KiB | Device peak MiB |
+| ----------------- | ----------: | ----------: | ------------: | -----------: | ------------: | --------------: | --------------: |
+| Ryzen AI MAX+ 395 | 1822 / 2396 | 1829 / 2372 |   2.73 / 2.11 | 100.0 / 51.2 |   41.6 / 26.5 | 161640 / 127308 |               — |
+| RTX 5090 CUDA     | 7055 / 8205 |     50 / 53 | 99.11 / 93.88 |  99.9 / 51.1 |   41.6 / 26.5 | 745124 / 775016 |   28477 / 28417 |
+
+The [seven-frame test](testing.md#depth-anything-3) moves a pinhole camera parallel to a plane textured with `02_Office.jpg` at unit Z, with 196 px focal length and 196 × 140 crops. Reprojection is mean adjacent-frame pixel error on shared pixels. ATE is camera-center RMSE after Sim(3) alignment. RPE is adjacent relative translation RMSE with the fitted scale and relative rotation RMSE in degrees. Drift is the aligned end-to-end displacement error. Translation errors use plane-distance units. Results are specific to this synthetic trajectory.
+
+| F16 backend | Window | Reprojection px |    ATE |    RPE | RPE ° |  Drift | First ms |   FPS | Workspace MiB | Peak RSS KiB | Device peak MiB |
+| ----------- | -----: | --------------: | -----: | -----: | ----: | -----: | -------: | ----: | ------------: | -----------: | --------------: |
+| CPU         |      2 |           5.465 | 0.0292 | 0.0544 |  1.29 | 0.0279 |     4683 |  1.50 |          22.3 |       119792 |               — |
+| CPU         |      3 |           3.663 | 0.0411 | 0.0570 |  1.38 | 0.0848 |     3629 |  2.00 |          24.3 |       122472 |               — |
+| CPU         |      4 |           3.055 | 0.0300 | 0.0454 |  1.00 | 0.0668 |     3274 |  2.20 |          26.5 |       124796 |               — |
+| CUDA        |      2 |           5.468 | 0.0295 | 0.0545 |  1.29 | 0.0283 |     9437 | 63.69 |          22.3 |       750396 |           29072 |
+| CUDA        |      3 |           3.676 | 0.0411 | 0.0570 |  1.38 | 0.0846 |     8811 | 83.94 |          24.3 |       750772 |           30230 |
+| CUDA        |      4 |           3.052 | 0.0300 | 0.0454 |  0.99 | 0.0667 |     8291 | 86.22 |          26.5 |       774956 |           28419 |
+
+Maximum errors across window sizes against PyTorch F32, with mean absolute relative error for depth and maximum absolute element error for each matrix.
+
+| Backend | Precision |   Depth | Extrinsics | Intrinsics / width |
+| ------- | --------- | ------: | ---------: | -----------------: |
+| CPU     | F32       | 3.47e-7 |    1.02e-6 |            3.90e-7 |
+| CPU     | F16       | 2.03e-4 |    3.77e-4 |            2.18e-4 |
+| CUDA    | F32       | 1.96e-4 |    1.85e-4 |            2.64e-4 |
+| CUDA    | F16       | 5.43e-4 |    9.80e-4 |            6.61e-4 |
+
+F32 is recommended for Small video. It had lower errors against PyTorch and lower median latency on both tested backends. F16 reduces the GGUF from 99.9 to 51.1 MiB and workspace from 41.6 to 26.5 MiB in the five-frame benchmark.
+
+The first five 1024 × 576 frames of the upstream `robot_unitree.mp4` at the default 504 and window 4 used 252.3 MiB of CUDA workspace with F16. Across both windows, mean absolute relative depth error against PyTorch stayed below 0.026% and maximum absolute extrinsic element error below 0.00059.
+
 ## video.estimate
 
 [Video Depth Anything Small](models/video_depth_anything.md) uses DINOv2 ViT-S/14 blocks 2, 5, 8 and 11 with interpolated positions. The DPT head applies two eight-head temporal attention layers at each of four stages. Windows contain 32 frames at stride 22. The next window reuses positions 0, 12 and 24–31. For relative depth the first two determine an affine least-squares depth alignment. Metric Small keeps scale 1 and shift 0. The other eight blend linearly from the previous window to the current one. Padding repeats the last frame.
