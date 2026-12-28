@@ -8,6 +8,7 @@ namespace {
 struct DWPose : Graph {
     ggml_tensor *input, *sim_x, *sim_y;
     double cx, cy, scale;
+    const bool is_rtmw;
 
     ggml_tensor *pointwise(ggml_tensor *x, const std::string &name, int channels) {
         return ggml_silu(c, imaging::conv1x1(c, model, x, name, channels));
@@ -33,6 +34,10 @@ struct DWPose : Graph {
         x = conv(x, name + ".0", 2 * dim, 2);
         if (i == 4) x = pyramid(x);
         name += i == 4 ? ".2." : ".1.";
+        return csp(x, name, dim, blocks, i != 4, true);
+    }
+
+    ggml_tensor *csp(ggml_tensor *x, const std::string &name, int dim, int blocks, bool residual, bool attention) {
         auto y = pointwise(x, name + "main_conv", dim);
         for (int j = 0; j < blocks; ++j) {
             auto block = name + "blocks." + std::to_string(j);
@@ -42,24 +47,61 @@ struct DWPose : Graph {
             z = ggml_conv_2d_dw_direct(c, kernel, imaging::planar(c, z), 1, 1, 2, 2, 1, 1);
             z = ggml_silu(c, ggml_add(c, imaging::interleaved(c, z), model.tensor(dw + ".bias", dim)));
             z = pointwise(z, block + ".conv2.pointwise_conv", dim);
-            y = i == 4 ? z : ggml_add(c, y, z);
+            y = residual ? ggml_add(c, y, z) : z;
         }
         y = ggml_concat(c, y, pointwise(x, name + "short_conv", dim), 0);
-        auto spatial = ggml_cont(c, ggml_transpose(c, imaging::rows(c, y)));
-        auto avg = ggml_reshape_1d(c, ggml_mean(c, spatial), 2 * dim);
-        auto gate = ggml_hardsigmoid(c, imaging::conv1x1(c, model, avg, name + "attention.fc", 2 * dim));
-        return pointwise(ggml_mul(c, y, gate), name + "final_conv", 2 * dim);
+        if (attention) {
+            auto spatial = ggml_cont(c, ggml_transpose(c, imaging::rows(c, y)));
+            auto avg = ggml_reshape_1d(c, ggml_mean(c, spatial), 2 * dim);
+            auto gate = ggml_hardsigmoid(c, imaging::conv1x1(c, model, avg, name + "attention.fc", 2 * dim));
+            y = ggml_mul(c, y, gate);
+        }
+        return pointwise(y, name + "final_conv", 2 * dim);
+    }
+
+    ggml_tensor *rtmw_features(ggml_tensor *low, ggml_tensor *mid, ggml_tensor *high) {
+        auto top_down = [&](ggml_tensor *x, ggml_tensor *skip, const std::string &index) {
+            auto up = ggml_upscale(c, imaging::planar(c, x), 2, GGML_SCALE_MODE_NEAREST);
+            auto joined = ggml_concat(c, imaging::interleaved(c, up), skip, 0);
+            return csp(joined, "neck.top_down_blocks." + index + ".", x->ne[0] / 2, 2, false, false);
+        };
+        auto bottom_up = [&](ggml_tensor *x, ggml_tensor *skip, const std::string &index) {
+            auto down = conv(x, "neck.downsamples." + index, x->ne[0], 2);
+            auto joined = ggml_concat(c, down, skip, 0);
+            return csp(joined, "neck.bottom_up_blocks." + index + ".", x->ne[0], 2, false, false);
+        };
+        high = pointwise(high, "neck.reduce_layers.0", 512);
+        mid = pointwise(top_down(high, mid, "0"), "neck.reduce_layers.1", 256);
+        low = top_down(mid, low, "1");
+        mid = bottom_up(low, mid, "0");
+        high = bottom_up(mid, high, "1");
+
+        auto project = [&](ggml_tensor *x, const char *layer, const char *norm, const char *weight) {
+            auto y = imaging::conv2d(c, model, imaging::planar(c, x), layer, 133, {7, 1, 3}, true);
+            int n = x->ne[1] * x->ne[2];
+            y = ggml_reshape_2d(c, imaging::planar(c, ggml_relu(c, y)), n, 133);
+            return ggml_mul_mat(c, model.matrix(weight, n, 128), normalize(y, norm));
+        };
+        auto top = project(high, "head.final_layer", "head.mlp.0.g", "head.mlp.1.weight");
+        auto up = imaging::planar(c, imaging::pixel_shuffle_2x(c, high));
+        auto dec = ggml_relu(c, imaging::conv2d(c, model, up, "head.conv_dec", 256, {7, 1, 3}, true));
+        auto bottom = project(ggml_concat(c, dec, mid, 0), "head.final_layer2", "head.mlp2.0.g", "head.mlp2.1.weight");
+        return ggml_concat(c, top, bottom, 0);
     }
 
     ggml_tensor *normalize(ggml_tensor *x, const char *name) {
         auto rms = ggml_sqrt(c, ggml_mean(c, ggml_sqr(c, x)));
-        return ggml_mul(c, ggml_div(c, x, ggml_clamp(c, rms, 1e-5f, 1e30f)), model.tensor(name, 1));
+        auto denom = is_rtmw ? ggml_scale_bias(c, rms, 1.f, 1e-5f) : ggml_clamp(c, rms, 1e-5f, 1e30f);
+        return ggml_mul(c, ggml_div(c, x, denom), model.tensor(name, 1));
     }
 
-    ggml_tensor *head(ggml_tensor *x) {
+    ggml_tensor *dwpose_features(ggml_tensor *x) {
         x = imaging::conv2d(c, model, imaging::planar(c, x), "head.final_layer", 133, {7, 1, 3}, true);
         x = ggml_reshape_2d(c, imaging::planar(c, x), 108, 133);
-        x = ggml_mul_mat(c, model.matrix("head.mlp.1.weight", 108, 256), normalize(x, "head.mlp.0.g"));
+        return ggml_mul_mat(c, model.matrix("head.mlp.1.weight", 108, 256), normalize(x, "head.mlp.0.g"));
+    }
+
+    ggml_tensor *gau(ggml_tensor *x) {
         auto uv = ggml_mul_mat(c, model.matrix("head.gau.uv.weight", 256, 1152), normalize(x, "head.gau.ln.g"));
         uv = ggml_silu(c, uv);
         auto slice = [&](int offset, int n) {
@@ -81,14 +123,16 @@ struct DWPose : Graph {
         return ggml_add(c, y, ggml_mul(c, x, model.tensor("head.gau.res_scale.scale", 256)));
     }
 
-    DWPose(const Weights &m, int width, int height) : Graph(m, width, height, 0, 0) {
+    DWPose(const Weights &m, int width, int height, bool rtmw) : Graph(m, width, height, 0, 0), is_rtmw(rtmw) {
         input = ggml_new_tensor_3d(c, GGML_TYPE_F32, 288, 384, 3);
         ggml_set_input(input);
         auto x = ggml_silu(c, imaging::conv3x3(c, m, input, "backbone.stem.0", 32, 2));
         x = conv(x, "backbone.stem.1", 32);
         x = conv(x, "backbone.stem.2", 64);
-        for (int i = 1; i <= 4; ++i) x = stage(x, i, i == 1 || i == 4 ? 3 : 6);
-        x = head(x);
+        auto low = stage(stage(x, 1, 3), 2, 6);
+        auto mid = stage(low, 3, 6);
+        auto high = stage(mid, 4, 3);
+        x = gau(rtmw ? rtmw_features(low, mid, high) : dwpose_features(high));
         sim_x = ggml_mul_mat(c, m.matrix("head.cls_x.weight", 256, 576), x);
         sim_y = ggml_mul_mat(c, m.matrix("head.cls_y.weight", 256, 768), x);
         for (auto t : {sim_x, sim_y}) {
@@ -110,7 +154,8 @@ struct DWPose : Graph {
             int fy = (int(std::nearbyint((cy + (y - 192) * scale) * 1024)) + 16) >> 5;
             int iy = fy >> 5, dy = fy & 31;
             for (int x = 0; x < 288; ++x) {
-                int fx = (int(std::nearbyint((cx - 144 * scale) * 1024)) + int(std::nearbyint(x * scale * 1024)) + 16) >> 5;
+                int fx =
+                    (int(std::nearbyint((cx - 144 * scale) * 1024)) + int(std::nearbyint(x * scale * 1024)) + 16) >> 5;
                 int ix = fx >> 5, dx = fx & 31;
                 for (int k = 0; k < 3; ++k) {
                     auto sample = [&](int a, int b) {
@@ -145,14 +190,14 @@ struct DWPose : Graph {
             float score = std::min(x[i].second, y[i].second);
             result.poses.push_back(cx + ((score > 0 ? x[i].first : -1) * .5 - 144) * scale);
             result.poses.push_back(cy + ((score > 0 ? y[i].first : -1) * .5 - 192) * scale);
-            result.poses.push_back(score);
+            result.poses.push_back(is_rtmw ? std::clamp(score / 8.f, 0.f, 1.f) : score);
         }
     }
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height) {
-    return std::make_unique<DWPose>(model, width, height);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, bool rtmw) {
+    return std::make_unique<DWPose>(model, width, height, rtmw);
 }
 
 void run(imaging_session &session, const imaging_request &request, imaging_result &result) {

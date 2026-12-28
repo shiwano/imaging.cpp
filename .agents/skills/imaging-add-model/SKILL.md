@@ -39,9 +39,11 @@ Follow the [build guide](../../../docs/building.md) and [testing guide](../../..
 
 ## Choose the recommended GGUF
 
-Choose per checkpoint. Compare F32 and F16 file sizes, reference errors, latency, and workspace at representative input sizes. Prefer F32 when the extra download and memory are small or the accuracy gain justifies the cost. Prefer F16 when it materially reduces download size, memory, or latency and meets the accuracy targets. Report the choice and measured trade-offs.
+Default to F32 per checkpoint. Compare reference errors, median latency on CPU and CUDA, file size, session weights and workspace at representative input sizes. Report absolute savings in MiB or GiB. Repeat noisy benchmarks before using a speed difference to choose the default.
 
-Use the recommended file for distribution, the model card, and the model guide's download and CLI examples. When ggen integration is in scope, match its default file, URL, and SHA-256 to that GGUF.
+Keep F32 when results are close or mixed, especially for models of a few hundred MiB that run as fast or faster in F32. Halving the file size alone is insufficient. Recommend F16 only when it meets accuracy targets and a measured speedup, a substantial absolute download saving or a target device's memory limit outweighs the trade-offs. Record the deciding measurements in `docs/backends.md`.
+
+Choose distribution files separately. Preserve other validated variants when changing the recommendation. List each distributed file, size and SHA-256 on the model card. Mark the recommendation and use it in CLI examples. When ggen integration is in scope, match its default file, URL and SHA-256 to that GGUF.
 
 ## Update documentation
 

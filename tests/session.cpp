@@ -745,6 +745,8 @@ int main(int argc, char **argv) {
         imaging_map first, both;
         CHECK(imaging_result_get_map(a, "poses", &first) == IMAGING_OK);
         CHECK(first.width == 133 && first.height == 1 && first.channels == 3);
+        if (!std::strcmp(imaging_model_architecture(model), "rtmw-l-384"))
+            for (int i = 2; i < 399; i += 3) CHECK(first.data[i] >= 0 && first.data[i] <= 1);
         std::vector<float> saved(first.data, first.data + 399);
         CHECK(imaging_request_add_pose_box(req, 1, 2, 12, 13) == IMAGING_OK);
         CHECK(imaging_request_add_pose_box(req, 0, 0, 23, 17) == IMAGING_OK);

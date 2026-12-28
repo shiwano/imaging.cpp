@@ -73,7 +73,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
         next = transnetv2::build(weights);
         break;
     case Family::DWPose:
-        next = dwpose::build(weights, width, height);
+        next = dwpose::build(weights, width, height, model->architecture == "rtmw-l-384");
         break;
     case Family::YuNet:
         next = yunet::build(weights, width, height);

@@ -603,14 +603,32 @@ The line art stayed nearly monochrome (mean Lab chroma 0.22 on CUDA F16, compare
 
 Recommended GGUF is F16 (105.3 MiB, F32 209.9 MiB). It halves the weight size and keeps mean ΔE76 below 0.06 on these inputs. F32 was faster on both backends. ROCm, Vulkan and Metal were untested.
 
+### RTMW-L
+
+Linux (WSL2), 10 threads, CPU fallback off. One full-image box on the same 280 × 158 JPEG as [DWPose-L](#dwpose-l). Median of three CPU or 30 CUDA runs after one warm-up, including rendering. Values are F32 / F16. RSS covers the CLI process and device peak covers the entire GPU.
+
+| Backend               |       Median (ms) | Session weights (bytes) |   Workspace (bytes) |  Peak RSS (KiB) | Device peak (MiB) |
+| --------------------- | ----------------: | ----------------------: | ------------------: | --------------: | ----------------: |
+| Ryzen AI MAX+ 395 CPU | 1127.48 / 1495.24 |   229379472 / 114808656 | 68307712 / 35793664 | 301552 / 221408 |                 — |
+| RTX 5090 CUDA         |      9.35 / 10.24 |   229285376 / 114714624 | 68307712 / 35793664 | 849260 / 744448 |       1278 / 1189 |
+
+The [PyTorch comparison](testing.md#rtmw-l) used OpenCV 4.12, the full frame and the box [56, 0, 224, 158]. All 266 reference scores exceeded 0.3.
+
+| Backend | Coordinate MAE (px) | Maximum coordinate error (px) | Maximum absolute score error |
+| ------- | ------------------: | ----------------------------: | ---------------------------: |
+| CPU     | 0.0000024 / 0.00457 |              0.000007 / 0.608 |        0.00000066 / 0.000745 |
+| CUDA    |   0.00845 / 0.00389 |                 0.608 / 0.608 |          0.002497 / 0.000814 |
+
+Recommended GGUF is F32 (218.7 MiB, F16 109.4 MiB). F32 was faster on both backends and had lower CPU coordinate error. F16 reduces workspace from 65.1 to 34.1 MiB. Both precisions passed `test-session` on CPU and CUDA. ROCm, Vulkan and Metal remain untested.
+
 ### DWPose-L
 
-Linux (WSL2), 10 threads, CPU fallback off. One full-image box on a 280 × 158 JPEG from SAM 2's `05_default_juggle.mp4`. Median of three CLI runs after one warm-up, including rendering. Values are F32 / F16. RSS covers the process and device peak covers the entire GPU.
+Linux (WSL2), 10 threads, CPU fallback off. One full-image box on a 280 × 158 JPEG from SAM 2's `05_default_juggle.mp4`. Median of three CPU or 30 CUDA runs after one warm-up, including rendering. Values are F32 / F16. RSS covers the process and device peak covers the entire GPU.
 
 | Backend               |     Median (ms) | Session weights (bytes) |   Workspace (bytes) |  Peak RSS (KiB) | Device peak (MiB) |
 | --------------------- | --------------: | ----------------------: | ------------------: | --------------: | ----------------: |
 | Ryzen AI MAX+ 395 CPU | 731.36 / 867.75 |    134428592 / 67290480 | 38928384 / 25823232 | 179788 / 132420 |                 — |
-| RTX 5090 CUDA         |    12.90 / 7.67 |    134365952 / 67227904 | 38928384 / 25823232 | 755584 / 697352 |       1093 / 1063 |
+| RTX 5090 CUDA         |     6.90 / 7.98 |    134365952 / 67227904 | 38928384 / 25823232 | 756724 / 708224 |       1160 / 1184 |
 
 The [PyTorch comparison](testing.md#dwpose-l) used OpenCV 4.12, the full frame and the box [56, 0, 224, 158]. All 266 reference scores exceeded 0.3.
 
@@ -619,7 +637,7 @@ The [PyTorch comparison](testing.md#dwpose-l) used OpenCV 4.12, the full frame a
 | CPU     | 0.0000024 / 0.00434 |              0.000007 / 0.608 |         0.0000011 / 0.001562 |
 | CUDA    |   0.01051 / 0.00960 |                 0.608 / 0.608 |          0.004110 / 0.001630 |
 
-Recommended GGUF is F16 (64.1 MiB, F32 128.2 MiB). It reduced CUDA latency and workspace on both backends. CPU F32 was faster. Both precisions passed `test-session` on CPU and CUDA. ROCm, Vulkan and Metal remain untested.
+Recommended GGUF is F32 (128.2 MiB, F16 64.1 MiB). F32 was faster on both backends and had lower CPU coordinate error. F16 reduces workspace from 37.1 to 24.6 MiB. Both precisions passed `test-session` on CPU and CUDA. ROCm, Vulkan and Metal remain untested.
 
 ### YuNet
 

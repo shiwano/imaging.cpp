@@ -357,7 +357,7 @@ namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
 namespace dwpose {
-std::unique_ptr<Graph> build(const Weights &model, int width, int height);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, bool rtmw);
 void run(imaging_session &, const imaging_request &, imaging_result &);
 void render(imaging_result &result, int parts, float threshold);
 }

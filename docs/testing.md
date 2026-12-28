@@ -50,6 +50,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
 | [DDColor Tiny](models/ddcolor.md) checkpoint and config           | `huggingface.co/piddnad/ddcolor_paper_tiny/`                                             |
 | DDColor GGUF                                                      | `huggingface.co/shiwano/ddcolor-gguf/`                                                   |
+| [RTMW-L](models/rtmw.md) checkpoint                               | `huggingface.co/akore/rtmw-l-384x288/`                                                   |
+| RTMW-L GGUF                                                       | `huggingface.co/shiwano/rtmw-gguf/`                                                      |
 | [DWPose-L](models/dwpose.md) checkpoint                           | `huggingface.co/yzd-v/DWPose/`                                                           |
 | DWPose-L GGUF                                                     | `huggingface.co/shiwano/dwpose-gguf/`                                                    |
 | [YuNet](models/yunet.md) ONNX                                     | `huggingface.co/opencv/face_detection_yunet/`                                            |
@@ -225,6 +227,15 @@ python tests/compare_ddcolor.py "tests/upstream/DDColor/assets/test_images/Audre
 ```
 
 The script converts each input to grayscale and compares the CLI with the upstream PyTorch `ColorizationPipeline`. Mean ΔE76 must be below 1 and the 99th percentile below 5. It reports mean absolute L* change from the input and mean a*b* distance from the reference within two pixels of Canny edges (thresholds 80 and 160). Inputs and outputs are saved under `tests/reference/ddcolor-*`.
+
+### RTMW-L
+
+Use [model.safetensors](https://huggingface.co/akore/rtmw-l-384x288/tree/b9c6ee33a186e3becb1ca8c2ed596bb22d14b1a4) and `rtmw-l-384-{f32,f16}.gguf`. Use the [DWPose comparison](#dwpose-l) with `--rtmw` for the RTMW neck, two-resolution head and normalized scores.
+
+```sh
+.venv/bin/python tests/compare_dwpose.py input.jpg --rtmw --backend cpu
+.venv/bin/python tests/compare_dwpose.py input.jpg --rtmw --backend cuda --f16
+```
 
 ### DWPose-L
 
