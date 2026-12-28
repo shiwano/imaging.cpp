@@ -74,6 +74,10 @@ Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3
 
 For [CoTracker3 offline](models/cotracker3.md), create a `video.track_points` request with `imaging_request_create_for_frames`. Keep the equally sized `IMAGING_FRAMES_RGB8` frames unchanged through the run. Add 1–256 first-frame points with `imaging_request_add_point(request, x, y, 1)`. Read `imaging_result_get_map(result, "point_tracks", &map)`. The `IMAGING_F32_MAP` has width = point count, height = frame count and three channels (x, y, visible). Index by `map.data + 3 * (frame * map.width + point)` in insertion order.
 
+For [VideoMAE](models/videomae.md), call `imaging_request_create_for_frames("video.classify", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Sampling starts at frame zero and continues across chunk boundaries. Read `imaging_result_get_vector(result, "class_probabilities", &data, &count)` for 400 float32 softmax probabilities indexed by class ID.
+
+`imaging_model_class_label(model, class_id)` returns the model-owned UTF-8 label until `imaging_model_free`. It returns NULL for a null model, a model without class labels or an out-of-range ID.
+
 For [VideoPrism-LvT-B](models/videoprism.md), call `imaging_request_create_for_frames("video.embed", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Read one unit vector per clip or text query with `imaging_result_get_vector(result, "embedding", &data, &count)`. Both tasks return 768 floats.
 
 For [Video Depth Anything](models/video_depth_anything.md), call `imaging_request_create_for_frames("video.estimate", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Set `input_size` with `imaging_request_set_int` if needed. For each zero-based frame index `i`, pass `imaging_result_name(result, i)` to `imaging_result_get_map`. Each map has one channel and remains valid until the result is freed. The depth kind is `IMAGING_DEPTH_RELATIVE_INVERSE`.
@@ -100,6 +104,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
 | `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                             | `point_tracks`                                    |
+| `video.classify`     | [VideoMAE Base Kinetics-400](models/videomae.md)                                       | `class_probabilities`                             |
 | `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                       |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
@@ -164,4 +169,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.6 is `0x010006`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.7 is `0x010007`) and `imaging_build_version()` for the build identifier.

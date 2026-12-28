@@ -14,10 +14,11 @@
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
-    CHECK(imaging_abi_version() == 0x10006);
+    CHECK(imaging_abi_version() == 0x10007);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2 && IMAGING_DEPTH_RELATIVE_INVERSE == 3);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
+    CHECK(!imaging_model_class_label(NULL, 0));
     CHECK(imaging_model_load(NULL, &m) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_model_load("missing.gguf", &m) == IMAGING_ERR_LOAD_FAILED);
     CHECK(!m && *imaging_last_error());
@@ -54,6 +55,11 @@ int main(void) {
     CHECK(imaging_request_add_point(req, 0, 0, 0) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_box(req, 0, 0, 2, 2) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
+    CHECK(imaging_request_create_for_frames("video.classify", &frames, 1, &req) == IMAGING_OK);
+    CHECK(imaging_request_add_point(req, 0, 0, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "input_size", 224) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_frames("video.classify", &frames, 0, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.embed", &frames, 1, &req) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "input_size", 518) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
@@ -91,6 +97,7 @@ int main(void) {
     invalid_chunk.size--;
     CHECK(imaging_request_create_for_frames("video.track_points", &invalid_chunk, 1, &req) ==
           IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("video.classify", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.embed", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.estimate", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_frames("video.segment", &invalid_chunk, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
@@ -124,6 +131,7 @@ int main(void) {
     CHECK(imaging_request_create_for_task("video.interpolate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.flow", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.track_points", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("video.classify", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.embed", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);

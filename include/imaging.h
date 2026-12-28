@@ -111,6 +111,7 @@ IMAGING_API const char *imaging_status_string(imaging_status status);
 IMAGING_API void imaging_log_set(imaging_log_callback callback, void *user_data);
 IMAGING_API int imaging_model_supports(const imaging_model *model, const char *task);
 IMAGING_API imaging_status imaging_model_load(const char *path, imaging_model **out);
+IMAGING_API const char *imaging_model_class_label(const imaging_model *model, size_t class_id);
 IMAGING_API const char *imaging_model_architecture(const imaging_model *model);
 IMAGING_API void imaging_model_free(imaging_model *model);
 IMAGING_API imaging_options *imaging_options_create(void);

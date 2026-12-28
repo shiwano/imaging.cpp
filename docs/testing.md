@@ -33,6 +33,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [CoTracker3 offline](models/cotracker3.md) checkpoint             | `huggingface.co/facebook/cotracker3/scaled_offline.pth`                                  |
 | CoTracker3 GGUF                                                   | `huggingface.co/shiwano/cotracker3-gguf/cotracker3-offline-{f32,f16}.gguf`               |
+| [VideoMAE Base Kinetics-400](models/videomae.md) checkpoint       | `huggingface.co/MCG-NJU/videomae-base-finetuned-kinetics/`                               |
+| VideoMAE GGUF                                                     | `huggingface.co/shiwano/videomae-gguf/videomae-base-kinetics-{f32,f16}.gguf`             |
 | [VideoPrism-LvT-B](models/videoprism.md) checkpoint and tokenizer | `huggingface.co/google/videoprism-lvt-base-f16r288/`                                     |
 | VideoPrism GGUF                                                   | `huggingface.co/shiwano/videoprism-gguf/videoprism-lvt-base-{f32,f16}.gguf`              |
 | [RAFT Small](models/raft.md) checkpoint                           | `huggingface.co/hr16/RAFT-v2/raft_small_C_T_V2-01064c6d.pth`                             |
@@ -321,6 +323,18 @@ python tests/compare_cotracker3.py --backend cuda --f16
 ```
 
 Generation saves a 25-frame occlusion clip, ten frames from `apple.mp4` at 321 × 193 and reference tracks under `tests/reference/cotracker3/`. In the first clip, the moving point passes behind an occluder. The second point stays on the background. The comparison requires exact initial points and visibility, mean EPE below 0.1 px and maximum EPE below 0.5 px after frame zero. The regression suite uses the saved reference when present.
+
+### VideoMAE Base Kinetics-400
+
+Keep `config.json` and `preprocessor_config.json` beside `model.safetensors` from the [checkpoint](models/videomae.md#convert-weights). Save [eating_spaghetti.mp4](https://huggingface.co/datasets/nielsr/video-demo/resolve/657fbe79a427948714ba0f45f454a494d346f75e/eating_spaghetti.mp4) under `tests/reference/videomae/`. The published results use Transformers 4.57.6.
+
+```sh
+OMP_NUM_THREADS=8 python tests/compare_videomae.py --generate
+python tests/compare_videomae.py --backend cpu
+python tests/compare_videomae.py --backend cuda --f16
+```
+
+Generation saves a second clip with 11 frames at 117 × 181 and PyTorch probabilities for both clips. The short clip samples frames 0, 4 and 8, then repeats frame 8. The comparison checks all 400 labels, probability sums, descending order, exact top-three IDs and maximum absolute probability error below 0.005. The regression suite uses the saved references when present. The benchmark uses the VideoPrism drumming clip.
 
 ### VideoPrism-LvT-B
 

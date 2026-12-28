@@ -88,6 +88,9 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     case Family::DINOv2:
         next = dinov2::build(weights, width, height);
         break;
+    case Family::VideoMAE:
+        next = videomae::build(weights, width, height);
+        break;
     case Family::VideoPrism:
         next = videoprism::build(weights, *model->videoprism, width, height);
         break;
@@ -211,7 +214,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::DetectShots) return transnetv2::run(*this, request, result);
     if (request.task == Task::Inpaint) return lama::run(*this, request, result);
     if (request.task == Task::Detect || request.task == Task::Segment || request.task == Task::Embed ||
-        request.task == Task::VideoEmbed || request.task == Task::TextEmbed) {
+        request.task == Task::VideoClassify || request.task == Task::VideoEmbed || request.task == Task::TextEmbed) {
         int prompts = 0;
         if (model->family == Family::SAM3) {
             if (request.text.empty() || !request.points.empty() || request.box[2])

@@ -204,7 +204,28 @@ void write_shots(const fs::path &path, const imaging_result *result, float thres
     file.close();
 }
 
-void save(const fs::path &dir, const Image &image, const imaging_result *result, float threshold) {
+void write_classes(const fs::path &path, const imaging_model *model, const imaging_result *result) {
+    const float *data;
+    size_t count;
+    check(imaging_result_get_vector(result, "class_probabilities", &data, &count));
+    vector<size_t> ids(count);
+    iota(ids.begin(), ids.end(), 0);
+    stable_sort(ids.begin(), ids.end(), [&](size_t a, size_t b) { return data[a] > data[b]; });
+    ofstream file(path);
+    file.exceptions(ios::badbit | ios::failbit);
+    file << setprecision(9) << "[";
+    for (auto id : ids) {
+        auto label = imaging_model_class_label(model, id);
+        if (!label) throw runtime_error("missing class label");
+        file << (id == ids.front() ? "" : ",") << "{\"class_id\":" << id << ",\"label\":" << quoted(label)
+             << ",\"score\":" << data[id] << "}";
+    }
+    file << "]\n";
+    file.close();
+}
+
+void save(const fs::path &dir, const Image &image, const imaging_model *model, const imaging_result *result,
+          float threshold) {
     fs::create_directories(dir);
     imaging_image mask_image{};
     auto mask = imaging_result_get_image(result, "mask", &mask_image) == IMAGING_OK ? mask_image.data : nullptr;
@@ -222,6 +243,10 @@ void save(const fs::path &dir, const Image &image, const imaging_result *result,
             write_npy(dir / (string(name) + ".npy"), map);
         }
         return;
+    }
+    if (first == "class_probabilities") {
+        require_new("classes.json");
+        return write_classes(dir / "classes.json", model, result);
     }
     if (first == "probabilities") {
         require_new("shots.json");
@@ -843,6 +868,9 @@ int main(int argc, char **argv) try {
         img = read_image(input, false);
         next = read_image(next_path, false);
         req = frame_pair(img, next, flow ? "video.flow" : "video.interpolate");
+    } else if (imaging_model_supports(m, "video.classify")) {
+        auto frames = decode_frames(input, img, 61);
+        check(imaging_request_create_for_frames("video.classify", &frames, 1, &req));
     } else if (!input.empty() && imaging_model_supports(m, "video.embed")) {
         auto frames = sample_clip(input, img);
         check(imaging_request_create_for_frames("video.embed", &frames, 1, &req));
@@ -975,7 +1003,7 @@ int main(int argc, char **argv) try {
                     write_png(path, img, frames.data + j * frames.frame_stride, PNG_FORMAT_RGB);
                 }
             } else
-                save(output, img, r, threshold.value_or(.5f));
+                save(output, img, m, r, threshold.value_or(.5f));
             break;
         }
     }
@@ -983,9 +1011,10 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (inpaint || arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
-            (!input.empty() && arch == "videoprism-lvt-base")) {
+        if (inpaint || arch == "videomae-base-kinetics" || arch == "cotracker3-offline" ||
+            arch == "video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
+            if (arch == "videomae-base-kinetics") count = (count + 3) / 4;
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";
         }
         cout << backend << " device=" << device << " " << img.w << "x" << img.h << " runs=" << benchmark

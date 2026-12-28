@@ -382,6 +382,44 @@ int main(int argc, char **argv) {
         imaging_result_free(b);
         return 0;
     }
+    if (imaging_model_supports(model, "video.classify")) {
+        CHECK(!std::strcmp(imaging_model_class_label(model, 116), "eating spaghetti"));
+        CHECK(!imaging_model_class_label(model, 400));
+        constexpr int stride = 80 * 17 + 5;
+        std::vector<uint8_t> pixels(7 * stride);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31 + i / 113);
+        imaging_frames frames{pixels.data(), pixels.size(), 80, stride, 25, 17, 7, IMAGING_FRAMES_RGB8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_frames("video.classify", &frames, 1, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *a = nullptr, *b = nullptr;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_frames chunks[] = {frames, frames};
+        chunks[0].count = 3;
+        chunks[0].size = 3 * stride;
+        chunks[1].count = 4;
+        chunks[1].size -= 3 * stride;
+        chunks[1].data += 3 * stride;
+        CHECK(imaging_request_create_for_frames("video.classify", chunks, 2, &req) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        CHECK(compare(a, b) == 0);
+        imaging_result_free(b);
+        std::fill(pixels.begin() + 4 * stride, pixels.begin() + 5 * stride, 0);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        size_t n;
+        const float *x, *y;
+        CHECK(imaging_result_get_vector(a, "probabilities", &x, &n) == IMAGING_ERR_NOT_AVAILABLE);
+        CHECK(imaging_result_get_vector(a, "class_probabilities", &x, &n) == IMAGING_OK && n == 400);
+        CHECK(imaging_result_get_vector(b, "class_probabilities", &y, &n) == IMAGING_OK && n == 400);
+        CHECK(std::memcmp(x, y, n * sizeof(float)));
+        imaging_result_free(a);
+        imaging_result_free(b);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.embed")) {
         CHECK(imaging_model_supports(model, "text.embed") && !imaging_model_supports(model, "image.embed"));
         imaging_request *req = nullptr;

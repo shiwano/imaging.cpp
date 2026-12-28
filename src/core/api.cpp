@@ -52,11 +52,11 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate",    "image.upscale", "image.matte",       "image.segment",
-                                      "image.inpaint",     "image.embed",   "text.embed",        "image.denoise",
-                                      "image.deblur",      "image.lineart", "image.detect",      "video.detect_shots",
-                                      "video.interpolate", "video.segment", "video.estimate",    "video.flow",
-                                      "video.inpaint",     "video.embed",   "video.track_points"};
+constexpr const char *task_names[] = {"image.estimate",    "image.upscale", "image.matte",        "image.segment",
+                                      "image.inpaint",     "image.embed",   "text.embed",         "image.denoise",
+                                      "image.deblur",      "image.lineart", "image.detect",       "video.detect_shots",
+                                      "video.interpolate", "video.segment", "video.estimate",     "video.flow",
+                                      "video.inpaint",     "video.embed",   "video.track_points", "video.classify"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -66,7 +66,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
 }
 
 uint32_t imaging_abi_version() {
-    return 0x10006;
+    return 0x10007;
 }
 const char *imaging_build_version() {
     return IMAGING_VERSION;
@@ -154,6 +154,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "cotracker3-offline") {
                 m.family = Family::CoTracker3;
                 cotracker3::validate(m);
+            } else if (arch == "videomae-base-kinetics") {
+                m.family = Family::VideoMAE;
+                videomae::load(m, file.get());
             } else if (arch == "videoprism-lvt-base") {
                 m.family = Family::VideoPrism;
                 videoprism::load(m, file.get());
@@ -213,6 +216,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
 }
 const char *imaging_model_architecture(const imaging_model *m) {
     return m ? m->architecture.c_str() : nullptr;
+}
+const char *imaging_model_class_label(const imaging_model *m, size_t class_id) {
+    return m && class_id < m->class_labels.size() ? m->class_labels[class_id].c_str() : nullptr;
 }
 void imaging_model_free(imaging_model *m) {
     delete m;
@@ -376,7 +382,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool inpaint = task && !std::strcmp(task, "video.inpaint");
         bool embed = task && !std::strcmp(task, "video.embed");
         bool points = task && !std::strcmp(task, "video.track_points");
-        bool native = points || embed || pair || segment || depth || inpaint;
+        bool classify = task && !std::strcmp(task, "video.classify");
+        bool native = classify || points || embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -399,7 +406,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = points    ? Task::TrackPoints
+        request.task = classify  ? Task::VideoClassify
+                       : points  ? Task::TrackPoints
                        : embed   ? Task::VideoEmbed
                        : inpaint ? Task::VideoInpaint
                        : flow    ? Task::Flow
@@ -426,8 +434,9 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
-            Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
-            Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::VideoClassify || Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed ||
+            Task(index) == Task::VideoInpaint || Task(index) == Task::VideoEstimate ||
+            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -673,6 +682,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->video_tracks) return "tracks";
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
+    if (r->family == Family::VideoMAE) return "class_probabilities";
     if (r->family == Family::TransNetV2) return "probabilities";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
@@ -713,7 +723,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {IMAGING_FRAMES_RGB8, r->width, r->height, 3};
         else if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
-        else if (r->family == Family::TransNetV2)
+        else if (r->family == Family::TransNetV2 || r->family == Family::VideoMAE)
             *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
         else if (!r->embedding.empty())
             *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
@@ -792,7 +802,8 @@ imaging_status imaging_result_get_detections(const imaging_result *r, const char
 
 imaging_status imaging_result_get_vector(const imaging_result *r, const char *name, const float **data, size_t *count) {
     if (!r || !name || !data || !count) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing vector output");
-    if (!r->probabilities.empty() && !std::strcmp(name, "probabilities")) {
+    if ((r->family == Family::TransNetV2 || r->family == Family::VideoMAE) &&
+        !std::strcmp(name, imaging_result_name(r, 0))) {
         *data = r->probabilities.data();
         *count = r->probabilities.size();
         return IMAGING_OK;

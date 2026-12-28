@@ -71,10 +71,12 @@ std::vector<uint8_t> resize_rgb(const std::vector<uint8_t> &pixels, int width, i
     return pass<3, 1>(pass<3, 1>(pixels, width, height, w, false), height, w, h, true);
 }
 
-std::vector<uint8_t> center_crop_rgb(const std::vector<uint8_t> &pixels, int width, int height, int edge, int crop) {
+std::vector<uint8_t> center_crop_rgb(const std::vector<uint8_t> &pixels, int width, int height, int edge, int crop,
+                                     bool bicubic) {
     int shortest = std::min(width, height);
-    auto rows = pass<3, 2>(pixels, width, height, width * edge / shortest, false, crop);
-    return pass<3, 2>(rows, height, crop, height * edge / shortest, true, crop);
+    auto filter = bicubic ? pass<3, 2> : pass<3, 1>;
+    auto rows = filter(pixels, width, height, width * edge / shortest, false, crop);
+    return filter(rows, height, crop, height * edge / shortest, true, crop);
 }
 
 std::vector<uint8_t> bilinear_rgb(const std::vector<uint8_t> &pixels, int width, int height, int size) {

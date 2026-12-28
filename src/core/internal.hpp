@@ -26,6 +26,7 @@ enum class Family {
     LaMa,
     DINOv2,
     CoTracker3,
+    VideoMAE,
     VideoPrism,
     SigLIP,
     Anyline,
@@ -55,10 +56,12 @@ enum class Task {
     Flow,
     VideoInpaint,
     VideoEmbed,
-    TrackPoints
+    TrackPoints,
+    VideoClassify
 };
 
 inline Task task_for(Family family) {
+    if (family == Family::VideoMAE) return Task::VideoClassify;
     if (family == Family::CoTracker3) return Task::TrackPoints;
     if (family == Family::VideoPrism) return Task::VideoEmbed;
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
@@ -115,6 +118,7 @@ struct Tokenizer;
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
+    std::vector<std::string> class_labels;
     bool sam_video = false;
     std::shared_ptr<sam3::Tokenizer> tokenizer;
     std::shared_ptr<videoprism::Tokenizer> videoprism;
@@ -294,6 +298,10 @@ std::unique_ptr<Graph> build(const Weights &);
 }
 namespace lama {
 void run(imaging_session &, const imaging_request &, imaging_result &);
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace videomae {
+void load(imaging_model &, const gguf_context *);
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace videoprism {

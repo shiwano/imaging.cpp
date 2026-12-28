@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 51 public functions in `imaging.h` with ABI 1.0.6. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 52 public functions in `imaging.h` with ABI 1.0.7. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -147,6 +147,24 @@ The benchmark used five copies of `02_Office.jpg` at 161 × 113, points (80, 56)
 | RTX 5090 CUDA             | 4880.66 / 6092.85 |    95.82 / 118.38 | 52.18 / 42.24 |       97.09 / 48.82 | 223.50 / 135.75 | 684996 / 688208 |   27008 / 26950 |
 
 The recommended F16 GGUF reduces the download from 97.1 to 48.8 MiB and the five-frame workspace from 223.5 to 135.8 MiB. Maximum EPE stayed below 0.031 px on both clips. F32 had lower median latency on CUDA.
+
+## video.classify
+
+[VideoMAE Base Kinetics-400](models/videomae.md), WSL2, F32 / F16 GGUF. [Reference comparisons](testing.md#videomae-base-kinetics-400) used Transformers 4.57.6 on CPU, one clip and one center crop. All 400 labels and the top three IDs matched for both clips. The table reports maximum absolute softmax error. Both precisions passed the byte-identical session checks on CPU and CUDA. ROCm, Vulkan and Metal were not tested.
+
+| Backend     | eating_spaghetti.mp4, 640 × 360 | 11 frames, 117 × 181 |
+| ----------- | ------------------------------: | -------------------: |
+| CPU AVX-512 |               1.79e-7 / 1.79e-7 |    2.68e-7 / 3.58e-7 |
+| CUDA        |               4.97e-5 / 2.23e-5 |    0.00105 / 0.00099 |
+
+The benchmark used the first 61 frames of `water_bottle_drumming.mp4` at 512 × 512, 10 threads and CPU fallback off. Each run samples 16 frames at stride 4 and processes one 224 × 224 crop. FPS counts the 16 selected source frames. Times exclude decoding and file I/O. First is the warm-up run. Device peaks include other GPU users.
+
+| Backend                   | Runs |          First ms |         Median ms |             FPS | Session weights MiB |   Workspace MiB |    Peak RSS KiB | Device peak MiB |
+| ------------------------- | ---: | ----------------: | ----------------: | --------------: | ------------------: | --------------: | --------------: | --------------: |
+| Ryzen AI MAX+ 395 AVX-512 |    3 | 1708.70 / 1493.26 | 1613.71 / 1396.46 |    9.92 / 11.46 |     334.80 / 169.97 | 135.52 / 135.52 | 550908 / 382192 |               — |
+| RTX 5090 CUDA             |    5 | 7537.54 / 5794.79 |     49.79 / 44.15 | 321.32 / 362.36 |     334.73 / 169.90 | 135.52 / 135.52 | 982372 / 820064 |   27268 / 27130 |
+
+The recommended F16 GGUF is 169.9 MiB versus 334.8 MiB for F32. All 74 converted weight tensors round-trip through F16 exactly. Median latency decreased on both backends.
 
 ## video.embed / text.embed
 
