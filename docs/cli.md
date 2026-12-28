@@ -14,6 +14,8 @@ build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o 
 
 The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. [VideoMAE](models/videomae.md), [CoTracker3](models/cotracker3.md), RIFE, [VideoPrism](models/videoprism.md), [video inpainting](#video-inpainting), [Video Depth Anything](models/video_depth_anything.md), [SAM 3.1 text tracking](models/sam3.md#video-tracking), [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
 
+For Video Depth Anything, the GGUF selects relative inverse depth or metric Z in meters. Both write one `depth_<index>.npy` per frame.
+
 [DDColor Tiny](models/ddcolor.md) colorizes a monochrome PNG or JPEG and writes an RGB `image.png` at the input dimensions.
 
 | Option           | Default  | Description                                                                                                                           |

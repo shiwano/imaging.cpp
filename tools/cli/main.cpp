@@ -1034,7 +1034,8 @@ int main(int argc, char **argv) try {
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
         if (inpaint || arch == "videomae-base-kinetics" || arch == "cotracker3-offline" ||
-            arch == "video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
+            arch == "video-depth-anything-small" || arch == "metric-video-depth-anything-small" ||
+            (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             if (arch == "videomae-base-kinetics") count = (count + 3) / 4;
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";

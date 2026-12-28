@@ -485,7 +485,9 @@ int main(int argc, char **argv) {
         CHECK(imaging_session_run(session, req, &reference) == IMAGING_OK);
         imaging_request_free(req);
         imaging_depth_kind kind;
-        CHECK(imaging_result_depth_kind(reference, &kind) == IMAGING_OK && kind == IMAGING_DEPTH_RELATIVE_INVERSE);
+        bool metric = !std::strcmp(imaging_model_architecture(model), "metric-video-depth-anything-small");
+        CHECK(imaging_result_depth_kind(reference, &kind) == IMAGING_OK);
+        CHECK(kind == (metric ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE));
         CHECK(imaging_result_count(reference) == count && !imaging_result_name(reference, count));
         imaging_map map;
         CHECK(imaging_result_get_map(reference, "depth", &map) == IMAGING_ERR_NOT_AVAILABLE);
@@ -493,7 +495,7 @@ int main(int argc, char **argv) {
         CHECK(imaging_result_get_map(reference, "depth_33", &map) == IMAGING_OK);
         CHECK(map.width == 25 && map.height == 17 && map.channels == 1);
         std::vector<float> saved(map.data, map.data + 25 * 17);
-        frames.count = 2;
+        frames.count = metric ? 26 : 2;
         CHECK(imaging_request_create_for_frames("video.estimate", &frames, 1, &req) == IMAGING_OK);
         CHECK(imaging_request_set_int(req, "input_size", 42) == IMAGING_OK);
         CHECK(verify(req) == 0);

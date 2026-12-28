@@ -41,7 +41,7 @@
 | src/models/lama, scripts/convert/lama.py, tests/compare_vision.py                                               | [LaMa](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7)                                                                   | 786f5936b27fb3dacd2b1ad799e4de968ea697e7 | [Apache-2.0](licenses/LaMa.txt)                   |
 
 - **DINOv2**. Copyright (c) Meta Platforms, Inc. and affiliates.
-- **Video Depth Anything**. Copyright (2025) Bytedance Ltd. and/or its affiliates. Temporal modules adapted from AnimateDiff and Hugging Face Diffusers, Copyright 2022 The HuggingFace Team.
+- **Video Depth Anything**. [Relative Small](https://huggingface.co/depth-anything/Video-Depth-Anything-Small) and [Metric Small](https://huggingface.co/depth-anything/Metric-Video-Depth-Anything-Small) weights use Apache-2.0. Copyright (2025) Bytedance Ltd. and/or its affiliates. Temporal modules adapted from AnimateDiff and Hugging Face Diffusers, Copyright 2022 The HuggingFace Team.
 - **Depth Anything 3**. Copyright (c) 2025 ByteDance Ltd. and/or its affiliates.
 - **SAM 2**. Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved. Adapted for image segmentation and video tracking in ggml.
 - **ViTMatte and ViTDet**. Copyright 2023 HUST-VL, Meta AI and The HuggingFace Inc. team. All rights reserved. Adapted for ggml inference and GGUF conversion.

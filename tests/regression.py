@@ -29,6 +29,7 @@ def main():
         ("compare_ddcolor.py", standard),
         ("compare_yunet.py", standard[1:]),
         ("compare_video_depth_anything.py", standard),
+        ("compare_video_depth_anything.py", [*standard, "--metric"]),
         ("compare_raft.py", standard[1:]),
         ("compare_rife.py", standard),
         ("compare_sam2_video.py", [*standard[1:], "--frames", "3"]),

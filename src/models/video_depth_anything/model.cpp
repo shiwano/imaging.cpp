@@ -182,13 +182,16 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     }
     size_t pixels = size_t(width) * height, count = frames.size();
     if (count > result.depth.max_size() / pixels) throw std::bad_alloc();
+    const bool metric = s.model->architecture == "metric-video-depth-anything-small";
+    result.depth_kind = metric ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
     result.depth.resize(count * pixels);
     for (size_t i = 0; i < count; ++i) result.depth_names.push_back("depth_" + std::to_string(i));
     std::array<Features, window> features;
     // Two anchors and the first blend frame (weight zero) add no new output.
     size_t windows = 1 + (count > 3 ? (count - 4) / step : 0);
     size_t total = count + windows, progress = 0;
-    for (size_t k = 0; k < windows; ++k) total += std::min<size_t>(window, count - k * step) - (k ? 1 : 0);
+    const size_t skipped = metric ? 3 : 1;
+    for (size_t k = 0; k < windows; ++k) total += std::min<size_t>(window, count - k * step) - (k ? skipped : 0);
     for (size_t k = 0; k < windows; ++k) {
         size_t start = k * step;
         size_t length = std::min<size_t>(window, count - start);
@@ -227,10 +230,10 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
         auto decoder = std::make_unique<Decoder>(m, w, h, width, height);
         auto &dec = *decoder;
         s.install(std::move(decoder));
-        Buffer anchors(start ? 2 * pixels : 0);
+        Buffer anchors(start && !metric ? 2 * pixels : 0);
         Buffer current(start ? pixels : 0);
         float gain = 1, bias = 0;
-        for (size_t i = 0; i < length; ++i) {
+        for (size_t i = start && metric ? 3 : 0; i < length; ++i) {
             if (start && i == 2) {
                 std::tie(gain, bias) = fit(anchors, result.depth.data(), pixels, start - step + keys[1]);
                 continue;

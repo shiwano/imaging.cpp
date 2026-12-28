@@ -186,7 +186,7 @@ The recommended F16 GGUF is 480.2 MiB versus 951.5 MiB for F32. It retained vide
 
 ## video.estimate
 
-[Video Depth Anything Small](models/video_depth_anything.md) uses DINOv2 ViT-S/14 blocks 2, 5, 8 and 11 with interpolated positions. The DPT head applies two eight-head temporal attention layers at each of four stages. Windows contain 32 frames at stride 22. The next window reuses positions 0, 12 and 24–31. The first two determine an affine least-squares depth alignment. The other eight blend linearly from the previous window to the current one. Padding repeats the last frame.
+[Video Depth Anything Small](models/video_depth_anything.md) uses DINOv2 ViT-S/14 blocks 2, 5, 8 and 11 with interpolated positions. The DPT head applies two eight-head temporal attention layers at each of four stages. Windows contain 32 frames at stride 22. The next window reuses positions 0, 12 and 24–31. For relative depth the first two determine an affine least-squares depth alignment. Metric Small keeps scale 1 and shift 0. The other eight blend linearly from the previous window to the current one. Padding repeats the last frame.
 
 Five identical 161 × 113 RGB8 frames from `02_Office.jpg`, `input_size=98` (140 × 98), 10 threads, CPU fallback off, F32 / F16. First output covers the entire first run. FPS uses the median of three further runs. Timings exclude decoding and file I/O. The session used 111 / 57 MiB of weights and 32.8 MiB of workspace. Windows used a C API probe. WSL2 measurements include concurrent workloads.
 
@@ -211,6 +211,27 @@ The [moving patch comparison](testing.md#video-depth-anything-small) uses 161 ×
 On the first 40 frames of the SAM 2 `bedroom.mp4` demo (960 × 540, lossless FFV1 intermediate), CUDA with the default input size 518 gave MAE 0.000570 / 0.00222 against PyTorch CUDA F32. First runs took 4.70 / 6.66 s. One subsequent run processed 10.05 / 10.34 fps with 1,145 MiB of session workspace.
 
 On the 55-frame clip at input size 98, the upstream PyTorch F32 offline / streaming implementations on CUDA returned the first output after 383 / 24.9 ms and processed 144 / 54 fps after a five-frame warm-up. Peak PyTorch allocations were 255 / 179 MiB. Static changes were 0.01747 / 0.02887 and seam changes 0.01960 / 0.02520. Streaming MAE against offline was 0.200. The clip has no ground-truth depth.
+
+### Metric Video Depth Anything Small
+
+Five identical 161 × 113 frames from `02_Office.jpg`, `input_size=98`, one 32-frame window, 10 threads, CPU fallback off. F32 / F16, first run followed by three measured runs, median FPS, excluding video I/O. Workspace was 32.8 MiB for both precisions. Device peak includes other workloads.
+
+| Backend and device         | First output (ms) |           FPS | CLI peak RSS (MiB) | Device peak (MiB) |
+| -------------------------- | ----------------: | ------------: | -----------------: | ----------------: |
+| WSL2 CPU Ryzen AI MAX+ 395 |     1,106 / 1,470 |   4.66 / 3.60 |          160 / 122 |                 — |
+| WSL2 CUDA RTX 5090         |     5,825 / 7,019 | 147.8 / 128.2 |          673 / 659 |   28,905 / 28,814 |
+
+On the same 55-frame moving patch clip at `input_size=98`, MAE compares each output with PyTorch CPU F32. Static and seam use the same pixels and frame pairs as the relative model. All values are meters, F32 / F16.
+
+| Backend     |      MAE, 5 frames |     MAE, 55 frames |            Static |              Seam |
+| ----------- | -----------------: | -----------------: | ----------------: | ----------------: |
+| PyTorch CPU |                  — |                  — |           0.06441 |           0.06581 |
+| CPU         | 3.09e-6 / 0.000848 | 2.45e-6 / 0.000946 | 0.06441 / 0.06446 | 0.06581 / 0.06588 |
+| CUDA        |  0.00324 / 0.00703 |  0.00358 / 0.00367 | 0.06431 / 0.06476 | 0.06564 / 0.06612 |
+
+At `input_size=518` on the 55-frame clip, CUDA F32 / F16 gave MAE 0.000724 / 0.00262 m against PyTorch CPU F32. Static changes were 0.01468 / 0.01473 m and seam changes 0.01678 / 0.01687 m (PyTorch 0.01468 and 0.01680 m). First output took 8.61 / 9.56 s. One subsequent run processed 17.36 / 19.35 fps with 919 MiB of workspace.
+
+The [Redwood comparison](testing.md#video-depth-anything-small) uses five 640 × 480 frames at `input_size=518`. Across 1,340,711 valid sensor depths (0.955–2.702 m), PyTorch CUDA F32 gave MAE 0.629 m and AbsRel 36.01%. CUDA F32 / F16 gave MAE 0.629 / 0.628 m and AbsRel 36.00 / 35.94%. MAE against PyTorch was 0.000299 / 0.00157 m. F32 (111 MiB) is recommended for closer agreement with PyTorch and higher CPU throughput. F16 is 57 MiB. ROCm, Vulkan and Metal are untested for Metric Small.
 
 ## video.detect_shots
 

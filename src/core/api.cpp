@@ -132,7 +132,7 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "rife-4.26") {
                 m.family = Family::RIFE;
                 rife::build(m, 128, 128);
-            } else if (arch == "video-depth-anything-small") {
+            } else if (arch == "video-depth-anything-small" || arch == "metric-video-depth-anything-small") {
                 m.family = Family::VideoDepthAnything;
                 video_depth_anything::validate(m);
             } else if (arch == "transnetv2") {
@@ -660,6 +660,7 @@ imaging_status imaging_session_run(imaging_session *s, const imaging_request *re
         r.width = request->image.width;
         r.height = request->image.height;
         r.family = s->model->family;
+        if (r.family == Family::MoGe) r.depth_kind = IMAGING_DEPTH_METRIC_Z;
         request->report(0.f);
         s->execute(*request, r);
         if (request->task == Task::VideoSegment && r.family == Family::SAM)
@@ -702,9 +703,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
 imaging_status imaging_result_depth_kind(const imaging_result *r, imaging_depth_kind *out) {
     if (!r || !out) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing result or depth kind");
     if (r->depth.empty()) return fail(IMAGING_ERR_NOT_AVAILABLE, "no depth output");
-    *out = r->family == Family::VideoDepthAnything ? IMAGING_DEPTH_RELATIVE_INVERSE
-           : r->family == Family::MoGe             ? IMAGING_DEPTH_METRIC_Z
-                                                   : IMAGING_DEPTH_RELATIVE_Z;
+    *out = r->depth_kind;
     return IMAGING_OK;
 }
 

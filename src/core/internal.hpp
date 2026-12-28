@@ -204,6 +204,7 @@ struct imaging_result {
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     Family family = Family::MoGe;
+    imaging_depth_kind depth_kind = IMAGING_DEPTH_RELATIVE_Z;
 };
 
 struct Graph {

@@ -42,6 +42,7 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | [RIFE 4.26](models/rife.md) checkpoint                            | `huggingface.co/hzwer/RIFE/RIFEv4.26_0921/`                                              |
 | RIFE GGUF                                                         | `huggingface.co/shiwano/rife-gguf/rife-{f32,f16}.gguf`                                   |
 | [Video Depth Anything Small](models/video_depth_anything.md)      | `huggingface.co/depth-anything/Video-Depth-Anything-Small/video_depth_anything_vits.pth` |
+| Metric Video Depth Anything Small                                 | `huggingface.co/depth-anything/Metric-Video-Depth-Anything-Small/`                       |
 | Video Depth Anything GGUF                                         | `huggingface.co/shiwano/video-depth-anything-gguf/`                                      |
 | [TransNet V2](models/transnetv2.md) PyTorch checkpoint            | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`                           |
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
@@ -173,10 +174,17 @@ Install FFmpeg and ffprobe. Keep the extracted [4.26 checkpoint and Python files
 
 ### Video Depth Anything Small
 
-Install FFmpeg and [convert the checkpoint](models/video_depth_anything.md#convert-weights). The comparison uses 5, 25 and 55 lossless RGB frames with a moving patch over a fixed background. It measures mean absolute differences between adjacent maps in the static top 55 rows and across each eight-frame blend, including both edges. Add `--streaming` to compare the upstream causal model or `--input-size 518` for the default inference resolution.
+Install FFmpeg and [convert the checkpoint](models/video_depth_anything.md#convert-weights). The comparison uses 5, 25 and 55 lossless RGB frames with a moving patch over a fixed background. It measures mean absolute differences between adjacent maps in the static top 55 rows and across each eight-frame blend, including both edges. Add `--metric` for Metric Small, `--streaming` to compare the upstream causal model or `--input-size 518` for the default inference resolution.
 
 ```sh
 .venv/bin/python tests/compare_video_depth_anything.py tests/upstream/moge/example_images/02_Office.jpg
+.venv/bin/python tests/compare_video_depth_anything.py tests/upstream/moge/example_images/02_Office.jpg --metric
+```
+
+For metric MAE and AbsRel, extract [Open3D SampleRedwoodRGBDImages](https://github.com/isl-org/open3d_downloads/releases/download/20220301-data/SampleRedwoodRGBDImages.zip) into `tests/reference/redwood/`. The comparison uses all five RGB-D pairs, skips zero depth and converts millimeters to meters without fitting scale or shift.
+
+```sh
+.venv/bin/python tests/compare_video_depth_anything.py --metric --redwood tests/reference/redwood --backend cuda --input-size 518
 ```
 
 ### TransNet V2

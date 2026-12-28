@@ -14,6 +14,7 @@ cases = {
     "videomae-base-kinetics": hf / "shiwano/videomae-gguf",
     "cotracker3-offline": hf / "shiwano/cotracker3-gguf",
     "videoprism-lvt-base": hf / "shiwano/videoprism-gguf",
+    "metric-video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "fgt-lafc": hf / "shiwano/fgt-gguf",
     "raft-small": hf / "shiwano/raft-gguf",
@@ -142,6 +143,7 @@ def main():
                     command += ["--track", "--point", "230,250"]
                 if name in (
                     "video-depth-anything-small",
+                    "metric-video-depth-anything-small",
                     "fgt-lafc",
                     "cotracker3-offline",
                 ):
