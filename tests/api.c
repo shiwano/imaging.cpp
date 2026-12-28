@@ -14,7 +14,7 @@
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
-    CHECK(imaging_abi_version() == 0x10009);
+    CHECK(imaging_abi_version() == 0x1000a);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2 && IMAGING_DEPTH_RELATIVE_INVERSE == 3);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -148,6 +148,13 @@ int main(void) {
     CHECK(imaging_request_create_for_task("video.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("image.estimate", &image, &req) == IMAGING_OK);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.pose", &image, &req) == IMAGING_OK);
+    CHECK(imaging_request_add_pose_box(req, 0, 0, 2, 2) == IMAGING_OK);
+    CHECK(imaging_request_add_pose_box(req, 0, 0, 3, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_add_pose_box(req, 0, 1, 2, 1) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "pose_parts", 8) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_int(req, "pose_parts", 3) == IMAGING_OK);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.detect_face", &image, &req) == IMAGING_OK);
     CHECK(imaging_request_set_score_threshold(req, NAN) == IMAGING_ERR_INVALID_ARGUMENT);

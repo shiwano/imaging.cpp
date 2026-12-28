@@ -52,12 +52,13 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {
-    "image.estimate",    "image.upscale",      "image.matte",       "image.segment",      "image.inpaint",
-    "image.embed",       "text.embed",         "image.denoise",     "image.deblur",       "image.lineart",
-    "image.detect",      "video.detect_shots", "video.interpolate", "video.segment",      "video.estimate",
-    "video.flow",        "video.inpaint",      "video.embed",       "video.track_points", "video.classify",
-    "image.detect_face", "image.colorize",     "video.reconstruct", "image.caption",      "video.caption"};
+constexpr const char *task_names[] = {"image.estimate",    "image.upscale",  "image.matte",        "image.segment",
+                                      "image.inpaint",     "image.embed",    "text.embed",         "image.denoise",
+                                      "image.deblur",      "image.lineart",  "image.detect",       "video.detect_shots",
+                                      "video.interpolate", "video.segment",  "video.estimate",     "video.flow",
+                                      "video.inpaint",     "video.embed",    "video.track_points", "video.classify",
+                                      "image.detect_face", "image.colorize", "video.reconstruct",  "image.caption",
+                                      "video.caption",     "image.pose"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -67,7 +68,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
 }
 
 uint32_t imaging_abi_version() {
-    return 0x10009;
+    return 0x1000a;
 }
 const char *imaging_build_version() {
     return IMAGING_VERSION;
@@ -182,6 +183,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 }
                 m.family = Family::DepthAnything3;
                 depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
+            } else if (arch == "dwpose-l-384") {
+                m.family = Family::DWPose;
+                dwpose::build(m, 288, 384);
             } else if (arch == "yunet") {
                 m.family = Family::YuNet;
                 yunet::build(m, 32, 32);
@@ -493,16 +497,20 @@ imaging_status imaging_request_set_text(imaging_request *r, const char *text, si
 
 imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
     if (!r ||
-        (r->task != Task::Detect && r->task != Task::DetectFace && r->task != Task::Segment &&
+        (r->task != Task::Detect && r->task != Task::Pose && r->task != Task::DetectFace && r->task != Task::Segment &&
          (r->task != Task::VideoSegment || r->chunks.empty())) ||
         !(threshold >= 0 && threshold <= 1))
-        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected detection or segmentation score threshold in [0, 1]");
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected score threshold in [0, 1]");
     r->threshold_set = true;
     r->score_threshold = threshold;
     return IMAGING_OK;
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::Pose && key && !std::strcmp(key, "pose_parts") && value >= 0 && value <= 7) {
+        request->pose_parts = value;
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::VideoSegment && !request->chunks.empty() && key) {
         if (!std::strcmp(key, "grounding_batch") && value >= 1 && value <= 16)
             request->grounding_batch = value;
@@ -615,6 +623,18 @@ imaging_status imaging_request_add_point(imaging_request *r, int x, int y, int f
     }
 }
 
+imaging_status imaging_request_add_pose_box(imaging_request *r, int x0, int y0, int x1, int y1) {
+    if (!r || r->task != Task::Pose || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 || x1 > r->image.width ||
+        y1 > r->image.height || r->pose_boxes.size() >= 300)
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "invalid pose box or too many boxes");
+    try {
+        r->pose_boxes.push_back({x0, y0, x1, y1});
+        return IMAGING_OK;
+    } catch (const std::bad_alloc &) {
+        return fail(IMAGING_ERR_OUT_OF_MEMORY, "pose box allocation failed");
+    }
+}
+
 imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x1, int y1) {
     if (!r || !r->chunks.empty() || (r->task != Task::Segment && r->task != Task::VideoSegment) || x0 < 0 || y0 < 0 ||
         x1 <= x0 || y1 <= y0 || x1 > r->image.width || y1 > r->image.height)
@@ -701,7 +721,7 @@ constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsic
 constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsics"};
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
-    if (r->family == Family::RAFT) return 2;
+    if (r->family == Family::RAFT || r->family == Family::DWPose) return 2;
     if (!r->depth_names.empty()) return r->depth_names.size();
     if (r->family == Family::SAM3) return 1 + r->mask_names.size();
     if (task_for(r->family) == Task::Matte) return 2;
@@ -720,6 +740,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::GitCoco || r->family == Family::GitVatex) return "caption";
     if (r->family == Family::VideoMAE) return "class_probabilities";
     if (r->family == Family::TransNetV2) return "probabilities";
+    if (r->family == Family::DWPose) return index ? "image" : "poses";
     if (r->family == Family::YuNet) return "faces";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
@@ -788,6 +809,8 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {IMAGING_TRACKS, int(r->tracks.size()), 1, 1};
         else if ((r->family == Family::SAM3 && i) || r->family == Family::Anyline || !std::strcmp(name, "mask"))
             *out = {IMAGING_GRAY8, r->width, r->height, 1};
+        else if (r->family == Family::DWPose && !i)
+            *out = {IMAGING_F32_MAP, 133, int(r->poses.size() / 399), 3};
         else if (r->family == Family::YuNet)
             *out = {IMAGING_FACES, int(r->faces.size()), 1, 1};
         else if (r->family == Family::RFDetr || r->family == Family::SAM3)
@@ -827,6 +850,8 @@ imaging_status imaging_result_get_map(const imaging_result *r, const char *name,
         *out = {r->confidence.data(), r->width, r->height, 1};
     else if (!r->normal.empty() && !std::strcmp(name, "normal"))
         *out = {r->normal.data(), r->width, r->height, 3};
+    else if (!r->poses.empty() && !std::strcmp(name, "poses"))
+        *out = {r->poses.data(), 133, int(r->poses.size() / 399), 3};
     else if (!r->point_tracks.empty() && !std::strcmp(name, "point_tracks"))
         *out = {r->point_tracks.data(), r->width, r->height, 3};
     else if (!r->points.empty() && !std::strcmp(name, "points"))

@@ -12,6 +12,7 @@ cases = {
     "git-base-coco": hf / "shiwano/git-gguf",
     "git-base-vatex": hf / "shiwano/git-gguf",
     "ddcolor-tiny": hf / "shiwano/ddcolor-gguf",
+    "dwpose-l-384": hf / "shiwano/dwpose-gguf",
     "yunet": hf / "shiwano/yunet-gguf",
     "videomae-base-kinetics": hf / "shiwano/videomae-gguf",
     "cotracker3-offline": hf / "shiwano/cotracker3-gguf",

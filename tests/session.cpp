@@ -733,6 +733,37 @@ int main(int argc, char **argv) {
     bool colorize = imaging_model_supports(model, "image.colorize");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
+    if (imaging_model_supports(model, "image.pose")) {
+        std::vector<uint8_t> pixels(97 * 17);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        imaging_image img{pixels.data(), pixels.size(), 97, 23, 17, IMAGING_RGBA8};
+        imaging_request *req;
+        CHECK(imaging_request_create_for_task("image.pose", &img, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *a, *b;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK);
+        imaging_map first, both;
+        CHECK(imaging_result_get_map(a, "poses", &first) == IMAGING_OK);
+        CHECK(first.width == 133 && first.height == 1 && first.channels == 3);
+        std::vector<float> saved(first.data, first.data + 399);
+        CHECK(imaging_request_add_pose_box(req, 1, 2, 12, 13) == IMAGING_OK);
+        CHECK(imaging_request_add_pose_box(req, 0, 0, 23, 17) == IMAGING_OK);
+        CHECK(imaging_request_set_int(req, "pose_parts", 0) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        CHECK(imaging_result_get_map(b, "poses", &both) == IMAGING_OK && both.height == 2);
+        CHECK(std::memcmp(first.data, both.data, 399 * sizeof(float)));
+        CHECK(!std::memcmp(first.data, both.data + 399, 399 * sizeof(float)));
+        imaging_image canvas;
+        CHECK(imaging_result_get_image(b, "image", &canvas) == IMAGING_OK && canvas.size == 23 * 17 * 3);
+        for (size_t i = 0; i < canvas.size; ++i) CHECK(!canvas.data[i]);
+        imaging_result_free(b);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(!std::memcmp(first.data, saved.data(), 399 * sizeof(float)));
+        imaging_result_free(a);
+        return 0;
+    }
     if (imaging_model_supports(model, "image.detect_face")) {
         std::vector<uint8_t> pixels(97 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);

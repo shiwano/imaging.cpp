@@ -63,6 +63,8 @@ set(IMAGING_SOURCES
     src/models/rf_detr/model.cpp
     src/models/rf_detr/bytetrack.cpp
     src/models/anyline/model.cpp
+    src/models/dwpose/model.cpp
+    src/models/dwpose/render.cpp
     src/models/yunet/model.cpp
     src/models/ddcolor/model.cpp
     src/models/nafnet/model.cpp

@@ -149,6 +149,7 @@ IMAGING_API imaging_status imaging_request_set_text(imaging_request *request, co
 IMAGING_API imaging_status imaging_request_set_score_threshold(imaging_request *request, float threshold);
 IMAGING_API imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value);
 IMAGING_API imaging_status imaging_request_add_point(imaging_request *request, int x, int y, int foreground);
+IMAGING_API imaging_status imaging_request_add_pose_box(imaging_request *r, int x0, int y0, int x1, int y1);
 IMAGING_API imaging_status imaging_request_set_box(imaging_request *request, int x0, int y0, int x1, int y1);
 IMAGING_API imaging_status imaging_session_set_flow_model(imaging_session *session, const imaging_model *model);
 IMAGING_API imaging_status imaging_request_set_masks(imaging_request *request, const imaging_frames *chunks,

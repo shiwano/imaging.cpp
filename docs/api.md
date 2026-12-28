@@ -115,6 +115,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.reconstruct`  | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)         | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                               |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                       |
+| `image.pose`         | [DWPose-L](models/dwpose.md)                                                           | `poses`, `image`                                      |
 | `image.detect_face`  | [YuNet](models/yunet.md)                                                               | `faces`                                               |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                          |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)                 |
@@ -159,6 +160,8 @@ The session owns the returned `const imaging_track *` until its next successful 
 
 ## Results
 
+For `image.pose`, call `imaging_request_add_pose_box(request, x0, y0, x1, y1)` for up to 300 nonempty in-bounds person boxes with exclusive right and bottom edges. The default is one full-image box. Read `poses` with `imaging_result_get_map` (IMAGING_F32_MAP, width 133, height equal to the box count, three channels). Each triple at `map.data + 3 * (person * 133 + joint)` contains [x, y and score](models/dwpose.md#output). Read `image` with `imaging_result_get_image` (original-size RGB8). Set drawing layers with `imaging_request_set_int(request, "pose_parts", bits)` (body 1, hands 2, face 4, default 7) and the drawing threshold with `imaging_request_set_score_threshold` (0–1, default 0.3).
+
 For `image.detect_face`, set a finite threshold in [0, 1] with `imaging_request_set_score_threshold` (default 0.9). The single output `faces` has format `IMAGING_FACES`, width equal to the face count, height 1 and one channel. `imaging_result_get_faces(result, "faces", &data, &count)` returns `IMAGING_OK`, NULL data and count 0 for an empty result. Each `imaging_face` contains float `x0, y0, x1, y1`, `landmarks[5][2]` and `score`. See [coordinates and point order](models/yunet.md#output).
 
 For `image.detect`, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
@@ -182,4 +185,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.9 is `0x010009`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.10 is `0x01000a`) and `imaging_build_version()` for the build identifier.

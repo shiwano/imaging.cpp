@@ -33,6 +33,7 @@ enum class Family {
     VideoPrism,
     SigLIP,
     Anyline,
+    DWPose,
     YuNet,
     RFDetr,
     TransNetV2,
@@ -66,7 +67,8 @@ enum class Task {
     Colorize,
     Reconstruct,
     Caption,
-    VideoCaption
+    VideoCaption,
+    Pose
 };
 
 inline Task task_for(Family family) {
@@ -80,6 +82,7 @@ inline Task task_for(Family family) {
     if (family == Family::RAFT) return Task::Flow;
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
+    if (family == Family::DWPose) return Task::Pose;
     if (family == Family::YuNet) return Task::DetectFace;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
@@ -171,6 +174,8 @@ struct imaging_request {
         int x, y, label;
     };
     std::vector<Point> points;
+    std::vector<std::array<int, 4>> pose_boxes;
+    int pose_parts = 7;
     std::array<int, 4> box{};
     std::string text;
     std::vector<imaging_frames> chunks, masks;
@@ -208,6 +213,7 @@ struct imaging_result {
     std::vector<std::vector<uint8_t>> track_masks;
     std::vector<std::string> mask_names, depth_names;
     std::vector<imaging_detection> detections;
+    std::vector<float> poses;
     std::vector<imaging_face> faces;
     void read_embedding(ggml_tensor *output);
     std::vector<float> flow, depth, confidence, normal, points, point_tracks, embedding, probabilities;
@@ -350,6 +356,12 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
+namespace dwpose {
+std::unique_ptr<Graph> build(const Weights &model, int width, int height);
+void run(imaging_session &, const imaging_request &, imaging_result &);
+void render(imaging_result &result, int parts, float threshold);
+}
+
 namespace yunet {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }

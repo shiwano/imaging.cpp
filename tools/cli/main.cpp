@@ -275,6 +275,29 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         require_new("shots.json");
         return write_shots(dir / "shots.json", result, threshold);
     }
+    if (first == "poses") {
+        require_new("poses.json");
+        require_new("openpose.png");
+        imaging_map poses{};
+        imaging_image canvas{};
+        check(imaging_result_get_map(result, "poses", &poses));
+        check(imaging_result_get_image(result, "image", &canvas));
+        ofstream file(dir / "poses.json");
+        file << setprecision(9) << '[';
+        for (int i = 0; i < poses.height; ++i) {
+            file << (i ? ",\n" : "\n") << "  {\"keypoints\":[";
+            for (int j = 0; j < poses.width; ++j) {
+                auto p = poses.data + 3 * (i * poses.width + j);
+                file << (j ? ",[" : "[") << p[0] << ',' << p[1] << ',' << p[2] << ']';
+            }
+            file << "]}";
+        }
+        file << "\n]\n";
+        file.close();
+        if (!file) throw runtime_error("cannot write poses.json");
+        write_png(dir / "openpose.png", image, canvas.data, PNG_FORMAT_RGB);
+        return;
+    }
     if (first == "faces") {
         require_new("faces.json");
         const imaging_face *data;
@@ -737,6 +760,8 @@ int main(int argc, char **argv) try {
     optional<string> text;
     vector<array<int, 3>> points;
     array<int, 4> box{};
+    vector<array<int, 4>> image_boxes;
+    int pose_parts = 7;
     bool reconstruct = false;
     int window = 0;
     int batch = 0, history = 0;
@@ -757,8 +782,12 @@ int main(int argc, char **argv) try {
                     "[--negative-point X,Y] [--box X0,Y0,X1,Y1] [--mask FILE [--trimap-radius N | --crop-padding N] | "
                     "--flow-model FILE --mask DIR [--track-id N]] "
                     "[--lower-bound N] [--upper-bound N] [--min-size N] "
-                    "[--score-threshold S] [--benchmark N] [--verbose]\n";
+                    "[--no-body] [--no-hands] [--no-face] [--score-threshold S] [--benchmark N] [--verbose]\n";
             return 0;
+        }
+        if (key == "--no-body" || key == "--no-hands" || key == "--no-face") {
+            pose_parts &= ~(key == "--no-body" ? 1 : key == "--no-hands" ? 2 : 4);
+            continue;
         }
         if (key == "--reconstruct") {
             reconstruct = true;
@@ -820,8 +849,8 @@ int main(int argc, char **argv) try {
             auto p = coordinates<2>(value);
             points.push_back({p[0], p[1], key == "--point"});
         } else if (key == "--box") {
-            if (has_box) throw invalid_argument("only one box is supported");
             box = coordinates<4>(value);
+            image_boxes.push_back(box);
             has_box = true;
         } else if (key == "--threads")
             threads = value;
@@ -870,6 +899,9 @@ int main(int argc, char **argv) try {
     imaging_model *m = nullptr;
     check(imaging_model_load(model.c_str(), &m));
     unique_ptr<imaging_model, decltype(&imaging_model_free)> weights(m, imaging_model_free);
+    bool pose = imaging_model_supports(m, "image.pose");
+    if (!pose && (image_boxes.size() > 1 || pose_parts != 7))
+        throw invalid_argument("multiple boxes and pose drawing options require image.pose");
     imaging_request *req = nullptr;
     Image img{}, next{};
     if (window && !reconstruct) throw invalid_argument("--window requires --reconstruct");
@@ -956,6 +988,7 @@ int main(int argc, char **argv) try {
                     : imaging_model_supports(m, "image.inpaint")     ? "image.inpaint"
                     : imaging_model_supports(m, "image.embed")       ? "image.embed"
                     : imaging_model_supports(m, "image.matte")       ? "image.matte"
+                    : pose                                           ? "image.pose"
                     : imaging_model_supports(m, "image.detect_face") ? "image.detect_face"
                     : imaging_model_supports(m, "image.detect")      ? "image.detect"
                     : imaging_model_supports(m, "image.lineart")     ? "image.lineart"
@@ -980,7 +1013,10 @@ int main(int argc, char **argv) try {
         throw invalid_argument("--mask is required exclusively for LaMa and ViTMatte");
     for (auto p : points)
         if (imaging_request_add_point(req, p[0], p[1], p[2])) throw invalid_argument(imaging_last_error());
-    if (has_box && imaging_request_set_box(req, box[0], box[1], box[2], box[3]))
+    if (pose) {
+        check(imaging_request_set_int(req, "pose_parts", pose_parts));
+        for (auto b : image_boxes) check(imaging_request_add_pose_box(req, b[0], b[1], b[2], b[3]));
+    } else if (has_box && imaging_request_set_box(req, box[0], box[1], box[2], box[3]))
         throw invalid_argument(imaging_last_error());
     vector<uint8_t> mask;
     unique_ptr<imaging_model, decltype(&imaging_model_free)> flow_weights(nullptr, imaging_model_free);

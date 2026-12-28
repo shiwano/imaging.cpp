@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 54 public functions in `imaging.h` with ABI 1.0.9. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 55 public functions in `imaging.h` with ABI 1.0.10. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -602,6 +602,24 @@ Linux (WSL2), 10 threads, CPU fallback off. Grayscale portrait (`Audrey Hepburn.
 The line art stayed nearly monochrome (mean Lab chroma 0.22 on CUDA F16, compared with 5.21–11.38 for photos). Across all cases the 99th percentile ΔE76 was below 0.77. GRAY8 and equivalent RGB8 inputs produced byte-identical outputs in both precisions on CPU and CUDA.
 
 Recommended GGUF is F16 (105.3 MiB, F32 209.9 MiB). It halves the weight size and keeps mean ΔE76 below 0.06 on these inputs. F32 was faster on both backends. ROCm, Vulkan and Metal were untested.
+
+### DWPose-L
+
+Linux (WSL2), 10 threads, CPU fallback off. One full-image box on a 280 × 158 JPEG from SAM 2's `05_default_juggle.mp4`. Median of three CLI runs after one warm-up, including rendering. Values are F32 / F16. RSS covers the process and device peak covers the entire GPU.
+
+| Backend               |     Median (ms) | Session weights (bytes) |   Workspace (bytes) |  Peak RSS (KiB) | Device peak (MiB) |
+| --------------------- | --------------: | ----------------------: | ------------------: | --------------: | ----------------: |
+| Ryzen AI MAX+ 395 CPU | 731.36 / 867.75 |    134428592 / 67290480 | 38928384 / 25823232 | 179788 / 132420 |                 — |
+| RTX 5090 CUDA         |    12.90 / 7.67 |    134365952 / 67227904 | 38928384 / 25823232 | 755584 / 697352 |       1093 / 1063 |
+
+The [PyTorch comparison](testing.md#dwpose-l) used OpenCV 4.12, the full frame and the box [56, 0, 224, 158]. All 266 reference scores exceeded 0.3.
+
+| Backend | Coordinate MAE (px) | Maximum coordinate error (px) | Maximum absolute score error |
+| ------- | ------------------: | ----------------------------: | ---------------------------: |
+| CPU     | 0.0000024 / 0.00434 |              0.000007 / 0.608 |         0.0000011 / 0.001562 |
+| CUDA    |   0.01051 / 0.00960 |                 0.608 / 0.608 |          0.004110 / 0.001630 |
+
+Recommended GGUF is F16 (64.1 MiB, F32 128.2 MiB). It reduced CUDA latency and workspace on both backends. CPU F32 was faster. Both precisions passed `test-session` on CPU and CUDA. ROCm, Vulkan and Metal remain untested.
 
 ### YuNet
 
