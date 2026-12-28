@@ -337,6 +337,53 @@ int main(int argc, char **argv) {
         imaging_result_free(reference);
         return 0;
     }
+    if (imaging_model_supports(model, "video.embed")) {
+        CHECK(imaging_model_supports(model, "text.embed") && !imaging_model_supports(model, "image.embed"));
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_text("text.embed", "dog", 3, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *text = nullptr;
+        CHECK(imaging_session_run(session, req, &text) == IMAGING_OK);
+        imaging_request_free(req);
+        CHECK(imaging_request_create_for_text("text.embed", "two cats", 8, &req) == IMAGING_OK);
+        imaging_result *other = nullptr;
+        CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
+        const float *a, *b;
+        size_t n;
+        CHECK(imaging_result_get_vector(text, "embedding", &a, &n) == IMAGING_OK && n == 768);
+        CHECK(imaging_result_get_vector(other, "embedding", &b, &n) == IMAGING_OK && n == 768);
+        CHECK(std::memcmp(a, b, n * sizeof(float)));
+        imaging_result_free(other);
+        imaging_result_free(text);
+        imaging_request_free(req);
+        constexpr int stride = 80 * 17 + 5;
+        std::vector<uint8_t> pixels(3 * stride);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31 + i / 113);
+        imaging_frames frames{pixels.data(), pixels.size(), 80, stride, 25, 17, 3, IMAGING_FRAMES_RGB8};
+        CHECK(imaging_request_create_for_frames("video.embed", &frames, 1, &req) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *reference = nullptr;
+        CHECK(imaging_session_run(session, req, &reference) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_frames chunks[] = {frames, frames};
+        chunks[0].count = 1;
+        chunks[0].size = stride;
+        chunks[1].count = 2;
+        chunks[1].size -= stride;
+        chunks[1].data += stride;
+        CHECK(imaging_request_create_for_frames("video.embed", chunks, 2, &req) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
+        CHECK(compare(reference, other) == 0);
+        imaging_request_free(req);
+        imaging_result_free(other);
+        CHECK(imaging_result_get_vector(reference, "embedding", &a, &n) == IMAGING_OK && n == 768);
+        std::vector<float> saved(a, a + n);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(std::equal(saved.begin(), saved.end(), a));
+        imaging_result_free(reference);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.estimate")) {
         constexpr int stride = 80 * 17 + 5, count = 34;
         std::vector<uint8_t> pixels(count * stride);

@@ -72,6 +72,8 @@ For `video.interpolate`, call `imaging_request_create_for_frames("video.interpol
 
 Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3 * width`. Each chunk needs at least `(count - 1) * frame_stride + (height - 1) * row_stride + 3 * width` bytes. Read the midpoint with `imaging_result_get_image(result, "image", &image)`. Its format is `IMAGING_RGB8` and its dimensions match the input.
 
+For [VideoPrism-LvT-B](models/videoprism.md), call `imaging_request_create_for_frames("video.embed", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Read one unit vector per clip or text query with `imaging_result_get_vector(result, "embedding", &data, &count)`. Both tasks return 768 floats.
+
 For [Video Depth Anything](models/video_depth_anything.md), call `imaging_request_create_for_frames("video.estimate", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Set `input_size` with `imaging_request_set_int` if needed. For each zero-based frame index `i`, pass `imaging_result_name(result, i)` to `imaging_result_get_map`. Each map has one channel and remains valid until the result is freed. The depth kind is `IMAGING_DEPTH_RELATIVE_INVERSE`.
 
 For `video.detect_shots`, call `imaging_request_create_for_frames("video.detect_shots", chunks, chunk_count, &request)` with a nonempty array of `imaging_frames`. Each chunk holds one or more 48 × 27 `IMAGING_FRAMES_RGB8` frames. The total frame count must fit in a positive `int`. The request copies the descriptors. Keep the pixel buffers alive and unchanged through each run.
@@ -95,6 +97,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                          |
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                           |
+| `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                       |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                           |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                   |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                      |
@@ -103,7 +106,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                           |
 | `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                 |
 | `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                        | `embedding`                                       |
-| `text.embed`         | [SigLIP 2](models/siglip2.md)                                                          | `embedding`                                       |
+| `text.embed`         | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                | `embedding`                                       |
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 

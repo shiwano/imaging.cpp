@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "videoprism": (
+        "google-deepmind/videoprism",
+        "4f831e332b80d6e77bdd43882206f23aba2a67a7",
+    ),
     "vda": (
         "DepthAnything/Video-Depth-Anything",
         "4f5ae23172ba60fd7bc11ef671cca678842c7072",

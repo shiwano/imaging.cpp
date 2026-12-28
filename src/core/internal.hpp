@@ -25,6 +25,7 @@ enum class Family {
     SAM3,
     LaMa,
     DINOv2,
+    VideoPrism,
     SigLIP,
     Anyline,
     RFDetr,
@@ -51,10 +52,12 @@ enum class Task {
     VideoSegment,
     VideoEstimate,
     Flow,
-    VideoInpaint
+    VideoInpaint,
+    VideoEmbed
 };
 
 inline Task task_for(Family family) {
+    if (family == Family::VideoPrism) return Task::VideoEmbed;
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
     if (family == Family::FGT) return Task::VideoInpaint;
     if (family == Family::RAFT) return Task::Flow;
@@ -75,7 +78,12 @@ inline Task task_for(Family family) {
 inline bool supports_task(Family family, Task task, bool sam_video) {
     if (task == Task::VideoInpaint) return family == Family::LaMa || family == Family::FGT;
     if (task == Task::VideoSegment) return sam_video;
-    return task == task_for(family) || (family == Family::SigLIP && task == Task::TextEmbed);
+    if (task == Task::TextEmbed) return family == Family::SigLIP || family == Family::VideoPrism;
+    return task == task_for(family);
+}
+
+namespace videoprism {
+struct Tokenizer;
 }
 
 namespace siglip {
@@ -106,6 +114,7 @@ struct imaging_model : Weights {
     std::string architecture;
     bool sam_video = false;
     std::shared_ptr<sam3::Tokenizer> tokenizer;
+    std::shared_ptr<videoprism::Tokenizer> videoprism;
     std::shared_ptr<siglip::Config> siglip;
     realesrgan::Config sr{};
     int channels = 0;
@@ -279,6 +288,10 @@ std::unique_ptr<Graph> build(const Weights &);
 namespace lama {
 void run(imaging_session &, const imaging_request &, imaging_result &);
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace videoprism {
+void load(imaging_model &, const gguf_context *);
+std::unique_ptr<Graph> build(const Weights &, const Tokenizer &, int width, int height);
 }
 namespace siglip {
 void load(imaging_model &, const gguf_context *);

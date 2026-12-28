@@ -55,7 +55,7 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
 constexpr const char *task_names[] = {
     "image.estimate",    "image.upscale", "image.matte",    "image.segment", "image.inpaint", "image.embed",
     "text.embed",        "image.denoise", "image.deblur",   "image.lineart", "image.detect",  "video.detect_shots",
-    "video.interpolate", "video.segment", "video.estimate", "video.flow",    "video.inpaint"};
+    "video.interpolate", "video.segment", "video.estimate", "video.flow",    "video.inpaint", "video.embed"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -150,6 +150,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "dinov2-small") {
                 m.family = Family::DINOv2;
                 dinov2::build(m, 224, 224);
+            } else if (arch == "videoprism-lvt-base") {
+                m.family = Family::VideoPrism;
+                videoprism::load(m, file.get());
             } else if (arch == "siglip2") {
                 m.family = Family::SigLIP;
                 siglip::load(m, file.get());
@@ -367,7 +370,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool segment = task && !std::strcmp(task, "video.segment");
         bool depth = task && !std::strcmp(task, "video.estimate");
         bool inpaint = task && !std::strcmp(task, "video.inpaint");
-        bool native = pair || segment || depth || inpaint;
+        bool embed = task && !std::strcmp(task, "video.embed");
+        bool native = embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -389,7 +393,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = inpaint   ? Task::VideoInpaint
+        request.task = embed     ? Task::VideoEmbed
+                       : inpaint ? Task::VideoInpaint
                        : flow    ? Task::Flow
                        : depth   ? Task::VideoEstimate
                        : segment ? Task::VideoSegment
@@ -414,8 +419,8 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
-            Task(index) == Task::VideoInpaint || Task(index) == Task::VideoEstimate ||
-            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
+            Task(index) == Task::VideoEstimate || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -662,7 +667,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::TransNetV2) return "probabilities";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
-    if (task_for(r->family) == Task::Embed) return "embedding";
+    if (!r->embedding.empty()) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
     return r->family == Family::MoGe ? names[index] : "image";
 }
@@ -701,7 +706,7 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::TransNetV2)
             *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
-        else if (task_for(r->family) == Task::Embed)
+        else if (!r->embedding.empty())
             *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->video_tracks)
             *out = {IMAGING_TRACKS, int(r->tracks.size()), 1, 1};

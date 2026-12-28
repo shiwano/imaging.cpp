@@ -6,6 +6,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <csignal>
 #include <set>
 #include <filesystem>
@@ -357,6 +358,33 @@ template <class Process> void process_video(const fs::path &input, Process proce
     }
     if (ferror(decoder.get()) || decoder.get_deleter()(decoder.release()) || !index)
         throw runtime_error("ffmpeg failed to decode video");
+}
+
+imaging_frames sample_clip(const fs::path &input, Image &image) {
+    if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
+    auto probe = video_pipe("ffprobe -v error -select_streams V:0 -count_frames -show_entries stream=nb_read_frames "
+                            "-of default=nw=1:nk=1 ",
+                            input, "");
+    char line[64];
+    if (!fgets(line, sizeof(line), probe.get()) || probe.get_deleter()(probe.release()))
+        throw runtime_error("cannot count video frames");
+    int total = number(string(line, strcspn(line, "\r\n")));
+    int count = min(16, total), sampled = 0, decoded = 0;
+    process_video(input, [&](int index, const imaging_image &, const Image &frame) {
+        if (index >= total) throw runtime_error("video frame count changed");
+        ++decoded;
+        if (sampled == count || index != (2 * sampled + 1) * int64_t(total) / (2 * count)) return;
+        if (!sampled) {
+            image.w = frame.w;
+            image.h = frame.h;
+            image.data.reserve(frame.data.size() * count);
+        }
+        image.data.insert(image.data.end(), frame.data.begin(), frame.data.end());
+        ++sampled;
+    });
+    if (decoded != total || sampled != count) throw runtime_error("video frame count changed");
+    size_t row = size_t(image.w) * 3;
+    return {image.data.data(), image.data.size(), row, row * image.h, image.w, image.h, count, IMAGING_FRAMES_RGB8};
 }
 
 imaging_frames decode_frames(const fs::path &input, Image &image, int limit = 0) {
@@ -815,6 +843,9 @@ int main(int argc, char **argv) try {
         img = read_image(input, false);
         next = read_image(next_path, false);
         req = frame_pair(img, next, flow ? "video.flow" : "video.interpolate");
+    } else if (!input.empty() && imaging_model_supports(m, "video.embed")) {
+        auto frames = sample_clip(input, img);
+        check(imaging_request_create_for_frames("video.embed", &frames, 1, &req));
     } else if (imaging_model_supports(m, "video.estimate")) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.estimate", &frames, 1, &req));
@@ -948,7 +979,7 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (inpaint || arch == "video-depth-anything-small") {
+        if (inpaint || arch == "video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";
         }

@@ -128,6 +128,24 @@ Peak CLI RSS was 66 / 62 MiB on CPU and 580 / 554 MiB on CUDA. Device-wide CUDA 
 
 Across the 255 × 143 synthetic cases, the largest mean absolute errors were 0.000146 / 0.080552 on CPU and 0.127181 / 0.087938 on CUDA. The fast-motion case had the largest individual errors, 1 / 9 and 14 / 11 RGB8 levels respectively. Its PyTorch PSNR was 15.7655 dB.
 
+## video.embed / text.embed
+
+[VideoPrism-LvT-B](models/videoprism.md), WSL2, F32 / F16 GGUF. The [reference comparison](testing.md#videoprism-lvt-b) used JAX/Flax, 16 frames sampled from 19 RGB8 frames at 288 × 288 and six text inputs. Text columns report the worst case. Both tasks passed the byte-identical session checks on both backends and precisions. ROCm, Vulkan and Metal were not tested.
+
+| Backend     |          Video cosine |        Video max abs |           Text cosine |           Text max abs |
+| ----------- | --------------------: | -------------------: | --------------------: | ---------------------: |
+| CPU AVX-512 |  1.000000 / 0.9999996 | 0.0000513 / 0.000136 |  1.000000 / 0.9999999 | 0.000000224 / 0.000131 |
+| CUDA        | 0.9999949 / 0.9999957 |  0.000882 / 0.000776 | 0.9999998 / 0.9999998 |    0.000198 / 0.000123 |
+
+The benchmark used the upstream 100-frame `water_bottle_drumming.mp4` at 512 × 512, 10 threads and CPU fallback off. Times cover one clip, including preprocessing of 16 selected frames and excluding frame counting and decoding. FPS counts sampled frames. First is the warm-up run. Device peaks include other GPU users.
+
+| Backend                   | Runs |          First ms |         Median ms |             FPS | Session weights MiB |   Workspace MiB |      Peak RSS KiB | Device peak MiB |
+| ------------------------- | ---: | ----------------: | ----------------: | --------------: | ------------------: | --------------: | ----------------: | --------------: |
+| Ryzen AI MAX+ 395 AVX-512 |    3 | 5397.60 / 4408.43 | 5359.36 / 4245.19 |     2.99 / 3.77 |     944.97 / 473.67 | 175.50 / 175.50 |  1203676 / 721108 |               — |
+| RTX 5090 CUDA             |    5 | 6955.36 / 5895.84 |     78.92 / 68.16 | 202.73 / 234.75 |     944.80 / 473.50 | 175.50 / 175.50 | 1608328 / 1133892 |   27710 / 27246 |
+
+The recommended F16 GGUF is 480.2 MiB versus 951.5 MiB for F32. It retained video cosine similarity above 0.99999 and reduced median latency on both backends.
+
 ## video.estimate
 
 [Video Depth Anything Small](models/video_depth_anything.md) uses DINOv2 ViT-S/14 blocks 2, 5, 8 and 11 with interpolated positions. The DPT head applies two eight-head temporal attention layers at each of four stages. Windows contain 32 frames at stride 22. The next window reuses positions 0, 12 and 24–31. The first two determine an affine least-squares depth alignment. The other eight blend linearly from the previous window to the current one. Padding repeats the last frame.

@@ -12,21 +12,23 @@ For the inference example, save [`depth-anything-3-small-f16.gguf`](https://hugg
 build/cpu/imaging-cli -m models/depth-anything-3-small-f16.gguf -i input.jpg -o output/da3
 ```
 
-The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE, [video inpainting](#video-inpainting), [Video Depth Anything](models/video_depth_anything.md), [SAM 3.1 text tracking](models/sam3.md#video-tracking), [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
+The CLI selects the task from the GGUF architecture. For [Real-ESRGAN](models/realesrgan.md) and [Real-CUGAN](models/real_cugan.md), the checkpoint also selects the scale (2× or 4×). Inputs include PNG or JPEG images, text, or both for SAM 3 and 3.1. [TransNet V2](models/transnetv2.md) and [RIFE](models/rife.md) accept video files with FFmpeg on PATH. RIFE, [VideoPrism](models/videoprism.md), [video inpainting](#video-inpainting), [Video Depth Anything](models/video_depth_anything.md), [SAM 3.1 text tracking](models/sam3.md#video-tracking), [SAM 2.1 tracking](models/sam2_1.md#video-tracking) and [RF-DETR tracking](models/rf_detr.md#video-tracking) require both ffmpeg and ffprobe for video. The CLI creates the output directory and refuses to overwrite result files.
 
-| Option           | Default  | Description                                                                                    |
-| ---------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `-m`, `--model`  | Required | GGUF file                                                                                      |
-| `-i`, `--input`  |          | Input image or video, required except for `text.embed`                                         |
-| `--text`         |          | Text for [SigLIP 2](models/siglip2.md) or a prompt with `-i` for [SAM 3 / 3.1](models/sam3.md) |
-| `-o`, `--output` | Required | Output directory                                                                               |
-| `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`                                                    |
-| `--device`       | 0        | Backend device index                                                                           |
-| `--threads`      | 4        | CPU thread count                                                                               |
-| `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU                                                      |
-| `--verbose`      | Off      | Write backend settings and ggml logs to stderr                                                 |
-| `--benchmark N`  | Off      | Measure N runs after one warm-up, or the first N frames for SAM video tracking                 |
-| `-h`, `--help`   |          | Show usage                                                                                     |
+| Option           | Default  | Description                                                                                                                           |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `-m`, `--model`  | Required | GGUF file                                                                                                                             |
+| `-i`, `--input`  |          | Input image or video, required except for `text.embed`                                                                                |
+| `--text`         |          | Text for [SigLIP 2](models/siglip2.md) or [VideoPrism](models/videoprism.md), or a prompt with `-i` for [SAM 3 / 3.1](models/sam3.md) |
+| `-o`, `--output` | Required | Output directory                                                                                                                      |
+| `--backend`      | `cpu`    | `cpu`, `cuda`, `rocm`, `vulkan`, or `metal`                                                                                           |
+| `--device`       | 0        | Backend device index                                                                                                                  |
+| `--threads`      | 4        | CPU thread count                                                                                                                      |
+| `--cpu-fallback` | Off      | Run unsupported GPU operations on the CPU                                                                                             |
+| `--verbose`      | Off      | Write backend settings and ggml logs to stderr                                                                                        |
+| `--benchmark N`  | Off      | Measure N runs after one warm-up, or the first N frames for SAM video tracking                                                        |
+| `-h`, `--help`   |          | Show usage                                                                                                                            |
+
+[VideoPrism-LvT-B](models/videoprism.md) accepts either `-i VIDEO` or `--text TEXT` and writes a 768-element float32 unit vector to `embedding.npy`. Video input needs ffprobe and FFmpeg. Benchmark frame counts and FPS refer to the selected source frames (up to 16).
 
 [DINOv2 Small](models/dinov2.md) and [SigLIP 2](models/siglip2.md) write `embedding.npy` with 384 and 768 float32 elements respectively.
 

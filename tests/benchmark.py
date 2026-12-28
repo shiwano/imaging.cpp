@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    "videoprism-lvt-base": hf / "shiwano/videoprism-gguf",
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "fgt-lafc": hf / "shiwano/fgt-gguf",
     "raft-small": hf / "shiwano/raft-gguf",
@@ -126,6 +127,11 @@ def main():
                     "--benchmark",
                     str(args.runs),
                 ]
+                if name == "videoprism-lvt-base":
+                    command[command.index("-i") + 1] = (
+                        root
+                        / "tests/upstream/videoprism/videoprism/assets/water_bottle_drumming.mp4"
+                    )
                 if name == "sam3.1-video":
                     command += ["--track", "--text", "person"]
                 if video:
