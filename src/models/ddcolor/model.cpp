@@ -62,8 +62,8 @@ struct DDColor : Graph {
             auto down = "downsample_layers." + index;
             if (i) x = imaging::layer_norm(c, model, x, down + ".0", 1e-6f);
             int stride = i ? 2 : 4;
-            x = imaging::conv2d(c, model, imaging::planar(c, x), down + (i ? ".1" : ".0"), dim,
-                                {stride, stride, 0}, true);
+            x = imaging::conv2d(c, model, imaging::planar(c, x), down + (i ? ".1" : ".0"), dim, {stride, stride, 0},
+                                true);
             if (!i) x = imaging::layer_norm(c, model, x, down + ".1", 1e-6f);
             for (int j = 0; j < depths[i]; ++j) {
                 auto p = "stages." + index + "." + std::to_string(j);
@@ -220,7 +220,8 @@ struct DDColor : Graph {
             for (int x = 0; x < width; ++x) {
                 int i = 3 * (y * width + x);
                 int j = 2 * ((y * size / height) * size + x * size / width);
-                if (!std::isfinite(ab[j]) || !std::isfinite(ab[j + 1])) throw std::runtime_error("invalid DDColor output");
+                if (!std::isfinite(ab[j]) || !std::isfinite(ab[j + 1]))
+                    throw std::runtime_error("invalid DDColor output");
                 float l = lightness(pixels[i] / 255.f, pixels[i + 1] / 255.f, pixels[i + 2] / 255.f);
                 float fy = (l + 16) / 116;
                 float X = .950456f * inverse_lab(fy + ab[j] / 500);

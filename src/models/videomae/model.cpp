@@ -19,8 +19,8 @@ struct VideoMAE : imaging::Transformer {
             auto name = "block." + std::to_string(i);
             auto y = norm(x, name + ".norm1", 1e-12f);
             x = ggml_add(c, x, attention(y, y, y, name + ".attn", 768, 12));
-            y = imaging::feed_forward(c, model, norm(x, name + ".norm2", 1e-12f), name + ".fc1", name + ".fc2",
-                                      3072, ggml_gelu_erf);
+            y = imaging::feed_forward(c, model, norm(x, name + ".norm2", 1e-12f), name + ".fc1", name + ".fc2", 3072,
+                                      ggml_gelu_erf);
             x = ggml_add(c, x, y);
         }
         x = ggml_reshape_1d(c, ggml_mean(c, ggml_cont(c, ggml_transpose(c, x))), 768);

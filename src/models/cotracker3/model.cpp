@@ -109,7 +109,8 @@ struct Update : Graph {
         auto source = context ? imaging::layer_norm(c, model, context, key + "norm_context", 1e-5f) : norm;
         auto q = imaging::linear(c, model, norm, attn + "to_q", 384);
         auto kv = imaging::linear(c, model, source, attn + "to_kv", 768);
-        auto y = imaging::scaled_dot_product_attention(c, heads(q, 0), heads(kv, 0), heads(kv, 384), 1 / std::sqrt(48.f));
+        auto y =
+            imaging::scaled_dot_product_attention(c, heads(q, 0), heads(kv, 0), heads(kv, 384), 1 / std::sqrt(48.f));
         y = ggml_cont_3d(c, ggml_permute(c, y, 0, 2, 1, 3), 384, x->ne[1], x->ne[2]);
         x = ggml_add(c, x, imaging::linear(c, model, y, attn + "to_out", 384));
         y = imaging::linear(c, model, ggml_norm(c, x, 1e-6f), key + "mlp.fc1", 1536);
@@ -130,13 +131,15 @@ struct Update : Graph {
         }
         size_t stride = patches->nb[1] * samples;
         auto ref = ggml_view_3d(c, patches, channels, samples, n, patches->nb[1], stride, 0);
-        auto search = ggml_view_4d(c, patches, channels, samples, n, frames, patches->nb[1], stride, stride * n, stride * n);
+        auto search =
+            ggml_view_4d(c, patches, channels, samples, n, frames, patches->nb[1], stride, stride * n, stride * n);
         auto dots = ggml_reshape_3d(c, ggml_mul_mat(c, ref, search), samples * samples, n, frames);
         auto y = imaging::linear(c, model, dots, "corr_mlp.fc1", 384);
         return imaging::linear(c, model, ggml_gelu_erf(c, y), "corr_mlp.fc2", 256);
     }
 
-    Update(const Weights &weights, int count, int length) : Graph(weights, 0, 0, count, length), n(count), frames(length) {
+    Update(const Weights &weights, int count, int length)
+        : Graph(weights, 0, 0, count, length), n(count), frames(length) {
         features = ggml_new_tensor_2d(c, GGML_TYPE_F32, channels, frame_pixels * frames);
         motion = ggml_new_tensor_3d(c, GGML_TYPE_F32, 86, n, frames);
         time = ggml_new_tensor_3d(c, GGML_TYPE_F32, 1110, 1, frames);
@@ -179,7 +182,8 @@ struct Update : Graph {
         }
         ggml_backend_tensor_set(time, positions.data(), 0, ggml_nbytes(time));
         for (auto p : request.points)
-            initial.push_back({p.x * (127.75f / (request.image.width - 1)), p.y * (95.75f / (request.image.height - 1))});
+            initial.push_back(
+                {p.x * (127.75f / (request.image.width - 1)), p.y * (95.75f / (request.image.height - 1))});
         for (int i = 0; i < support; ++i) initial.push_back({2 + 24.8f * (i % 6), 2 + 18.4f * (i / 6)});
         tracks.reserve(n * frames);
         for (int i = 0; i < frames; ++i) tracks.insert(tracks.end(), initial.begin(), initial.end());
@@ -246,7 +250,8 @@ struct Update : Graph {
             p.y += delta[4 * i + 1];
             p.visibility += delta[4 * i + 2];
             p.confidence += delta[4 * i + 3];
-            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.visibility) || !std::isfinite(p.confidence))
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.visibility) ||
+                !std::isfinite(p.confidence))
                 throw std::runtime_error("nonfinite point track");
         }
     }
@@ -263,6 +268,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     int points = int(request.points.size()), frames = 0;
     if (!points) throw std::invalid_argument("video.track_points requires at least one point");
     for (auto &f : request.chunks) frames += f.count;
+    if (frames <= 0) throw std::invalid_argument("video.track_points requires at least one frame");
     int n = points + support;
     // Keep feature, attention and sampled patch indices within signed 32-bit range.
     if (frames > INT_MAX / (channels * frame_pixels) || frames > INT_MAX / (8 * (n + 64)) / frames ||
@@ -281,8 +287,12 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     int step = 0;
     for (auto &chunk : request.chunks) {
         for (int i = 0; i < chunk.count; ++i) {
-            imaging_image frame{chunk.data + i * chunk.frame_stride, chunk.size - i * chunk.frame_stride,
-                                chunk.row_stride, chunk.width, chunk.height, IMAGING_RGB8};
+            imaging_image frame{chunk.data + i * chunk.frame_stride,
+                                chunk.size - i * chunk.frame_stride,
+                                chunk.row_stride,
+                                chunk.width,
+                                chunk.height,
+                                IMAGING_RGB8};
             s.compute(request, frame, scratch, step++, frames + iterations);
         }
     }
@@ -298,8 +308,8 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
         for (int i = 0; i < points; ++i) {
             auto &p = update.tracks[t * n + i];
             result.point_tracks.insert(result.point_tracks.end(), {p.x * ((request.image.width - 1) / 127.75f),
-                                                       p.y * ((request.image.height - 1) / 95.75f),
-                                                       p.visibility > std::log(9.f) ? 1.f : 0.f});
+                                                                   p.y * ((request.image.height - 1) / 95.75f),
+                                                                   p.visibility > std::log(9.f) ? 1.f : 0.f});
         }
     }
 }

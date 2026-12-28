@@ -201,7 +201,7 @@ void load(imaging_model &model, const gguf_context *file) {
         model.vocabulary.push_back(std::move(token));
     }
     int frames = model.family == Family::GitCoco ? 1 : 6;
-    Git(model, frames, false);
-    Git(model, frames, true);
+    (void)Git(model, frames, false);
+    (void)Git(model, frames, true);
 }
 }
