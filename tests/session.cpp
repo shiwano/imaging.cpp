@@ -43,7 +43,15 @@ static int compare(const imaging_result *a, const imaging_result *b) {
         CHECK(imaging_result_info(a, name, &x) == IMAGING_OK);
         CHECK(imaging_result_info(b, name, &y) == IMAGING_OK);
         CHECK(x.format == y.format && x.width == y.width && x.height == y.height && x.channels == y.channels);
-        if (x.format == IMAGING_FRAMES_RGB8) {
+        if (x.format == IMAGING_UTF8) {
+            const char *m, *n;
+            size_t u, v;
+            CHECK(!std::strcmp(name, "caption"));
+            CHECK(imaging_result_get_text(a, "image", &m, &u) == IMAGING_ERR_NOT_AVAILABLE);
+            CHECK(imaging_result_get_text(a, name, &m, &u) == IMAGING_OK);
+            CHECK(imaging_result_get_text(b, name, &n, &v) == IMAGING_OK);
+            CHECK(u == v && u == size_t(x.width) && std::strlen(m) == u && !std::memcmp(m, n, u + 1));
+        } else if (x.format == IMAGING_FRAMES_RGB8) {
             imaging_frames u, v;
             CHECK(imaging_result_get_frames(a, name, &u) == IMAGING_OK);
             CHECK(imaging_result_get_frames(b, name, &v) == IMAGING_OK);
@@ -384,6 +392,45 @@ int main(int argc, char **argv) {
         CHECK(imaging_result_get_matrix(a, "intrinsics", &matrix) == IMAGING_ERR_NOT_AVAILABLE);
         CHECK(imaging_result_get_map(a, "point_tracks", &map) == IMAGING_OK);
         CHECK(map.width == 2 && map.height == 3 && map.channels == 3 && map.data[3] == 24 && map.data[4] == 16);
+        imaging_result_free(a);
+        imaging_result_free(b);
+        return 0;
+    }
+    if (imaging_model_supports(model, "video.caption") || imaging_model_supports(model, "image.caption")) {
+        bool video = imaging_model_supports(model, "video.caption");
+        constexpr int stride = 80 * 17 + 5;
+        std::vector<uint8_t> pixels(7 * stride);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31 + i / 113);
+        imaging_frames frames{pixels.data(), pixels.size(), 80, stride, 25, 17, 7, IMAGING_FRAMES_RGB8};
+        imaging_image image{pixels.data(), pixels.size(), 80, 25, 17, IMAGING_RGB8};
+        imaging_request *req = nullptr;
+        if (video) {
+            CHECK(imaging_request_create_for_frames("video.caption", &frames, 1, &req) == IMAGING_OK);
+        } else {
+            CHECK(imaging_request_create_for_task("image.caption", &image, &req) == IMAGING_OK);
+        }
+        CHECK(verify(req) == 0);
+        imaging_result *a = nullptr, *b = nullptr;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK);
+        std::fill(pixels.begin(), pixels.end(), 0);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        imaging_result_free(b);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31 + i / 113);
+        if (video) {
+            imaging_request_free(req);
+            imaging_frames chunks[] = {frames, frames};
+            chunks[0].count = 3;
+            chunks[0].size = 3 * stride;
+            chunks[1].count = 4;
+            chunks[1].data += 3 * stride;
+            chunks[1].size -= 3 * stride;
+            CHECK(imaging_request_create_for_frames("video.caption", chunks, 2, &req) == IMAGING_OK);
+        }
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(compare(a, b) == 0);
         imaging_result_free(a);
         imaging_result_free(b);
         return 0;

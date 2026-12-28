@@ -236,6 +236,18 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         if (fs::exists(dir / name)) throw runtime_error("output exists: " + (dir / name).string());
     };
     string first = imaging_result_name(result, 0);
+    if (first == "caption") {
+        const char *data;
+        size_t size;
+        check(imaging_result_get_text(result, "caption", &data, &size));
+        require_new("caption.txt");
+        ofstream file(dir / "caption.txt", ios::binary);
+        file.write(data, size);
+        file << '\n';
+        file.close();
+        if (!file) throw runtime_error("cannot write caption.txt");
+        return;
+    }
     if (first == "point_tracks" || first == "depth_0" || first == "flow_x") {
         for (size_t i = 0; i < imaging_result_count(result); ++i)
             require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
@@ -416,7 +428,7 @@ template <class Process> void process_video(const fs::path &input, Process proce
         throw runtime_error("ffmpeg failed to decode video");
 }
 
-imaging_frames sample_clip(const fs::path &input, Image &image) {
+imaging_frames sample_clip(const fs::path &input, Image &image, int limit = 16) {
     if (!fs::is_regular_file(input)) throw invalid_argument("expected a video file");
     auto probe = video_pipe("ffprobe -v error -select_streams V:0 -count_frames -show_entries stream=nb_read_frames "
                             "-of default=nw=1:nk=1 ",
@@ -425,7 +437,7 @@ imaging_frames sample_clip(const fs::path &input, Image &image) {
     if (!fgets(line, sizeof(line), probe.get()) || probe.get_deleter()(probe.release()))
         throw runtime_error("cannot count video frames");
     int total = number(string(line, strcspn(line, "\r\n")));
-    int count = min(16, total), sampled = 0, decoded = 0;
+    int count = min(limit, total), sampled = 0, decoded = 0;
     process_video(input, [&](int index, const imaging_image &, const Image &frame) {
         if (index >= total) throw runtime_error("video frame count changed");
         ++decoded;
@@ -914,6 +926,9 @@ int main(int argc, char **argv) try {
         img = read_image(input, false);
         next = read_image(next_path, false);
         req = frame_pair(img, next, flow ? "video.flow" : "video.interpolate");
+    } else if (imaging_model_supports(m, "video.caption")) {
+        auto frames = sample_clip(input, img, 6);
+        check(imaging_request_create_for_frames("video.caption", &frames, 1, &req));
     } else if (imaging_model_supports(m, "video.classify")) {
         auto frames = decode_frames(input, img, 61);
         check(imaging_request_create_for_frames("video.classify", &frames, 1, &req));
@@ -936,7 +951,8 @@ int main(int argc, char **argv) try {
     } else if (input.empty()) {
         check(imaging_request_create_for_text("text.embed", text->data(), text->size(), &req));
     } else {
-        auto task = imaging_model_supports(m, "image.segment")       ? "image.segment"
+        auto task = imaging_model_supports(m, "image.caption")       ? "image.caption"
+                    : imaging_model_supports(m, "image.segment")     ? "image.segment"
                     : imaging_model_supports(m, "image.inpaint")     ? "image.inpaint"
                     : imaging_model_supports(m, "image.embed")       ? "image.embed"
                     : imaging_model_supports(m, "image.matte")       ? "image.matte"
@@ -1060,9 +1076,9 @@ int main(int argc, char **argv) try {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (reconstruct || inpaint || arch == "videomae-base-kinetics" || arch == "cotracker3-offline" ||
-            arch == "video-depth-anything-small" || arch == "metric-video-depth-anything-small" ||
-            (!input.empty() && arch == "videoprism-lvt-base")) {
+        if (reconstruct || inpaint || arch == "git-base-vatex" || arch == "videomae-base-kinetics" ||
+            arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
+            arch == "metric-video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             if (arch == "videomae-base-kinetics") count = (count + 3) / 4;
             cout << "frames=" << count << " first_ms=" << first_ms << " fps=" << count * 1000 / median << " ";

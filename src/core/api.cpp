@@ -52,12 +52,12 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate",    "image.upscale",  "image.matte",        "image.segment",
-                                      "image.inpaint",     "image.embed",    "text.embed",         "image.denoise",
-                                      "image.deblur",      "image.lineart",  "image.detect",       "video.detect_shots",
-                                      "video.interpolate", "video.segment",  "video.estimate",     "video.flow",
-                                      "video.inpaint",     "video.embed",    "video.track_points", "video.classify",
-                                      "image.detect_face", "image.colorize", "video.reconstruct"};
+constexpr const char *task_names[] = {
+    "image.estimate",    "image.upscale",      "image.matte",       "image.segment",      "image.inpaint",
+    "image.embed",       "text.embed",         "image.denoise",     "image.deblur",       "image.lineart",
+    "image.detect",      "video.detect_shots", "video.interpolate", "video.segment",      "video.estimate",
+    "video.flow",        "video.inpaint",      "video.embed",       "video.track_points", "video.classify",
+    "image.detect_face", "image.colorize",     "video.reconstruct", "image.caption",      "video.caption"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -67,7 +67,7 @@ int imaging_model_supports(const imaging_model *m, const char *task) {
 }
 
 uint32_t imaging_abi_version() {
-    return 0x10008;
+    return 0x10009;
 }
 const char *imaging_build_version() {
     return IMAGING_VERSION;
@@ -155,6 +155,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "cotracker3-offline") {
                 m.family = Family::CoTracker3;
                 cotracker3::validate(m);
+            } else if (arch == "git-base-coco" || arch == "git-base-vatex") {
+                m.family = arch == "git-base-coco" ? Family::GitCoco : Family::GitVatex;
+                git_caption::load(m, file.get());
             } else if (arch == "videomae-base-kinetics") {
                 m.family = Family::VideoMAE;
                 videomae::load(m, file.get());
@@ -399,7 +402,8 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool embed = task && !std::strcmp(task, "video.embed");
         bool points = task && !std::strcmp(task, "video.track_points");
         bool classify = task && !std::strcmp(task, "video.classify");
-        bool native = reconstruct || classify || points || embed || pair || segment || depth || inpaint;
+        bool caption = task && !std::strcmp(task, "video.caption");
+        bool native = caption || reconstruct || classify || points || embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -423,6 +427,7 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
         request.task = reconstruct ? Task::Reconstruct
+                       : caption   ? Task::VideoCaption
                        : classify  ? Task::VideoClassify
                        : points    ? Task::TrackPoints
                        : embed     ? Task::VideoEmbed
@@ -451,9 +456,10 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         size_t index = 0;
         while (task && index < std::size(task_names) && std::strcmp(task_names[index], task)) ++index;
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
-            Task(index) == Task::VideoClassify || Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed ||
-            Task(index) == Task::VideoInpaint || Task(index) == Task::VideoEstimate ||
-            Task(index) == Task::Reconstruct || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::VideoCaption || Task(index) == Task::VideoClassify ||
+            Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
+            Task(index) == Task::VideoEstimate || Task(index) == Task::Reconstruct ||
+            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -711,6 +717,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->video_tracks) return "tracks";
     if (r->family == Family::DepthAnything3) return da3_names[index];
     if (r->family == Family::SAM3) return index ? r->mask_names[index - 1].c_str() : "detections";
+    if (r->family == Family::GitCoco || r->family == Family::GitVatex) return "caption";
     if (r->family == Family::VideoMAE) return "class_probabilities";
     if (r->family == Family::TransNetV2) return "probabilities";
     if (r->family == Family::YuNet) return "faces";
@@ -767,7 +774,9 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
     }
     for (size_t i = 0; i < imaging_result_count(r); ++i) {
         if (std::strcmp(imaging_result_name(r, i), name)) continue;
-        if (r->frame_count)
+        if (r->family == Family::GitCoco || r->family == Family::GitVatex)
+            *out = {IMAGING_UTF8, int(r->caption.size()), 1, 1};
+        else if (r->frame_count)
             *out = {IMAGING_FRAMES_RGB8, r->width, r->height, 3};
         else if (task_for(r->family) == Task::Matte)
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
@@ -862,6 +871,15 @@ imaging_status imaging_result_get_detections(const imaging_result *r, const char
         return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown detections");
     *data = r->detections.empty() ? nullptr : r->detections.data();
     *count = r->detections.size();
+    return IMAGING_OK;
+}
+
+imaging_status imaging_result_get_text(const imaging_result *r, const char *name, const char **data, size_t *size) {
+    if (!r || !name || !data || !size) return fail(IMAGING_ERR_INVALID_ARGUMENT, "missing text argument");
+    if ((r->family != Family::GitCoco && r->family != Family::GitVatex) || std::strcmp(name, "caption"))
+        return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown text output");
+    *data = r->caption.c_str();
+    *size = r->caption.size();
     return IMAGING_OK;
 }
 

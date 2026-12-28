@@ -32,6 +32,8 @@ For Video Depth Anything, the GGUF selects relative inverse depth or metric Z in
 | `--benchmark N`  | Off      | Measure N runs after one warm-up, or the first N frames for SAM video tracking                                                        |
 | `-h`, `--help`   |          | Show usage                                                                                                                            |
 
+[GIT-base](models/git.md) takes `-i IMAGE` with COCO or `-i VIDEO` with VATEX and writes one English caption to `caption.txt`. Video input requires FFmpeg and ffprobe.
+
 [VideoMAE](models/videomae.md) takes `-i VIDEO` and writes `classes.json` with all 400 class IDs, labels and softmax scores in descending score order. The CLI decodes up to 61 frames. Benchmark frame counts and FPS refer to the selected source frames, excluding repeated frames.
 
 [VideoPrism-LvT-B](models/videoprism.md) accepts either `-i VIDEO` or `--text TEXT` and writes a 768-element float32 unit vector to `embedding.npy`. Video input needs ffprobe and FFmpeg. Benchmark frame counts and FPS refer to the selected source frames (up to 16).

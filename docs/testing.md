@@ -33,6 +33,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [CoTracker3 offline](models/cotracker3.md) checkpoint             | `huggingface.co/facebook/cotracker3/scaled_offline.pth`                                  |
 | CoTracker3 GGUF                                                   | `huggingface.co/shiwano/cotracker3-gguf/cotracker3-offline-{f32,f16}.gguf`               |
+| [GIT-base](models/git.md) checkpoints                             | `huggingface.co/microsoft/git-base-{coco,vatex}/`                                        |
+| GIT-base GGUF                                                     | `huggingface.co/shiwano/git-gguf/git-base-{coco,vatex}-{f32,f16}.gguf`                   |
 | [VideoMAE Base Kinetics-400](models/videomae.md) checkpoint       | `huggingface.co/MCG-NJU/videomae-base-finetuned-kinetics/`                               |
 | VideoMAE GGUF                                                     | `huggingface.co/shiwano/videomae-gguf/videomae-base-kinetics-{f32,f16}.gguf`             |
 | [VideoPrism-LvT-B](models/videoprism.md) checkpoint and tokenizer | `huggingface.co/google/videoprism-lvt-base-f16r288/`                                     |
@@ -362,6 +364,18 @@ python tests/compare_cotracker3.py --backend cuda --f16
 ```
 
 Generation saves a 25-frame occlusion clip, ten frames from `apple.mp4` at 321 × 193 and reference tracks under `tests/reference/cotracker3/`. In the first clip, the moving point passes behind an occluder. The second point stays on the background. The comparison requires exact initial points and visibility, mean EPE below 0.1 px and maximum EPE below 0.5 px after frame zero. The regression suite uses the saved reference when present.
+
+### GIT-base
+
+Use Transformers 4.57.3, PyTorch, Pillow, NumPy, FFmpeg and ffprobe. Keep the checkpoint JSON files and `vocab.txt` beside each `pytorch_model.bin`. Run `make setup-references` for the Office image and VideoPrism drumming clip.
+
+```sh
+image=tests/upstream/moge/example_images/02_Office.jpg
+OMP_NUM_THREADS=8 python tests/compare_git.py "$image" --reference
+python tests/compare_git.py "$image" --backend cuda --f16
+```
+
+The script checks exact caption equality against greedy PyTorch generation. It stores references in `tests/reference/git/`. Use `--variant coco` or `--variant vatex` to test one checkpoint.
 
 ### VideoMAE Base Kinetics-400
 

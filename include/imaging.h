@@ -41,7 +41,8 @@ typedef enum imaging_format {
     IMAGING_FRAMES_RGB8,
     IMAGING_TRACKS,
     IMAGING_FRAMES_GRAY8,
-    IMAGING_FACES
+    IMAGING_FACES,
+    IMAGING_UTF8
 } imaging_format;
 
 typedef enum imaging_depth_kind {
@@ -175,6 +176,8 @@ IMAGING_API imaging_status imaging_result_get_faces(const imaging_result *result
                                                     const imaging_face **data, size_t *count);
 IMAGING_API imaging_status imaging_result_get_detections(const imaging_result *result, const char *name,
                                                          const imaging_detection **data, size_t *count);
+IMAGING_API imaging_status imaging_result_get_text(const imaging_result *result, const char *name, const char **data,
+                                                   size_t *size);
 IMAGING_API imaging_status imaging_result_get_vector(const imaging_result *result, const char *name, const float **data,
                                                      size_t *count);
 IMAGING_API imaging_status imaging_result_get_logit_params(const imaging_result *result, float *logit_scale,

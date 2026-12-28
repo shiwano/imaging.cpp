@@ -74,6 +74,8 @@ Set `row_stride >= 3 * width` and `frame_stride >= (height - 1) * row_stride + 3
 
 For [CoTracker3 offline](models/cotracker3.md), create a `video.track_points` request with `imaging_request_create_for_frames`. Keep the equally sized `IMAGING_FRAMES_RGB8` frames unchanged through the run. Add 1–256 first-frame points with `imaging_request_add_point(request, x, y, 1)`. Read `imaging_result_get_map(result, "point_tracks", &map)`. The `IMAGING_F32_MAP` has width = point count, height = frame count and three channels (x, y, visible). Index by `map.data + 3 * (frame * map.width + point)` in insertion order.
 
+For [GIT-base](models/git.md), use `imaging_request_create_for_task("image.caption", &image, &request)` with COCO or `imaging_request_create_for_frames("video.caption", chunks, count, &request)` with VATEX. Supply one or more equally sized RGB8 frames in presentation order for video. Read `imaging_result_get_text(result, "caption", &data, &size)` into a `const char *` and a `size_t`. The result owns the NUL-terminated UTF-8 string. Both `size` and the `IMAGING_UTF8` output width count bytes excluding the terminator. Height and channels are 1.
+
 For [VideoMAE](models/videomae.md), call `imaging_request_create_for_frames("video.classify", chunks, count, &request)` with one or more equally sized `IMAGING_FRAMES_RGB8` frames in presentation order. Keep the buffers unchanged through the run. Sampling starts at frame zero and continues across chunk boundaries. Read `imaging_result_get_vector(result, "class_probabilities", &data, &count)` for 400 float32 softmax probabilities indexed by class ID.
 
 `imaging_model_class_label(model, class_id)` returns the model-owned UTF-8 label until `imaging_model_free`. It returns NULL for a null model, a model without class labels or an out-of-range ID.
@@ -106,6 +108,8 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                    |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                               |
 | `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                             | `point_tracks`                                        |
+| `image.caption`      | [GIT-base COCO](models/git.md)                                                         | `caption`                                             |
+| `video.caption`      | [GIT-base VATEX](models/git.md)                                                        | `caption`                                             |
 | `video.classify`     | [VideoMAE Base Kinetics-400](models/videomae.md)                                       | `class_probabilities`                                 |
 | `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                               | `embedding`                                           |
 | `video.reconstruct`  | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)         | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
@@ -170,6 +174,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |
 | `imaging_result_get_faces`        | `const imaging_face *` and element count         |
 | `imaging_result_get_detections`   | `const imaging_detection *` and element count    |
+| `imaging_result_get_text`         | UTF-8 string pointer and byte count              |
 | `imaging_result_get_vector`       | Float pointer and element count                  |
 | `imaging_result_get_logit_params` | Raw logit scale and bias for SigLIP 2 embeddings |
 
@@ -177,4 +182,4 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 
 Sessions on the same model and device share weights. `imaging_session_memory` reports shared weights plus session workspace in bytes, excluding driver allocations. Query each part with `imaging_session_weight_memory` and `imaging_session_workspace_memory`. Call `imaging_trim_pools` between runs to release the graph and workspace while retaining weights.
 
-On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.8 is `0x010008`) and `imaging_build_version()` for the build identifier.
+On failure, read `imaging_last_error()` on the same thread. A failed run sets the output result handle to NULL. Use `imaging_abi_version()` for the packed ABI version (1.0.9 is `0x010009`) and `imaging_build_version()` for the build identifier.

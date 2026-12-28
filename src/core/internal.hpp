@@ -27,6 +27,8 @@ enum class Family {
     LaMa,
     DINOv2,
     CoTracker3,
+    GitCoco,
+    GitVatex,
     VideoMAE,
     VideoPrism,
     SigLIP,
@@ -62,10 +64,14 @@ enum class Task {
     VideoClassify,
     DetectFace,
     Colorize,
-    Reconstruct
+    Reconstruct,
+    Caption,
+    VideoCaption
 };
 
 inline Task task_for(Family family) {
+    if (family == Family::GitCoco) return Task::Caption;
+    if (family == Family::GitVatex) return Task::VideoCaption;
     if (family == Family::VideoMAE) return Task::VideoClassify;
     if (family == Family::CoTracker3) return Task::TrackPoints;
     if (family == Family::VideoPrism) return Task::VideoEmbed;
@@ -126,7 +132,7 @@ struct Tokenizer;
 struct imaging_model : Weights {
     Family family;
     std::string architecture;
-    std::vector<std::string> class_labels;
+    std::vector<std::string> class_labels, vocabulary;
     bool sam_video = false, reconstruct = false;
     std::shared_ptr<sam3::Tokenizer> tokenizer;
     std::shared_ptr<videoprism::Tokenizer> videoprism;
@@ -192,6 +198,7 @@ struct LogitParams {
 };
 
 struct imaging_result {
+    std::string caption;
     bool refine_foreground = false;
     int width, height;
     std::optional<LogitParams> logit_params;
@@ -316,6 +323,10 @@ std::unique_ptr<Graph> build(const Weights &);
 namespace lama {
 void run(imaging_session &, const imaging_request &, imaging_result &);
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace git_caption {
+void load(imaging_model &, const gguf_context *);
+void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace videomae {
 void load(imaging_model &, const gguf_context *);

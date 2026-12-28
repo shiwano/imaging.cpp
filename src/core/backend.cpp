@@ -93,6 +93,9 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     case Family::DINOv2:
         next = dinov2::build(weights, width, height);
         break;
+    case Family::GitCoco:
+    case Family::GitVatex:
+        throw std::logic_error("expected staged captioning");
     case Family::VideoMAE:
         next = videomae::build(weights, width, height);
         break;
@@ -194,6 +197,8 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task, model->sam_video, model->reconstruct))
         throw std::invalid_argument("task incompatible with model");
+    if (request.task == Task::Caption || request.task == Task::VideoCaption)
+        return git_caption::run(*this, request, result);
     if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
     if (request.task == Task::VideoInpaint) return video_inpaint::run(*this, request, result);
     if (request.task == Task::VideoSegment) {

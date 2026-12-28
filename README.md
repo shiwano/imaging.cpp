@@ -20,6 +20,7 @@ All models support F32 and F16 GGUF weights. Each model guide includes GGUF down
 
 | Family                                                                  | Task                              | Variants                                                     | Output                                                     |
 | ----------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| [GIT-base](docs/models/git.md)                                          | Image and video captioning        | COCO image, VATEX 6 frames, 224 × 224 px                     | English text                                               |
 | [FGT](docs/models/fgt.md)                                               | Video inpainting                  | FGT + LAFC with RAFT Small                                   | RGB8 sequence                                              |
 | [RAFT](docs/models/raft.md)                                             | Optical flow                      | Small C_T_V2                                                 | X and Y displacement maps in pixels                        |
 | [RIFE](docs/models/rife.md)                                             | Frame interpolation               | 4.26                                                         | RGB8 midpoint or 2× frame rate video                       |

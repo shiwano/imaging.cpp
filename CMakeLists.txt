@@ -44,6 +44,7 @@ set(IMAGING_SOURCES
     src/models/sam3/tokenizer.cpp
     src/models/dinov2/model.cpp
     src/models/cotracker3/model.cpp
+    src/models/git/model.cpp
     src/models/videomae/model.cpp
     src/models/videoprism/model.cpp
     src/models/videoprism/tokenizer.cpp
@@ -120,6 +121,10 @@ if(IMAGING_BUILD_TESTS)
     target_compile_features(test-foreground PRIVATE cxx_std_17)
     target_include_directories(test-foreground PRIVATE src include)
     add_test(NAME foreground COMMAND test-foreground)
+    add_executable(test-git tests/git.cpp)
+    target_compile_features(test-git PRIVATE cxx_std_17)
+    target_include_directories(test-git PRIVATE src)
+    add_test(NAME git-wordpiece COMMAND test-git)
     add_executable(test-inpaint tests/inpaint.cpp)
     target_compile_features(test-inpaint PRIVATE cxx_std_17)
     target_include_directories(test-inpaint PRIVATE src)

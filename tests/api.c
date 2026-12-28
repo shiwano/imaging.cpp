@@ -14,7 +14,7 @@
 int main(void) {
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
-    CHECK(imaging_abi_version() == 0x10008);
+    CHECK(imaging_abi_version() == 0x10009);
     CHECK(IMAGING_DEPTH_METRIC_Z == 1 && IMAGING_DEPTH_RELATIVE_Z == 2 && IMAGING_DEPTH_RELATIVE_INVERSE == 3);
     CHECK(strlen(imaging_build_version()) > 0);
     imaging_model *m = NULL;
@@ -140,6 +140,8 @@ int main(void) {
     CHECK(imaging_request_create_for_task("video.interpolate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.flow", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.track_points", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("video.caption", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_frames("image.caption", &frames, 1, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.classify", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.embed", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.reconstruct", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
@@ -275,6 +277,7 @@ int main(void) {
     imaging_result *r = NULL;
     float scale, bias;
     CHECK(imaging_result_get_logit_params(r, &scale, &bias) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_result_get_text(r, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_vector(r, NULL, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_run(s, NULL, &r) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_result_get_map(r, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);

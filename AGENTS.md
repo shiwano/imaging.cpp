@@ -1,6 +1,6 @@
 # imaging.cpp
 
-imaging.cpp runs non-diffusion vision and image processing models with ggml. Diffusion and flow sampling, VLMs, and audio are out of scope.
+imaging.cpp runs non-diffusion vision and image processing models with ggml. Diffusion and flow sampling, VLMs other than dedicated captioning models, and audio are out of scope.
 
 - Keep the library and CLI free of Python runtime dependencies.
 - Use the public C API in `include/imaging.h` for CLI inference. Keep image file I/O in `tools/cli/` and pass decoded buffers to the library.

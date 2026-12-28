@@ -4,7 +4,7 @@ See [Building](building.md) for platform setup and [Testing](testing.md) for the
 
 ## Shared library exports
 
-The Linux CPU and CUDA builds exported all 53 public functions in `imaging.h` with ABI 1.0.8. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
+The Linux CPU and CUDA builds exported all 54 public functions in `imaging.h` with ABI 1.0.9. The earlier [embedding build](building.md#shared-library-for-embedding) exported 38 functions on Linux and Windows for CPU, CUDA, ROCm and Vulkan. CUDA used `75-real;80-real;86-real;89-real;90-real;100-real;120` with CUDA 12.9 on Linux and CUDA 13.2 with MSVC 14.44 on Windows. ROCm targeted `gfx1151`.
 
 ## Session lifecycle
 
@@ -147,6 +147,21 @@ The benchmark used five copies of `02_Office.jpg` at 161 × 113, points (80, 56)
 | RTX 5090 CUDA             | 4880.66 / 6092.85 |    95.82 / 118.38 | 52.18 / 42.24 |       97.09 / 48.82 | 223.50 / 135.75 | 684996 / 688208 |   27008 / 26950 |
 
 The recommended F16 GGUF reduces the download from 97.1 to 48.8 MiB and the five-frame workspace from 223.5 to 135.8 MiB. Maximum EPE stayed below 0.031 px on both clips. F32 had lower median latency on CUDA.
+
+## image.caption and video.caption
+
+[GIT-base](models/git.md) on WSL2, F32 / F16. Greedy captions matched [Transformers 4.57.3](testing.md#git-base) exactly on CPU and CUDA for `02_Office.jpg` (900 × 598) and `water_bottle_drumming.mp4` (six samples at 512 × 512). Additional comparisons used a 371 × 251 copy of `04_BunnyCake.jpg` and the first three frames of the clip resized to 180 × 120. All four inputs matched in both precisions. ROCm, Vulkan and Metal were untested.
+
+Benchmarks used the original image and clip, 10 threads, CPU fallback off and one excluded warm-up. Times cover one caption without file decoding. RSS covers the process. Device peak includes all GPU users.
+
+| Backend                   | Model | Runs |         Median ms | Session weights MiB |   Workspace MiB |      Peak RSS KiB | Device peak MiB |
+| ------------------------- | ----- | ---: | ----------------: | ------------------: | --------------: | ----------------: | --------------: |
+| Ryzen AI MAX+ 395 AVX-512 | COCO  |    3 |   229.78 / 177.18 |     673.86 / 337.69 |     9.41 / 9.41 |   721760 / 377628 |               — |
+| Ryzen AI MAX+ 395 AVX-512 | VATEX |    3 | 1379.81 / 1029.70 |     673.88 / 337.71 | 108.97 / 108.97 |   864416 / 520160 |               — |
+| RTX 5090 CUDA             | COCO  |   10 |     56.15 / 60.11 |     673.75 / 337.58 |     9.41 / 9.41 |  1332928 / 998136 |   29692 / 29360 |
+| RTX 5090 CUDA             | VATEX |   10 |    101.57 / 98.10 |     673.77 / 337.60 | 108.97 / 108.97 | 1368388 / 1030160 |   29786 / 29460 |
+
+F16 is recommended for both checkpoints. The downloads are 338.0 MiB each versus 674.2 MiB for F32. Session weight memory fell by about half with unchanged workspace and identical tested captions.
 
 ## video.classify
 
