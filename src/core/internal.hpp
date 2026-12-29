@@ -379,7 +379,7 @@ namespace ben2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int size);
 }
 namespace dwpose {
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, bool rtmw);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, const std::string &arch);
 void run(imaging_session &, const imaging_request &, imaging_result &);
 void render(imaging_result &result, int parts, float threshold);
 }

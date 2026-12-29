@@ -54,6 +54,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | SwinIR GGUF                                                       | `huggingface.co/shiwano/swinir-gguf/`                                                    |
 | [DDColor Tiny](models/ddcolor.md) checkpoint and config           | `huggingface.co/piddnad/ddcolor_paper_tiny/`                                             |
 | DDColor GGUF                                                      | `huggingface.co/shiwano/ddcolor-gguf/`                                                   |
+| [RTMPose-m](models/rtmpose.md) checkpoint                         | `download.openmmlab.com/mmpose/v1/projects/rtmposev1/`                                   |
+| RTMPose-m GGUF                                                    | `huggingface.co/shiwano/rtmpose-gguf/`                                                   |
 | [RTMW-L](models/rtmw.md) checkpoint                               | `huggingface.co/akore/rtmw-l-384x288/`                                                   |
 | RTMW-L GGUF                                                       | `huggingface.co/shiwano/rtmw-gguf/`                                                      |
 | [DWPose-L](models/dwpose.md) checkpoint                           | `huggingface.co/yzd-v/DWPose/`                                                           |
@@ -273,6 +275,17 @@ python tests/compare_ddcolor.py "tests/upstream/DDColor/assets/test_images/Audre
 ```
 
 The script converts each input to grayscale and compares the CLI with the upstream PyTorch `ColorizationPipeline`. Mean ΔE76 must be below 1 and the 99th percentile below 5. It reports mean absolute L* change from the input and mean a*b* distance from the reference within two pixels of Canny edges (thresholds 80 and 160). Inputs and outputs are saved under `tests/reference/ddcolor-*`.
+
+### RTMPose-m
+
+Use the [WholeBody checkpoint](https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/rtmpose-m_simcc-ucoco_dw-ucoco_270e-256x192-c8b76419_20230728.pth) and `rtmpose-m-256-{f32,f16}.gguf`. Follow the [DWPose-L](#dwpose-l) OpenCV version guidance. For optional `--onnx` verification, extract `end2end.onnx` from the [official export](https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-ucoco_dw-ucoco_270e-256x192-c8b76419_20230728.zip) beside the checkpoint and rename it to `rtmpose-m_simcc-ucoco_dw-ucoco_270e-256x192-c8b76419_20230728.onnx`.
+
+```sh
+.venv/bin/python tests/compare_dwpose.py input.jpg --rtmpose --backend cpu
+.venv/bin/python tests/compare_dwpose.py input.jpg --rtmpose --backend cuda --f16
+```
+
+The comparison covers full-frame and central crops, all scores, visible coordinates and the rendered image dimensions. It reports separate face and hand errors for reference scores above 0.3.
 
 ### RTMW-L
 

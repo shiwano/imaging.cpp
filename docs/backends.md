@@ -731,6 +731,32 @@ The line art stayed nearly monochrome (mean Lab chroma 0.22 on CUDA F16, compare
 
 Recommended GGUF is F16 (105.3 MiB, F32 209.9 MiB). It halves the weight size and keeps mean ΔE76 below 0.06 on these inputs. F32 was faster on both backends. ROCm, Vulkan and Metal were untested.
 
+### RTMPose-m
+
+One full-frame box on the 280 × 158 JPEG from [DWPose-L](#dwpose-l), 10 threads, CPU fallback off, including rendering. Values are F32 / F16. Medians exclude one warm-up and cover seven CPU runs, 30 CUDA runs or three Windows C API runs.
+
+| Platform | Backend               |     Median (ms) | Session weights (bytes) |  Workspace (bytes) |
+| -------- | --------------------- | --------------: | ----------------------: | -----------------: |
+| WSL2     | Ryzen AI MAX+ 395 CPU | 155.57 / 207.93 |     71815440 / 35960528 | 12976128 / 7667712 |
+| WSL2     | RTX 5090 CUDA         |     6.64 / 6.13 |     71766912 / 35912192 | 12976128 / 7667712 |
+| Windows  | Radeon 8060S ROCm     |     6.78 / 8.96 |     71766912 / 35912192 | 12976128 / 7667712 |
+| Windows  | Radeon 8060S Vulkan   |     4.60 / 3.70 |     71765692 / 35910764 | 12976128 / 7667712 |
+| Windows  | RTX 5090 Vulkan       |     2.83 / 2.60 |     71765728 / 35910800 | 12976128 / 7667712 |
+
+Peak CLI RSS was 92468 / 62528 KiB on CPU and 693396 / 665548 KiB on CUDA. Device-wide CUDA peak was 28590 / 28525 MiB including unrelated allocations. A repeat at 31784 / 31700 MiB gave CUDA medians of 4.10 / 80.97 ms. CUDA latency was too variable to rank precisions. Both precisions passed session checks on all five configurations. Metal was untested.
+
+The [PyTorch comparison](testing.md#rtmpose-m) used OpenCV 4.12. The largest absolute difference between PyTorch and the official ONNX SimCC outputs was 0.00000334. Linux used both the full frame and [56, 0, 224, 158] with 232 visible points, including 136 face and 58 hand points. Windows used the full frame with 99 visible points. Coordinate MAE uses reference scores above 0.3. Score error includes all points.
+
+| Backend             |  Coordinate MAE (px) | Maximum absolute score error |
+| ------------------- | -------------------: | ---------------------------: |
+| CPU                 | 0.00000090 / 0.01925 |        0.00000137 / 0.003934 |
+| CUDA                |    0.00629 / 0.01925 |          0.005416 / 0.003973 |
+| Radeon 8060S ROCm   | 0.00000203 / 0.03683 |        0.00000089 / 0.003672 |
+| Radeon 8060S Vulkan |    0.04143 / 0.03683 |          0.003539 / 0.003981 |
+| RTX 5090 Vulkan     |    0.03683 / 0.03683 |          0.003771 / 0.003883 |
+
+CUDA face MAE was 0.00335 / 0.01206 px and hand MAE was 0.01729 / 0.04086 px. F32 is recommended for lower coordinate error on CPU and CUDA and lower latency on CPU and ROCm. F16 reduces the file from 68.5 to 34.3 MiB and saves 5.1 MiB of workspace.
+
 ### RTMW-L
 
 Linux (WSL2), 10 threads, CPU fallback off. One full-image box on the same 280 × 158 JPEG as [DWPose-L](#dwpose-l). Median of three CPU or 30 CUDA runs after one warm-up, including rendering. Values are F32 / F16. RSS covers the CLI process and device peak covers the entire GPU.

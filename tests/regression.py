@@ -35,6 +35,7 @@ def main():
         ("compare_ddcolor.py", standard),
         ("compare_dwpose.py", standard),
         ("compare_dwpose.py", [*standard, "--rtmw"]),
+        ("compare_dwpose.py", [*standard, "--rtmpose"]),
         ("compare_yunet.py", standard[1:]),
         ("compare_video_depth_anything.py", standard),
         ("compare_video_depth_anything.py", [*standard, "--metric"]),

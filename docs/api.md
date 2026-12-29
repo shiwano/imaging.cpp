@@ -121,7 +121,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `video.reconstruct`  | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)         | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
 | `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                           | `depth_0`, `depth_1`, …                               |
 | `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                    | `probabilities`                                       |
-| `image.pose`         | [DWPose-L](models/dwpose.md), [RTMW-L](models/rtmw.md)                                 | `poses`, `image`                                      |
+| `image.pose`         | [DWPose-L](models/dwpose.md), [RTMW-L](models/rtmw.md), [RTMPose-m](models/rtmpose.md) | `poses`, `image`                                      |
 | `image.detect_face`  | [YuNet](models/yunet.md)                                                               | `faces`                                               |
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                          |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)                 |

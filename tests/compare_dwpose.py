@@ -42,7 +42,8 @@ def predict(state, x):
     features = []
     for i in range(3):
         x = conv(x, f"backbone.stem.{i}", 2 if i == 0 else 1)
-    for i, count in enumerate((3, 6, 6, 3), 1):
+    blocks = (2, 4, 4, 2) if x.shape[1] == 48 else (3, 6, 6, 3)
+    for i, count in enumerate(blocks, 1):
         stage = f"backbone.stage{i}."
         x = conv(x, stage + "0", 2)
         if i == 4:
@@ -110,9 +111,11 @@ def predict(state, x):
 def reference(state, rgb, box, net=None):
     x0, y0, x1, y1 = box
     center = np.array([x0 + x1, y0 + y1]) / 2
-    scale = max((x1 - x0) / 288, (y1 - y0) / 384) * 1.25
-    matrix = np.column_stack((np.eye(2) / scale, [144, 192] - center / scale))
-    image = cv2.warpAffine(rgb, matrix, (288, 384))
+    size = (192, 256) if state["head.cls_x.weight"].shape[0] == 384 else (288, 384)
+    half = np.array(size) / 2
+    scale = max((x1 - x0) / size[0], (y1 - y0) / size[1]) * 1.25
+    matrix = np.column_stack((np.eye(2) / scale, half - center / scale))
+    image = cv2.warpAffine(rgb, matrix, size)
     mean = np.array([123.675, 116.28, 103.53], dtype=np.float32)
     std = np.array([58.395, 57.12, 57.375], dtype=np.float32)
     image = (image - mean) / std
@@ -128,7 +131,7 @@ def reference(state, rgb, box, net=None):
     points[score <= 0] = -1
     if "head.mlp2.1.weight" in state:
         score = np.clip(score / 8, 0, 1)
-    return np.column_stack(((points / 2 - [144, 192]) * scale + center, score))
+    return np.column_stack(((points / 2 - half) * scale + center, score))
 
 
 def main():
@@ -138,25 +141,36 @@ def main():
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--f16", action="store_true")
     variant = parser.add_mutually_exclusive_group()
-    variant.add_argument("--onnx", action="store_true")
+    parser.add_argument("--onnx", action="store_true")
     variant.add_argument("--rtmw", action="store_true")
+    variant.add_argument("--rtmpose", action="store_true")
     args = parser.parse_args()
+    if args.onnx and args.rtmw:
+        parser.error("--onnx requires DWPose or RTMPose")
     torch.set_num_threads(4)
     cv2.setNumThreads(4)
-    family = "rtmw" if args.rtmw else "dwpose"
-    state = (
-        load_rtmw(hf / "akore/rtmw-l-384x288/model.safetensors")
-        if args.rtmw
-        else load_checkpoint(checkpoint)
-    )
+    source = checkpoint
+    if args.rtmpose:
+        family = "rtmpose"
+        source = (
+            hf.parent
+            / "download.openmmlab.com/mmpose/v1/projects/rtmposev1"
+            / "rtmpose-m_simcc-ucoco_dw-ucoco_270e-256x192-c8b76419_20230728.pth"
+        )
+        state = load_checkpoint(source, rtmpose=True)
+    elif args.rtmw:
+        family = "rtmw"
+        state = load_rtmw(hf / "akore/rtmw-l-384x288/model.safetensors")
+    else:
+        family = "dwpose"
+        state = load_checkpoint(checkpoint)
     net = (
-        cv2.dnn.readNetFromONNX(str(checkpoint.with_suffix(".onnx")))
-        if args.onnx
-        else None
+        cv2.dnn.readNetFromONNX(str(source.with_suffix(".onnx"))) if args.onnx else None
     )
     precision = "f16" if args.f16 else "f32"
     cli = args.cli or root / "build" / args.backend / "imaging-cli"
-    model = hf / f"shiwano/{family}-gguf/{family}-l-384-{precision}.gguf"
+    arch = "rtmpose-m-256" if args.rtmpose else f"{family}-l-384"
+    model = hf / f"shiwano/{family}-gguf/{arch}-{precision}.gguf"
     image = cv2.imread(str(args.image))
     if image is None:
         raise ValueError(f"Cannot read input image: {args.image}")
@@ -213,6 +227,10 @@ def main():
         "score max",
         errors[:, :, 2].max(),
     )
+    for part, indices in (("face", slice(23, 91)), ("hands", slice(91, 133))):
+        subset = errors[:, indices, :2][visible[:, indices]]
+        if subset.size:
+            print(part, len(subset), "xy MAE", subset.mean())
     assert errors[:, :, 2].max() < 0.02
     assert not coords.size or coords.mean() < max(h, w) * 0.002
 

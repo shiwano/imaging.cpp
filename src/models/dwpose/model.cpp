@@ -9,6 +9,7 @@ struct DWPose : Graph {
     ggml_tensor *input, *sim_x, *sim_y;
     double cx, cy, scale;
     const bool is_rtmw;
+    const int crop_w, crop_h, stem;
 
     ggml_tensor *pointwise(ggml_tensor *x, const std::string &name, int channels) {
         return ggml_silu(c, imaging::conv1x1(c, model, x, name, channels));
@@ -18,21 +19,21 @@ struct DWPose : Graph {
         return ggml_silu(c, imaging::conv3x3(c, model, imaging::planar(c, x), name, channels, stride));
     }
 
-    ggml_tensor *pyramid(ggml_tensor *x) {
-        auto y = imaging::planar(c, pointwise(x, "backbone.stage4.1.conv1", 512));
+    ggml_tensor *pyramid(ggml_tensor *x, int dim) {
+        auto y = imaging::planar(c, pointwise(x, "backbone.stage4.1.conv1", dim));
         auto z = y;
         for (int k : {5, 9, 13}) {
             auto pooled = ggml_pool_2d(c, y, GGML_OP_POOL_MAX, k, k, 1, 1, k / 2, k / 2);
             z = ggml_concat(c, z, pooled, 2);
         }
-        return pointwise(imaging::interleaved(c, z), "backbone.stage4.1.conv2", 1024);
+        return pointwise(imaging::interleaved(c, z), "backbone.stage4.1.conv2", 2 * dim);
     }
 
     ggml_tensor *stage(ggml_tensor *x, int i, int blocks) {
-        int dim = 32 << i;
+        int dim = stem << i;
         auto name = "backbone.stage" + std::to_string(i);
         x = conv(x, name + ".0", 2 * dim, 2);
-        if (i == 4) x = pyramid(x);
+        if (i == 4) x = pyramid(x, dim);
         name += i == 4 ? ".2." : ".1.";
         return csp(x, name, dim, blocks, i != 4, true);
     }
@@ -97,8 +98,9 @@ struct DWPose : Graph {
 
     ggml_tensor *dwpose_features(ggml_tensor *x) {
         x = imaging::conv2d(c, model, imaging::planar(c, x), "head.final_layer", 133, {7, 1, 3}, true);
-        x = ggml_reshape_2d(c, imaging::planar(c, x), 108, 133);
-        return ggml_mul_mat(c, model.matrix("head.mlp.1.weight", 108, 256), normalize(x, "head.mlp.0.g"));
+        int n = x->ne[1] * x->ne[2];
+        x = ggml_reshape_2d(c, imaging::planar(c, x), n, 133);
+        return ggml_mul_mat(c, model.matrix("head.mlp.1.weight", n, 256), normalize(x, "head.mlp.0.g"));
     }
 
     ggml_tensor *gau(ggml_tensor *x) {
@@ -123,18 +125,21 @@ struct DWPose : Graph {
         return ggml_add(c, y, ggml_mul(c, x, model.tensor("head.gau.res_scale.scale", 256)));
     }
 
-    DWPose(const Weights &m, int width, int height, bool rtmw) : Graph(m, width, height, 0, 0), is_rtmw(rtmw) {
-        input = ggml_new_tensor_3d(c, GGML_TYPE_F32, 288, 384, 3);
+    DWPose(const Weights &m, int width, int height, const std::string &arch)
+        : Graph(m, width, height, 0, 0), is_rtmw(arch == "rtmw-l-384"), crop_w(arch == "rtmpose-m-256" ? 192 : 288),
+          crop_h(crop_w * 4 / 3), stem(arch == "rtmpose-m-256" ? 24 : 32) {
+        int blocks = arch == "rtmpose-m-256" ? 2 : 3;
+        input = ggml_new_tensor_3d(c, GGML_TYPE_F32, crop_w, crop_h, 3);
         ggml_set_input(input);
-        auto x = ggml_silu(c, imaging::conv3x3(c, m, input, "backbone.stem.0", 32, 2));
-        x = conv(x, "backbone.stem.1", 32);
-        x = conv(x, "backbone.stem.2", 64);
-        auto low = stage(stage(x, 1, 3), 2, 6);
-        auto mid = stage(low, 3, 6);
-        auto high = stage(mid, 4, 3);
-        x = gau(rtmw ? rtmw_features(low, mid, high) : dwpose_features(high));
-        sim_x = ggml_mul_mat(c, m.matrix("head.cls_x.weight", 256, 576), x);
-        sim_y = ggml_mul_mat(c, m.matrix("head.cls_y.weight", 256, 768), x);
+        auto x = ggml_silu(c, imaging::conv3x3(c, m, input, "backbone.stem.0", stem, 2));
+        x = conv(x, "backbone.stem.1", stem);
+        x = conv(x, "backbone.stem.2", 2 * stem);
+        auto low = stage(stage(x, 1, blocks), 2, 2 * blocks);
+        auto mid = stage(low, 3, 2 * blocks);
+        auto high = stage(mid, 4, blocks);
+        x = gau(is_rtmw ? rtmw_features(low, mid, high) : dwpose_features(high));
+        sim_x = ggml_mul_mat(c, m.matrix("head.cls_x.weight", 256, 2 * crop_w), x);
+        sim_y = ggml_mul_mat(c, m.matrix("head.cls_y.weight", 256, 2 * crop_h), x);
         for (auto t : {sim_x, sim_y}) {
             ggml_set_output(t);
             ggml_build_forward_expand(graph, t);
@@ -149,13 +154,14 @@ struct DWPose : Graph {
         constexpr float mean[] = {123.675f, 116.28f, 103.53f}, stddev[] = {58.395f, 57.12f, 57.375f};
         int channels = image.format == IMAGING_GRAY8 ? 1 : image.format == IMAGING_RGB8 ? 3 : 4;
         std::vector<float> pixels(ggml_nelements(input));
-        for (int y = 0; y < 384; ++y) {
+        for (int y = 0; y < crop_h; ++y) {
             // Match warpAffine's 10-bit coordinates and 5-bit linear interpolation table.
-            int fy = (int(std::nearbyint((cy + (y - 192) * scale) * 1024)) + 16) >> 5;
+            int fy = (int(std::nearbyint((cy + (y - crop_h / 2) * scale) * 1024)) + 16) >> 5;
             int iy = fy >> 5, dy = fy & 31;
-            for (int x = 0; x < 288; ++x) {
-                int fx =
-                    (int(std::nearbyint((cx - 144 * scale) * 1024)) + int(std::nearbyint(x * scale * 1024)) + 16) >> 5;
+            for (int x = 0; x < crop_w; ++x) {
+                int fx = (int(std::nearbyint((cx - crop_w / 2 * scale) * 1024)) +
+                          int(std::nearbyint(x * scale * 1024)) + 16) >>
+                         5;
                 int ix = fx >> 5, dx = fx & 31;
                 for (int k = 0; k < 3; ++k) {
                     auto sample = [&](int a, int b) {
@@ -165,7 +171,7 @@ struct DWPose : Graph {
                     int top = sample(ix, iy) * (32 - dx) + sample(ix + 1, iy) * dx;
                     int bottom = sample(ix, iy + 1) * (32 - dx) + sample(ix + 1, iy + 1) * dx;
                     int v = (top * (32 - dy) + bottom * dy + 512) >> 10;
-                    pixels[(k * 384 + y) * 288 + x] = (v - mean[k]) / stddev[k];
+                    pixels[(k * crop_h + y) * crop_w + x] = (v - mean[k]) / stddev[k];
                 }
             }
         }
@@ -188,16 +194,16 @@ struct DWPose : Graph {
         auto x = peaks(sim_x), y = peaks(sim_y);
         for (int i = 0; i < 133; ++i) {
             float score = std::min(x[i].second, y[i].second);
-            result.poses.push_back(cx + ((score > 0 ? x[i].first : -1) * .5 - 144) * scale);
-            result.poses.push_back(cy + ((score > 0 ? y[i].first : -1) * .5 - 192) * scale);
+            result.poses.push_back(cx + ((score > 0 ? x[i].first : -1) * .5 - crop_w / 2) * scale);
+            result.poses.push_back(cy + ((score > 0 ? y[i].first : -1) * .5 - crop_h / 2) * scale);
             result.poses.push_back(is_rtmw ? std::clamp(score / 8.f, 0.f, 1.f) : score);
         }
     }
 };
 }
 
-std::unique_ptr<Graph> build(const Weights &model, int width, int height, bool rtmw) {
-    return std::make_unique<DWPose>(model, width, height, rtmw);
+std::unique_ptr<Graph> build(const Weights &model, int width, int height, const std::string &arch) {
+    return std::make_unique<DWPose>(model, width, height, arch);
 }
 
 void run(imaging_session &session, const imaging_request &request, imaging_result &result) {
@@ -209,7 +215,7 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
         auto [x0, y0, x1, y1] = boxes.empty() ? std::array<int, 4>{0, 0, result.width, result.height} : boxes[i];
         plan.cx = (x0 + x1) * .5;
         plan.cy = (y0 + y1) * .5;
-        plan.scale = 1.25 * std::max((x1 - x0) / 288., (y1 - y0) / 384.);
+        plan.scale = 1.25 * std::max(double(x1 - x0) / plan.crop_w, double(y1 - y0) / plan.crop_h);
         session.compute(request, request.image, result, i, count);
     }
     render(result, request.pose_parts, request.threshold_set ? request.score_threshold : .3f);

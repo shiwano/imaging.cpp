@@ -14,6 +14,7 @@ cases = {
     "git-base-vatex": hf / "shiwano/git-gguf",
     "topiq-nr": hf / "shiwano/topiq-gguf",
     "ddcolor-tiny": hf / "shiwano/ddcolor-gguf",
+    "rtmpose-m-256": hf / "shiwano/rtmpose-gguf",
     "rtmw-l-384": hf / "shiwano/rtmw-gguf",
     "dwpose-l-384": hf / "shiwano/dwpose-gguf",
     "yunet": hf / "shiwano/yunet-gguf",

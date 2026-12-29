@@ -189,9 +189,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 }
                 m.family = Family::DepthAnything3;
                 depth_anything3::build(m, 56, 56, 4, 4, arch == "depth-anything-3-base");
-            } else if (arch == "dwpose-l-384" || arch == "rtmw-l-384") {
+            } else if (arch == "dwpose-l-384" || arch == "rtmpose-m-256" || arch == "rtmw-l-384") {
                 m.family = Family::DWPose;
-                dwpose::build(m, 288, 384, arch == "rtmw-l-384");
+                dwpose::build(m, 288, 384, arch);
             } else if (arch == "yunet") {
                 m.family = Family::YuNet;
                 yunet::build(m, 32, 32);
