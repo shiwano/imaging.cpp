@@ -660,6 +660,55 @@ The NAFNet score change was smaller than the maximum F16 error. Upscaling also c
 
 A separate 17 × 33 uniform gray input (RGB 120) exceeded the 0.002 comparison tolerance on CUDA F32. PyTorch scored 0.335989, CPU F32 0.335989, CUDA F32 0.332700 and CUDA F16 0.335734. Disabling cuBLAS TF32 did not change the CUDA F32 score on this input.
 
+### SwinIR
+
+[SwinIR-M colorCAR](models/swinir.md) on Linux (WSL2), Ryzen AI MAX+ 395 (AVX-512 build) and RTX 5090, 10 threads, CPU fallback off. MoGe `02_Office.jpg` resized to 127 × 91 with OpenCV INTER_AREA. Medians exclude one warm-up, with three runs on CPU and eleven on CUDA (21 for the JPEG20 and JPEG40 repeats). Other tests ran concurrently. RSS is the CLI process peak and VRAM is device-wide. Pairs are F32 / F16.
+
+| Quality |          CPU ms |       CUDA ms | CPU peak RSS (KiB) | CUDA peak RSS (KiB) | Peak VRAM (MiB) |
+| ------: | --------------: | ------------: | -----------------: | ------------------: | --------------: |
+|      10 | 3286.2 / 2375.1 | 28.48 / 28.78 |    186620 / 205876 |     590172 / 596692 |     3441 / 3379 |
+|      20 | 3688.4 / 2563.6 | 27.84 / 28.46 |    186476 / 205940 |     589300 / 596764 |     1606 / 2159 |
+|      30 | 3557.6 / 2568.5 | 27.79 / 29.91 |    186472 / 206004 |     589740 / 596088 |     1646 / 1624 |
+|      40 | 3345.3 / 2355.6 | 26.75 / 30.89 |    186452 / 205924 |     590368 / 598104 |     2141 / 2039 |
+
+Session weights were 45.9 / 24.1 MiB on CPU and 45.7 / 24.0 MiB on CUDA. Workspace was 120.6 / 80.9 MiB on both. The last two residual convolutions divide the input by 1024 and restore the scale before adding bias. Matrix products request F32 accumulation.
+
+At 513 × 385 (same photo, JPEG quality 20), CUDA JPEG20 took 377.2 / 390.7 ms over five runs after warm-up. Workspace was 1879.2 / 1259.9 MiB. Peak RSS was 608384 / 615092 KiB and device peak was 3441 / 4053 MiB.
+
+**F16 is recommended for all four checkpoints.** It reduced the CPU median by 28–31%, saved 21.7 MiB per file (45.7 / 24.0 MiB) and cut workspace by 619 MiB at 513 × 385. CUDA timings varied under load. F32 gave the closest match to PyTorch.
+
+[PyTorch comparison](testing.md#swinir) on the CPU baseline build and CUDA. Maximum RGB8 mean absolute error over the two inputs per quality. Window error takes the larger MAE on the last row or column of each 7 × 7 window. Maximum absolute channel error was 1 across all runs.
+
+| Quality |           CPU MAE |    CPU window MAE |          CUDA MAE |   CUDA window MAE |
+| ------: | ----------------: | ----------------: | ----------------: | ----------------: |
+|      10 | 0.00000 / 0.01128 | 0.00000 / 0.01393 | 0.00663 / 0.01185 | 0.00753 / 0.01526 |
+|      20 | 0.00003 / 0.00998 | 0.00020 / 0.01050 | 0.00557 / 0.01090 | 0.00651 / 0.01151 |
+|      30 | 0.00000 / 0.00828 | 0.00000 / 0.00936 | 0.00436 / 0.00854 | 0.00407 / 0.00949 |
+|      40 | 0.00000 / 0.00958 | 0.00000 / 0.01211 | 0.00384 / 0.00981 | 0.00387 / 0.01070 |
+
+Restoration against the resized image before JPEG compression, CUDA F32. Each triple is **decoded JPEG / SwinIR / NAFNet SIDD width32**. PSNR and SSIM use RGB. Block error is the MAE of horizontal and vertical grayscale differences across JPEG 8 × 8 boundaries. Line error is the MAE of grayscale contrast to the mean of two opposite neighbors, measured where the original contrast magnitude is at least 30 and the neighbors differ by at most 10. Both errors use 8-bit levels.
+
+| Input        | Quality |             PSNR (dB) |                  SSIM |           Block error |            Line error |
+| ------------ | ------: | --------------------: | --------------------: | --------------------: | --------------------: |
+| `02_Office`  |      10 | 22.22 / 23.66 / 22.19 | 0.759 / 0.819 / 0.763 |  15.56 / 8.24 / 10.68 | 34.52 / 33.41 / 39.01 |
+| `02_Office`  |      20 | 24.03 / 25.85 / 23.47 | 0.833 / 0.886 / 0.822 |   11.47 / 6.40 / 8.52 | 25.05 / 22.61 / 33.23 |
+| `02_Office`  |      30 | 25.14 / 27.29 / 24.21 | 0.867 / 0.915 / 0.850 |    9.62 / 5.26 / 7.74 | 19.31 / 18.03 / 29.38 |
+| `02_Office`  |      40 | 25.81 / 28.05 / 24.46 | 0.886 / 0.930 / 0.861 |    8.90 / 4.72 / 7.39 | 15.94 / 15.18 / 27.36 |
+| `08_CatGirl` |      10 | 22.02 / 23.70 / 22.06 | 0.785 / 0.840 / 0.781 | 17.62 / 10.07 / 12.90 | 38.02 / 38.15 / 42.67 |
+| `08_CatGirl` |      20 | 23.75 / 25.83 / 23.17 | 0.848 / 0.897 / 0.830 |  13.61 / 8.04 / 10.88 | 32.13 / 29.72 / 39.06 |
+| `08_CatGirl` |      30 | 24.81 / 27.36 / 24.13 | 0.875 / 0.927 / 0.862 |   11.29 / 6.70 / 9.45 | 27.60 / 25.43 / 35.96 |
+| `08_CatGirl` |      40 | 25.43 / 28.06 / 24.36 | 0.892 / 0.937 / 0.872 |   10.42 / 6.16 / 9.38 | 25.04 / 22.08 / 34.21 |
+
+SwinIR improved PSNR, SSIM and block error in all eight cases. Line error improved in seven cases and increased slightly on the quality 10 illustration. Session checks passed for JPEG20 on Linux CPU and CUDA in both precisions. Additional JPEG20 CPU checks at 2 × 2, 2 × 8, 12 × 2, 4 × 3, 6 × 7, 8 × 7, 14 × 13, 14 × 14, 15 × 15, 9 × 28 and 27 × 17 matched PyTorch within one level. The 1 × 1 smoke test checked shape only.
+
+Windows, JPEG20, same 127 × 91 input, C API, 10 threads, CPU fallback off, three runs after one warm-up. MAE compares RGB8 with Linux CPU F32. Metal was untested.
+
+| Device               |     Median (ms) | Weights (MiB) | Workspace (MiB) |             MAE |
+| -------------------- | --------------: | ------------: | --------------: | --------------: |
+| ROCm, Radeon 8060S   | 212.43 / 211.74 |   45.7 / 24.0 |    120.6 / 80.9 | 0.0000 / 0.0101 |
+| Vulkan, Radeon 8060S | 112.33 / 105.72 |   45.7 / 24.0 |    120.6 / 80.9 | 0.0115 / 0.0115 |
+| Vulkan, RTX 5090     |   25.07 / 24.11 |   45.7 / 24.0 |    120.6 / 80.9 | 0.0121 / 0.0121 |
+
 ### DDColor Tiny
 
 Linux (WSL2), 10 threads, CPU fallback off. Grayscale portrait (`Audrey Hepburn.jpg`, 915 × 1210), 512 × 512 model input. Medians exclude one warm-up. The CPU benchmark used three runs, CUDA used ten. A separate CPU session test ran concurrently. Peak RSS covers the CLI process. Device peaks include other GPU users. Values are F32 / F16.

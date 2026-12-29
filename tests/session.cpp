@@ -812,6 +812,7 @@ int main(int argc, char **argv) {
     bool embed = imaging_model_supports(model, "image.embed");
     bool denoise = imaging_model_supports(model, "image.denoise");
     bool quality = imaging_model_supports(model, "image.quality");
+    bool dejpeg = imaging_model_supports(model, "image.dejpeg");
     bool colorize = imaging_model_supports(model, "image.colorize");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
@@ -931,12 +932,13 @@ int main(int argc, char **argv) {
         imaging_session_free(other);
     }
     bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
-    if (segment || inpaint || embed || quality || colorize || denoise || deblur || lineart || detect) {
+    if (segment || inpaint || embed || quality || dejpeg || colorize || denoise || deblur || lineart || detect) {
         auto task = detect     ? "image.detect"
                     : segment  ? "image.segment"
                     : inpaint  ? "image.inpaint"
                     : embed    ? "image.embed"
                     : quality  ? "image.quality"
+                    : dejpeg   ? "image.dejpeg"
                     : colorize ? "image.colorize"
                     : denoise  ? "image.denoise"
                     : lineart  ? "image.lineart"
@@ -955,9 +957,11 @@ int main(int argc, char **argv) {
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
         if (detect || sam3) CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
-        if (quality) {
-            std::vector<uint8_t> large(8192 * 4096);
-            imaging_image image{large.data(), large.size(), 8192, 8192, 4096, IMAGING_GRAY8};
+        if (quality || dejpeg) {
+            bool gpu = dejpeg && argc > 2 && (!std::strcmp(argv[2], "cuda") || !std::strcmp(argv[2], "rocm"));
+            int width = gpu ? 2560 : 8192, height = gpu ? 1440 : 4096;
+            std::vector<uint8_t> large(width * height);
+            imaging_image image{large.data(), large.size(), size_t(width), width, height, IMAGING_GRAY8};
             imaging_request *oversized = nullptr;
             CHECK(imaging_request_create_for_task(task, &image, &oversized) == IMAGING_OK);
             CHECK(imaging_session_run(session, oversized, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
@@ -1131,6 +1135,8 @@ int main(int argc, char **argv) {
                     CHECK(base.size == bytes && std::memcmp(base.data, data, bytes));
                     imaging_result_free(filtered);
                     CHECK(imaging_request_set_int(req, "upper_bound", 255) == IMAGING_OK);
+                }
+                if ((lineart || dejpeg) && i == 0) {
                     auto original = pixels;
                     std::fill(pixels.begin(), pixels.end(), 0);
                     imaging_result *changed = nullptr;

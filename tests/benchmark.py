@@ -9,6 +9,7 @@ models = root.parent / "ggen/models"
 hf = models / "huggingface.co"
 sr = hf / "shiwano/realesrgan-gguf"
 cases = {
+    **{f"swinir-jpeg{q}": hf / "shiwano/swinir-gguf" for q in (10, 20, 30, 40)},
     "git-base-coco": hf / "shiwano/git-gguf",
     "git-base-vatex": hf / "shiwano/git-gguf",
     "topiq-nr": hf / "shiwano/topiq-gguf",

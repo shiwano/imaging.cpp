@@ -124,6 +124,13 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     case Family::TOPIQ:
         next = topiq::build(weights, width, height);
         break;
+    case Family::SwinIR:
+        // CUDA softmax launches one grid layer per attention window.
+        if ((!std::strcmp(options.backend, "CUDA") || !std::strcmp(options.backend, "ROCm")) &&
+            (width / 7 + 1) * (height / 7 + 1) > 65535)
+            throw std::invalid_argument("too many SwinIR windows for GPU softmax");
+        next = swinir::build(weights, width, height);
+        break;
     case Family::DDColor:
         next = ddcolor::build(weights, width, height);
         break;
@@ -233,7 +240,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
         return compute(request, request.image, result);
     }
     if (request.task == Task::Quality || request.task == Task::Colorize || request.task == Task::Interpolate ||
-        request.task == Task::Flow) {
+        request.task == Task::Flow || request.task == Task::Dejpeg) {
         prepare(result.width, result.height, 0, 0);
         plan->configure(*model, request);
         return compute(request, request.image, result);

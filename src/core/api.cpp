@@ -58,7 +58,7 @@ constexpr const char *task_names[] = {
     "image.detect",      "video.detect_shots", "video.interpolate", "video.segment",      "video.estimate",
     "video.flow",        "video.inpaint",      "video.embed",       "video.track_points", "video.classify",
     "image.detect_face", "image.colorize",     "video.reconstruct", "image.caption",      "video.caption",
-    "image.pose",        "video.denoise",      "video.matte",       "image.quality"};
+    "image.pose",        "video.denoise",      "video.matte",       "image.quality",      "image.dejpeg"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -204,6 +204,10 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "topiq-nr") {
                 m.family = Family::TOPIQ;
                 topiq::build(m, 32, 32);
+            } else if (arch == "swinir-jpeg10" || arch == "swinir-jpeg20" || arch == "swinir-jpeg30" ||
+                       arch == "swinir-jpeg40") {
+                m.family = Family::SwinIR;
+                swinir::build(m, 1, 1);
             } else if (arch == "ddcolor-tiny") {
                 m.family = Family::DDColor;
                 ddcolor::build(m, 1, 1);

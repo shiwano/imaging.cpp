@@ -17,6 +17,7 @@ enum class Family {
     RealESRGAN,
     RealCUGAN,
     TOPIQ,
+    SwinIR,
     DDColor,
     NAFNetSIDD,
     NAFNetGoPro,
@@ -74,7 +75,8 @@ enum class Task {
     Pose,
     VideoDenoise,
     VideoMatte,
-    Quality
+    Quality,
+    Dejpeg
 };
 
 inline Task task_for(Family family) {
@@ -95,6 +97,7 @@ inline Task task_for(Family family) {
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
     if (family == Family::TOPIQ) return Task::Quality;
+    if (family == Family::SwinIR) return Task::Dejpeg;
     if (family == Family::DDColor) return Task::Colorize;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
@@ -392,6 +395,9 @@ namespace anyline {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace topiq {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace swinir {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace ddcolor {

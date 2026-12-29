@@ -20,6 +20,8 @@ For Video Depth Anything, the GGUF selects relative inverse depth or metric Z in
 
 [TOPIQ-NR](models/topiq.md) writes `score.npy`, a float32 array of shape `(1,)`. Higher scores indicate better predicted quality.
 
+[SwinIR](models/swinir.md) reduces JPEG artifacts and writes an RGB `image.png` at the input dimensions. Select the JPEG quality with the GGUF file.
+
 [DDColor Tiny](models/ddcolor.md) colorizes a monochrome PNG or JPEG and writes an RGB `image.png` at the input dimensions.
 
 | Option           | Default  | Description                                                                                                                           |

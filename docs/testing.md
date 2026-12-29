@@ -50,6 +50,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
 | [TOPIQ-NR](models/topiq.md) checkpoint                            | `huggingface.co/chaofengc/IQA-PyTorch-Weights/`                                          |
 | TOPIQ-NR GGUF                                                     | `huggingface.co/shiwano/topiq-gguf/`                                                     |
+| [SwinIR](models/swinir.md) checkpoints                            | `github.com/JingyunLiang/SwinIR/`                                                        |
+| SwinIR GGUF                                                       | `huggingface.co/shiwano/swinir-gguf/`                                                    |
 | [DDColor Tiny](models/ddcolor.md) checkpoint and config           | `huggingface.co/piddnad/ddcolor_paper_tiny/`                                             |
 | DDColor GGUF                                                      | `huggingface.co/shiwano/ddcolor-gguf/`                                                   |
 | [RTMW-L](models/rtmw.md) checkpoint                               | `huggingface.co/akore/rtmw-l-384x288/`                                                   |
@@ -252,6 +254,14 @@ python tests/compare_topiq.py tests/upstream/moge/example_images/02_Office.jpg -
 ```
 
 The script passes the same decoded RGB pixels to CFANet and the CLI. It saves scores and absolute errors under `tests/reference/topiq-*`. `--degradations` adds a 321 × 213 copy and three levels each of blur, noise and JPEG compression. For multiple inputs it reports how many ranks differ from PyTorch. The limit is 0.0001 for CPU F32 and 0.002 for F16 and GPU runs.
+
+### SwinIR
+
+Use all four colorCAR checkpoints and the NAFNet SIDD width32 F32 GGUF. The script resizes each image to 127 × 91, encodes JPEG at qualities 10, 20, 30 and 40 with OpenCV and passes identical decoded pixels to PyTorch and the CLI. It checks RGB8 errors across the image and at 7 × 7 window edges. JPEG20 also covers two-stage padding on a 14 × 2 input. See [restoration metrics](backends.md#swinir).
+
+```sh
+python tests/compare_swinir.py tests/upstream/moge/example_images/02_Office.jpg tests/upstream/moge/example_images/08_CatGirl.png --backend cuda
+```
 
 ### DDColor Tiny
 
