@@ -52,13 +52,13 @@ void imaging_log_set(imaging_log_callback callback, void *data) {
     ggml_log_set(callback ? forward_log : nullptr, data);
 }
 
-constexpr const char *task_names[] = {"image.estimate",    "image.upscale",  "image.matte",        "image.segment",
-                                      "image.inpaint",     "image.embed",    "text.embed",         "image.denoise",
-                                      "image.deblur",      "image.lineart",  "image.detect",       "video.detect_shots",
-                                      "video.interpolate", "video.segment",  "video.estimate",     "video.flow",
-                                      "video.inpaint",     "video.embed",    "video.track_points", "video.classify",
-                                      "image.detect_face", "image.colorize", "video.reconstruct",  "image.caption",
-                                      "video.caption",     "image.pose",     "video.denoise",      "video.matte"};
+constexpr const char *task_names[] = {
+    "image.estimate",    "image.upscale",      "image.matte",       "image.segment",      "image.inpaint",
+    "image.embed",       "text.embed",         "image.denoise",     "image.deblur",       "image.lineart",
+    "image.detect",      "video.detect_shots", "video.interpolate", "video.segment",      "video.estimate",
+    "video.flow",        "video.inpaint",      "video.embed",       "video.track_points", "video.classify",
+    "image.detect_face", "image.colorize",     "video.reconstruct", "image.caption",      "video.caption",
+    "image.pose",        "video.denoise",      "video.matte",       "image.quality"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -201,6 +201,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "anyline") {
                 m.family = Family::Anyline;
                 anyline::build(m, 64, 64);
+            } else if (arch == "topiq-nr") {
+                m.family = Family::TOPIQ;
+                topiq::build(m, 32, 32);
             } else if (arch == "ddcolor-tiny") {
                 m.family = Family::DDColor;
                 ddcolor::build(m, 1, 1);
@@ -761,6 +764,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::YuNet) return "faces";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
+    if (r->family == Family::TOPIQ) return "score";
     if (!r->embedding.empty()) return "embedding";
     if (task_for(r->family) == Task::Matte) return index ? "mask" : "image";
     return r->family == Family::MoGe ? names[index] : "image";
@@ -820,6 +824,8 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {i ? IMAGING_GRAY8 : IMAGING_RGBA8, r->width, r->height, i ? 1 : 4};
         else if (r->family == Family::TransNetV2 || r->family == Family::VideoMAE)
             *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
+        else if (r->family == Family::TOPIQ)
+            *out = {IMAGING_F32_VECTOR, 1, 1, 1};
         else if (!r->embedding.empty())
             *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->video_tracks)
@@ -932,6 +938,11 @@ imaging_status imaging_result_get_vector(const imaging_result *r, const char *na
         !std::strcmp(name, imaging_result_name(r, 0))) {
         *data = r->probabilities.data();
         *count = r->probabilities.size();
+        return IMAGING_OK;
+    }
+    if (r->family == Family::TOPIQ && !std::strcmp(name, "score")) {
+        *data = &r->score;
+        *count = 1;
         return IMAGING_OK;
     }
     if (r->embedding.empty() || std::strcmp(name, "embedding"))

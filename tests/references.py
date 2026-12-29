@@ -6,6 +6,10 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "IQA-PyTorch": (
+        "chaofengc/IQA-PyTorch",
+        "0fdf6d5b12b2e536e81331b2aa066ccb02db3d9c",
+    ),
     "matanyone2": ("pq-yang/MatAnyone2", "0079197acd6d16a741f71558809c06c586c579e0"),
     "DDColor": ("piddnad/DDColor", "2adb63f2656ac41cbdf7b894cddd94121a3faf13"),
     "co-tracker": (

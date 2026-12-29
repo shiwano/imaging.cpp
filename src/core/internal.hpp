@@ -16,6 +16,7 @@ enum class Family {
     DepthAnything3,
     RealESRGAN,
     RealCUGAN,
+    TOPIQ,
     DDColor,
     NAFNetSIDD,
     NAFNetGoPro,
@@ -72,7 +73,8 @@ enum class Task {
     VideoCaption,
     Pose,
     VideoDenoise,
-    VideoMatte
+    VideoMatte,
+    Quality
 };
 
 inline Task task_for(Family family) {
@@ -92,6 +94,7 @@ inline Task task_for(Family family) {
     if (family == Family::YuNet) return Task::DetectFace;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
+    if (family == Family::TOPIQ) return Task::Quality;
     if (family == Family::DDColor) return Task::Colorize;
     if (family == Family::NAFNetSIDD) return Task::Denoise;
     if (family == Family::NAFNetGoPro) return Task::Deblur;
@@ -222,6 +225,7 @@ struct imaging_result {
     std::vector<imaging_detection> detections;
     std::vector<float> poses;
     std::vector<imaging_face> faces;
+    float score = 0;
     void read_embedding(ggml_tensor *output);
     std::vector<float> flow, alpha, depth, confidence, normal, points, point_tracks, embedding, probabilities;
     std::vector<uint8_t> mask, image;
@@ -385,6 +389,9 @@ std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 
 namespace anyline {
+std::unique_ptr<Graph> build(const Weights &, int width, int height);
+}
+namespace topiq {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace ddcolor {

@@ -30,6 +30,7 @@ def main():
         ("compare_fastdvdnet.py", standard),
         ("compare_git.py", standard),
         ("compare_reconstruction.py", standard),
+        ("compare_topiq.py", standard),
         ("compare_ddcolor.py", standard),
         ("compare_dwpose.py", standard),
         ("compare_dwpose.py", [*standard, "--rtmw"]),

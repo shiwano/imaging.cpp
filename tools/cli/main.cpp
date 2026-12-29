@@ -347,12 +347,13 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         write_png(dir / "mask.png", image, mask, PNG_FORMAT_GRAY);
         return;
     }
-    if (first == "embedding") {
-        require_new("embedding.npy");
+    if (first == "embedding" || first == "score") {
+        auto file = first + ".npy";
+        require_new(file.c_str());
         const float *data;
         size_t count;
-        check(imaging_result_get_vector(result, "embedding", &data, &count));
-        write_npy(dir / "embedding.npy", {data, int(count), 1, 1}, IMAGING_F32_VECTOR);
+        check(imaging_result_get_vector(result, first.c_str(), &data, &count));
+        write_npy(dir / file, {data, int(count), 1, 1}, IMAGING_F32_VECTOR);
         return;
     }
     imaging_image output_image{};
@@ -1005,6 +1006,7 @@ int main(int argc, char **argv) try {
                     : imaging_model_supports(m, "image.detect")      ? "image.detect"
                     : imaging_model_supports(m, "image.lineart")     ? "image.lineart"
                     : imaging_model_supports(m, "image.denoise")     ? "image.denoise"
+                    : imaging_model_supports(m, "image.quality")     ? "image.quality"
                     : imaging_model_supports(m, "image.colorize")    ? "image.colorize"
                     : imaging_model_supports(m, "image.deblur")      ? "image.deblur"
                     : imaging_model_supports(m, "image.upscale")     ? "image.upscale"

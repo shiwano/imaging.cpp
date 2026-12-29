@@ -811,6 +811,7 @@ int main(int argc, char **argv) {
     bool inpaint = imaging_model_supports(model, "image.inpaint");
     bool embed = imaging_model_supports(model, "image.embed");
     bool denoise = imaging_model_supports(model, "image.denoise");
+    bool quality = imaging_model_supports(model, "image.quality");
     bool colorize = imaging_model_supports(model, "image.colorize");
     bool deblur = imaging_model_supports(model, "image.deblur");
     bool lineart = imaging_model_supports(model, "image.lineart");
@@ -930,16 +931,21 @@ int main(int argc, char **argv) {
         imaging_session_free(other);
     }
     bool sam3 = !std::strcmp(imaging_model_architecture(model), "sam3");
-    if (segment || inpaint || embed || colorize || denoise || deblur || lineart || detect) {
+    if (segment || inpaint || embed || quality || colorize || denoise || deblur || lineart || detect) {
         auto task = detect     ? "image.detect"
                     : segment  ? "image.segment"
                     : inpaint  ? "image.inpaint"
                     : embed    ? "image.embed"
+                    : quality  ? "image.quality"
                     : colorize ? "image.colorize"
                     : denoise  ? "image.denoise"
                     : lineart  ? "image.lineart"
                                : "image.deblur";
-        auto name = detect || sam3 ? "detections" : segment ? "mask" : embed ? "embedding" : "image";
+        auto name = detect || sam3 ? "detections"
+                    : segment      ? "mask"
+                    : quality      ? "score"
+                    : embed        ? "embedding"
+                                   : "image";
         std::vector<uint8_t> pixels(97 * 17), mask(25 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
         mask[26] = 255;
@@ -949,6 +955,14 @@ int main(int argc, char **argv) {
         CHECK(imaging_request_create_for_task(task, &img, &req) == IMAGING_OK);
         imaging_result *r = nullptr;
         if (detect || sam3) CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+        if (quality) {
+            std::vector<uint8_t> large(8192 * 4096);
+            imaging_image image{large.data(), large.size(), 8192, 8192, 4096, IMAGING_GRAY8};
+            imaging_request *oversized = nullptr;
+            CHECK(imaging_request_create_for_task(task, &image, &oversized) == IMAGING_OK);
+            CHECK(imaging_session_run(session, oversized, &r) == IMAGING_ERR_INVALID_ARGUMENT && !r);
+            imaging_request_free(oversized);
+        }
         if (lineart) CHECK(imaging_request_set_int(req, "input_size", 65) == IMAGING_OK);
         if (denoise || deblur) {
             bool sidd = std::strstr(imaging_model_architecture(model), "sidd") != nullptr;
@@ -1044,14 +1058,19 @@ int main(int argc, char **argv) {
                     imaging_result_free(changed);
                     CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
                 }
-            } else if (embed) {
+            } else if (embed || quality) {
                 CHECK(info.format == IMAGING_F32_VECTOR && info.width > 0 && info.height == 1);
                 const float *values;
                 size_t count;
                 CHECK(imaging_result_get_vector(r, name, &values, &count) == IMAGING_OK && count == size_t(info.width));
                 data = reinterpret_cast<const uint8_t *>(values);
                 bytes = count * sizeof(float);
-                if (!imaging_model_supports(model, "text.embed")) {
+                if (quality) {
+                    CHECK(count == 1 && info.channels == 1);
+                    const float *wrong;
+                    size_t n;
+                    CHECK(imaging_result_get_vector(r, "embedding", &wrong, &n) == IMAGING_ERR_NOT_AVAILABLE);
+                } else if (!imaging_model_supports(model, "text.embed")) {
                     CHECK(count == 384);
                     float scale, bias;
                     CHECK(imaging_result_get_logit_params(r, &scale, &bias) == IMAGING_ERR_NOT_AVAILABLE);

@@ -18,6 +18,8 @@ For [MatAnyone2](models/matanyone2.md), pass one shot with `-i` and a first-fram
 
 For Video Depth Anything, the GGUF selects relative inverse depth or metric Z in meters. Both write one `depth_<index>.npy` per frame.
 
+[TOPIQ-NR](models/topiq.md) writes `score.npy`, a float32 array of shape `(1,)`. Higher scores indicate better predicted quality.
+
 [DDColor Tiny](models/ddcolor.md) colorizes a monochrome PNG or JPEG and writes an RGB `image.png` at the input dimensions.
 
 | Option           | Default  | Description                                                                                                                           |

@@ -126,6 +126,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                      | `detections`                                          |
 | `image.lineart`      | [Anyline](models/anyline.md)                                                           | `image` (GRAY8, white lines on black)                 |
 | `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                        | `image`                                               |
+| `image.quality`      | [TOPIQ-NR](models/topiq.md)                                                            | `score` (one float32 value)                           |
 | `image.colorize`     | [DDColor Tiny](models/ddcolor.md)                                                      | `image` (RGB8, input dimensions)                      |
 | `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                       | `image`                                               |
 | `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                | `image` (RGB8, 2× or 4× per axis)                     |
@@ -133,6 +134,8 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `text.embed`         | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                | `embedding`                                           |
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
+
+For `image.quality`, call `imaging_result_get_vector(result, "score", &data, &count)`. The output is an `IMAGING_F32_VECTOR` with width, height, channels and count all equal to 1. Higher scores indicate better predicted quality.
 
 For `image.detect` and SAM 3 / 3.1, set the minimum score with `imaging_request_set_score_threshold(request, threshold)`. The threshold must be finite and in [0, 1]. Scores must exceed the threshold. The default is 0.4 for [SAM 3.1 video](models/sam3.md#video-tracking) and 0.5 for images. See [box coordinates and SAM prompts](models/rf_detr.md#output).
 

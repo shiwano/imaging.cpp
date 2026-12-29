@@ -634,6 +634,32 @@ WSL2, 10 threads, CPU fallback off. Median of three runs after one warm-up on `0
 
 Each 8-connected group of missing or added pixels on CUDA F16 contained at most two pixels. Both precisions passed `test-session` on CPU and CUDA. Windows ROCm and Vulkan remain untested.
 
+### TOPIQ-NR
+
+Linux (WSL2), `02_Office.jpg` (900 × 598), 10 threads, CPU fallback off. Medians exclude one warm-up. CPU used five runs and CUDA used 15. Values are F32 / F16. RSS covers the CLI process. Device peaks include concurrent GPU tests.
+
+| Backend               |       Median (ms) | Session weights (bytes) | Workspace (MiB) |  Peak RSS (KiB) | Device peak (MiB) |
+| --------------------- | ----------------: | ----------------------: | --------------: | --------------: | ----------------: |
+| Ryzen AI MAX+ 395 CPU | 5030.79 / 7043.79 |    176598672 / 88525968 | 400.48 / 252.66 | 600064 / 665160 |                 — |
+| RTX 5090 CUDA         |     19.98 / 23.62 |    176471552 / 88398848 | 400.48 / 252.66 | 786324 / 705588 |       5552 / 3052 |
+
+F32 is recommended for its lower median latency on both devices. F16 saves 84.0 MiB in the file and session weights and 147.8 MiB of workspace. Session checks passed on both backends and precisions. ROCm, Vulkan and Metal are untested.
+
+The [PyTorch comparison](testing.md#topiq-nr) used 15 images from the office photo. Maximum absolute errors were 0.00000038 / 0.000622 on CPU and 0.001180 / 0.000564 on CUDA. All four configurations matched the reference ranking. The set included the original, 256 × 192 and 1 × 97 crops of the resized image, and the following 12 inputs.
+
+| Input                                              |            PyTorch score |
+| -------------------------------------------------- | -----------------------: |
+| Pillow resize to 321 × 213                         |                   0.6643 |
+| Gaussian blur radius 1 / 2 / 4                     | 0.2312 / 0.1347 / 0.0940 |
+| Gaussian noise σ 8 / 16 / 32 (RGB8, NumPy seed 42) | 0.3733 / 0.2956 / 0.2239 |
+| JPEG quality 70 / 30 / 10                          | 0.5480 / 0.4009 / 0.2910 |
+| σ 16, then NAFNet SIDD-width32 F16                 |                   0.2957 |
+| σ 16, then Real-ESRGAN x2plus F16 (642 × 426)      |                   0.5724 |
+
+The NAFNet score change was smaller than the maximum F16 error. Upscaling also changes the resolution evaluated by TOPIQ-NR.
+
+A separate 17 × 33 uniform gray input (RGB 120) exceeded the 0.002 comparison tolerance on CUDA F32. PyTorch scored 0.335989, CPU F32 0.335989, CUDA F32 0.332700 and CUDA F16 0.335734. Disabling cuBLAS TF32 did not change the CUDA F32 score on this input.
+
 ### DDColor Tiny
 
 Linux (WSL2), 10 threads, CPU fallback off. Grayscale portrait (`Audrey Hepburn.jpg`, 915 × 1210), 512 × 512 model input. Medians exclude one warm-up. The CPU benchmark used three runs, CUDA used ten. A separate CPU session test ran concurrently. Peak RSS covers the CLI process. Device peaks include other GPU users. Values are F32 / F16.

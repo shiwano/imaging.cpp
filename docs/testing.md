@@ -48,6 +48,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | Video Depth Anything GGUF                                         | `huggingface.co/shiwano/video-depth-anything-gguf/`                                      |
 | [TransNet V2](models/transnetv2.md) PyTorch checkpoint            | `github.com/soCzech/TransNetV2/transnetv2-pytorch-weights.pth`                           |
 | TransNet V2 GGUF                                                  | `huggingface.co/shiwano/transnetv2-gguf/`                                                |
+| [TOPIQ-NR](models/topiq.md) checkpoint                            | `huggingface.co/chaofengc/IQA-PyTorch-Weights/`                                          |
+| TOPIQ-NR GGUF                                                     | `huggingface.co/shiwano/topiq-gguf/`                                                     |
 | [DDColor Tiny](models/ddcolor.md) checkpoint and config           | `huggingface.co/piddnad/ddcolor_paper_tiny/`                                             |
 | DDColor GGUF                                                      | `huggingface.co/shiwano/ddcolor-gguf/`                                                   |
 | [RTMW-L](models/rtmw.md) checkpoint                               | `huggingface.co/akore/rtmw-l-384x288/`                                                   |
@@ -239,6 +241,17 @@ Use the Python 3.14 reference environment and `make setup-references`. Compare i
 .venv/bin/python tests/compare_bytetrack.py --backend cpu
 .venv/bin/python tests/compare_bytetrack.py --backend cuda --f16
 ```
+
+### TOPIQ-NR
+
+Use the [KonIQ checkpoint and GGUF files](models/topiq.md#conversion). The [external reference](https://github.com/chaofengc/IQA-PyTorch/tree/0fdf6d5b12b2e536e81331b2aa066ccb02db3d9c) has [non-commercial terms](../licenses/IQA-PyTorch.txt).
+
+```sh
+python tests/compare_topiq.py tests/upstream/moge/example_images/02_Office.jpg --backend cpu --degradations
+python tests/compare_topiq.py tests/upstream/moge/example_images/02_Office.jpg --backend cuda --f16
+```
+
+The script passes the same decoded RGB pixels to CFANet and the CLI. It saves scores and absolute errors under `tests/reference/topiq-*`. `--degradations` adds a 321 × 213 copy and three levels each of blur, noise and JPEG compression. For multiple inputs it reports how many ranks differ from PyTorch. The limit is 0.0001 for CPU F32 and 0.002 for F16 and GPU runs.
 
 ### DDColor Tiny
 

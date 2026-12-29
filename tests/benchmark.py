@@ -11,6 +11,7 @@ sr = hf / "shiwano/realesrgan-gguf"
 cases = {
     "git-base-coco": hf / "shiwano/git-gguf",
     "git-base-vatex": hf / "shiwano/git-gguf",
+    "topiq-nr": hf / "shiwano/topiq-gguf",
     "ddcolor-tiny": hf / "shiwano/ddcolor-gguf",
     "rtmw-l-384": hf / "shiwano/rtmw-gguf",
     "dwpose-l-384": hf / "shiwano/dwpose-gguf",
