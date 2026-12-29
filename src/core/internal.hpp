@@ -39,6 +39,7 @@ enum class Family {
     TransNetV2,
     RIFE,
     RAFT,
+    MatAnyone2,
     FastDVDnet,
     FGT,
     VideoDepthAnything
@@ -70,7 +71,8 @@ enum class Task {
     Caption,
     VideoCaption,
     Pose,
-    VideoDenoise
+    VideoDenoise,
+    VideoMatte
 };
 
 inline Task task_for(Family family) {
@@ -80,6 +82,7 @@ inline Task task_for(Family family) {
     if (family == Family::CoTracker3) return Task::TrackPoints;
     if (family == Family::VideoPrism) return Task::VideoEmbed;
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
+    if (family == Family::MatAnyone2) return Task::VideoMatte;
     if (family == Family::FastDVDnet) return Task::VideoDenoise;
     if (family == Family::FGT) return Task::VideoInpaint;
     if (family == Family::RAFT) return Task::Flow;
@@ -215,12 +218,12 @@ struct imaging_result {
     bool video_tracks = false;
     std::vector<imaging_mask_track> tracks;
     std::vector<std::vector<uint8_t>> track_masks;
-    std::vector<std::string> mask_names, depth_names;
+    std::vector<std::string> mask_names, frame_names;
     std::vector<imaging_detection> detections;
     std::vector<float> poses;
     std::vector<imaging_face> faces;
     void read_embedding(ggml_tensor *output);
-    std::vector<float> flow, depth, confidence, normal, points, point_tracks, embedding, probabilities;
+    std::vector<float> flow, alpha, depth, confidence, normal, points, point_tracks, embedding, probabilities;
     std::vector<uint8_t> mask, image;
     std::array<float, 9> intrinsics{};
     struct Camera {
@@ -311,6 +314,10 @@ namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace video_inpaint {
+void run(imaging_session &, const imaging_request &, imaging_result &);
+}
+namespace matanyone2 {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, int memory, int update, bool cuda);
 void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace fastdvdnet {

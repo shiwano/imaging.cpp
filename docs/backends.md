@@ -76,6 +76,35 @@ Timing runs used only the initial point, 10 threads, CPU fallback off, fresh ses
 
 Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide CUDA usage peaked at 2153 / 3137 MiB. In a separate 1,000-frame CUDA F16 run (five loops without reset), peak workspace was 661.92 MiB and sampled RSS high-water marks stayed at 898.34 MiB from frame 100 through 997. All five configurations passed reset, session recreation and model reload checks in both precisions. Metal was untested.
 
+## video.matte
+
+[MatAnyone2](models/matanyone2.md), five copies of `02_Office.jpg` at 161 × 113 with an elliptical initial mask. Linux, 10 threads, CPU fallback off. F32 / F16. The first frame includes initialization and ten refinement passes. The median covers three shots after one warm-up, excluding decode and output. RSS is process-wide and VRAM is device-wide.
+
+| Device            | First frame ms |       Median ms |      Frames/s |    Weights MiB | Workspace MiB | Peak RSS MiB | Peak VRAM MiB |
+| ----------------- | -------------: | --------------: | ------------: | -------------: | ------------: | -----------: | ------------: |
+| Ryzen AI MAX+ 395 |    4073 / 5651 |     5616 / 7488 |   0.89 / 0.67 | 134.27 / 67.31 | 73.08 / 49.40 |    219 / 178 |             — |
+| RTX 5090          |    5990 / 7397 | 172.16 / 189.21 | 29.04 / 26.43 | 134.15 / 67.19 | 73.08 / 73.08 |    793 / 787 |   1965 / 1279 |
+
+F32 is recommended for lower median latency on both devices. A separate CUDA run measured 166.28 / 201.73 ms. F16 saves 66.96 MiB on disk and 23.68 MiB of CPU workspace. ROCm, Vulkan and Metal are untested.
+
+Against PyTorch on all 30 frames of `test-sample1` at 161 × 113, alpha MAE was 0.0000060 / 0.0000090 on CPU and 0.0000229 / 0.0000214 on CUDA. Maximum absolute errors were 0.00488 / 0.00583 and 0.00747 / 0.00729 respectively. Both precisions passed session checks on both devices.
+
+### Person matting comparison
+
+[Evaluation script](../tests/evaluate_video_matte.py), CUDA. The first seven frames of `test-sample1` at 320 × 180 have horizontal offsets of 0, 0, −8, −48, hidden, 0 and 0 pixels. Frame 4 is solid gray. SAM 2.1 Tiny uses three positive points. SAM 3.1 tracks `person` (ID 0). MatAnyone2 uses only the initial mask. ViTMatte-S uses each SAM 3.1 mask with radius 6 at 512 px. Missing masks return zero and reset smoothing. RAFT Small warps the previous smoothed alpha into the current frame with weight 0.25. MatAnyone2 and RAFT use F32, the other models F16.
+
+| Method                    | MAE vs BiRefNet | Visible frames only | Edge change | Hidden mean alpha | Return mean alpha |
+| ------------------------- | --------------: | ------------------: | ----------: | ----------------: | ----------------: |
+| SAM 2.1 + MatAnyone2      |         0.04972 |             0.00501 |     0.09062 |                 0 |           0.25488 |
+| SAM 3.1 + MatAnyone2      |         0.04981 |             0.00512 |     0.09064 |                 0 |           0.25503 |
+| SAM 3.1 + ViTMatte        |         0.04903 |             0.00420 |     0.09518 |                 0 |           0.25618 |
+| SAM 3.1 + ViTMatte + RAFT |         0.04924 |             0.00445 |     0.08354 |                 0 |           0.25618 |
+| BiRefNet Matting          |               — |                   — |     0.08741 |           0.31797 |           0.25372 |
+
+MAE measures disagreement with per-frame BiRefNet Matting. Ground-truth alpha is unavailable. Edge change averages absolute alpha differences after compensating for the applied shifts, within the 5 × 5 morphological gradient of each method's previous alpha thresholded at 0.5. Pairs touching frame 4 are excluded.
+
+On black and white backgrounds both MatAnyone2 runs retained loose hair and showed no second silhouette after the 40 px shift or reappearance. The lower edge of the cup was less distinct during the shift. BiRefNet produced a visible gray patch on the hidden frame.
+
 ## video.denoise
 
 [FastDVDnet](models/fastdvdnet.md), five copies of `02_Office.jpg` resized to 161 × 113, five-frame window, sigma 30. Linux, 10 threads, CPU fallback off. F32 / F16. First frame includes graph preparation through the first restored frame. The median covers three full shots after one warm-up. Both exclude decoding and PNG output. Peak RSS covers the CLI process. VRAM is device-wide.

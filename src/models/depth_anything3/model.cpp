@@ -243,7 +243,7 @@ void DepthGraph::read_video(imaging_result &r) const {
         r.depth.resize(offset + pixels);
         r.points.resize(3 * (offset + pixels));
         for (auto prefix : {"depth_", "points_", "intrinsics_", "extrinsics_"})
-            r.depth_names.push_back(prefix + std::to_string(r.cameras.size()));
+            r.frame_names.push_back(prefix + std::to_string(r.cameras.size()));
         if (view.repeated) {
             std::copy_n(r.depth.data() + offset - pixels, pixels, r.depth.data() + offset);
             std::copy_n(r.points.data() + 3 * (offset - pixels), 3 * pixels, r.points.data() + 3 * offset);
@@ -296,7 +296,7 @@ void reconstruct(imaging_session &session, const imaging_request &request, imagi
     result.depth.reserve(frames.size() * pixels);
     result.points.reserve(frames.size() * pixels * 3);
     result.cameras.reserve(frames.size());
-    result.depth_names.reserve(frames.size() * 4);
+    result.frame_names.reserve(frames.size() * 4);
     size_t step = request.window - 1;
     size_t windows = std::max<size_t>(1, (frames.size() - 1 + step - 1) / step);
     const Weights &weights =

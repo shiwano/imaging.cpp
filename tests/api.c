@@ -36,6 +36,16 @@ int main(void) {
     imaging_request *req = NULL;
     uint8_t video[3888] = {0};
     imaging_frames frames = {video, sizeof(video), 144, 3888, 48, 27, 1, IMAGING_FRAMES_RGB8};
+    CHECK(imaging_request_create_for_frames("video.matte", &frames, 1, &req) == IMAGING_OK);
+    imaging_image initial = {video, sizeof(video), 48, 48, 27, IMAGING_RGB8};
+    CHECK(imaging_request_set_mask(req, &initial) == IMAGING_ERR_INVALID_ARGUMENT);
+    initial.format = IMAGING_GRAY8;
+    initial.width = 47;
+    CHECK(imaging_request_set_mask(req, &initial) == IMAGING_ERR_INVALID_ARGUMENT);
+    initial.width = 48;
+    CHECK(imaging_request_set_mask(req, &initial) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "noise_sigma", 30) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.denoise", &frames, 1, &req) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "noise_sigma", 5) == IMAGING_OK);
     CHECK(imaging_request_set_int(req, "noise_sigma", 55) == IMAGING_OK);
@@ -151,6 +161,7 @@ int main(void) {
     CHECK(imaging_request_create_for_task("video.classify", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.embed", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.reconstruct", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_create_for_task("video.matte", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.denoise", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.estimate", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_create_for_task("video.detect_shots", &image, &req) == IMAGING_ERR_INVALID_ARGUMENT);

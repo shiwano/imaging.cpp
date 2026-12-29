@@ -43,6 +43,7 @@ cases = {
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
     "vitmatte-small-composition-1k": hf / "shiwano/vitmatte-gguf",
     "ben2-base": hf / "PramaLLC/BEN2",
+    "matanyone2": hf / "shiwano/matanyone2-gguf",
     "fastdvdnet": hf / "shiwano/fastdvdnet-gguf",
     "nafnet-sidd-width32": hf / "shiwano/nafnet-gguf",
     "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
@@ -156,6 +157,7 @@ def main():
                     "video-depth-anything-small",
                     "metric-video-depth-anything-small",
                     "fastdvdnet",
+                    "matanyone2",
                     "fgt-lafc",
                     "cotracker3-offline",
                 ):
@@ -186,6 +188,13 @@ def main():
                         command += ["--reconstruct", "--input-size", "196"]
                     elif name == "cotracker3-offline":
                         command += ["--point", "80,56", "--point", "15,21"]
+                    elif name == "matanyone2":
+                        from PIL import Image, ImageDraw
+
+                        mask = Image.new("L", (161, 113))
+                        ImageDraw.Draw(mask).ellipse((40, 10, 120, 105), fill=255)
+                        mask.save(Path(directory, "initial.png"))
+                        command += ["--mask", Path(directory, "initial.png")]
                     elif name == "fgt-lafc":
                         from PIL import Image, ImageDraw
 

@@ -60,6 +60,9 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
         throw std::logic_error("expected staged point tracking");
     case Family::VideoDepthAnything:
         throw std::logic_error("expected staged video depth inference");
+    case Family::MatAnyone2:
+        next = matanyone2::build(weights, width, height, cols, rows, !std::strcmp(options.backend, "CUDA"));
+        break;
     case Family::FastDVDnet:
         next = fastdvdnet::build(weights, width, height, !std::strcmp(options.backend, "CUDA"));
         break;
@@ -206,6 +209,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     if (request.task == Task::Caption || request.task == Task::VideoCaption)
         return git_caption::run(*this, request, result);
     if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
+    if (request.task == Task::VideoMatte) return matanyone2::run(*this, request, result);
     if (request.task == Task::VideoDenoise) return fastdvdnet::run(*this, request, result);
     if (request.task == Task::VideoInpaint) return video_inpaint::run(*this, request, result);
     if (request.task == Task::VideoSegment) {

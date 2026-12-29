@@ -152,6 +152,18 @@ python tests/compare_sam2_video.py --backend cuda --f16
 python tests/benchmark.py tests/upstream/sam2/notebooks/videos/bedroom.mp4 --backend cuda --model sam2.1-hiera-tiny-video --runs 200
 ```
 
+### MatAnyone2
+
+Place `config.json` and `model.safetensors` in `../ggen/models/huggingface.co/PeiqingYang/MatAnyone2/` and [convert](models/matanyone2.md#convert-weights) both precisions into `../ggen/models/huggingface.co/shiwano/matanyone2-gguf/`.
+
+```sh
+python tests/compare_matanyone2.py --backend cpu --frames 30
+python tests/compare_matanyone2.py --backend cuda --frames 30 --f16
+python tests/evaluate_video_matte.py --backend cuda --track-id 0
+```
+
+The comparison uses seven frames by default. The [pipeline evaluation](backends.md#videomatte) also needs SAM 2.1 Tiny video, SAM 3.1 video, ViTMatte-S and BiRefNet Matting F16 plus RAFT Small F32. It writes alpha arrays and black and white composites to `tests/reference/video_matte/<backend>/`.
+
 ### FastDVDnet
 
 Check out [FastDVDnet](https://github.com/m-tassano/fastdvdnet/tree/c8fdf6182a0340e89dd18f5df25b47337cbede6f) under `tests/upstream/fastdvdnet/`. Place `model_clipped_noise.pth` in `../ggen/models/github.com/m-tassano/fastdvdnet/` and [convert](models/fastdvdnet.md#convert-weights) both precisions under `../ggen/models/huggingface.co/shiwano/fastdvdnet-gguf/`. Use PyTorch, Pillow, NumPy, ffmpeg and ffprobe.

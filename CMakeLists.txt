@@ -67,6 +67,7 @@ set(IMAGING_SOURCES
     src/models/dwpose/render.cpp
     src/models/yunet/model.cpp
     src/models/ddcolor/model.cpp
+    src/models/matanyone2/model.cpp
     src/models/fastdvdnet/model.cpp
     src/models/nafnet/model.cpp
     src/models/real_cugan/model.cpp

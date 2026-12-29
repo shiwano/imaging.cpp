@@ -185,7 +185,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     const bool metric = s.model->architecture == "metric-video-depth-anything-small";
     result.depth_kind = metric ? IMAGING_DEPTH_METRIC_Z : IMAGING_DEPTH_RELATIVE_INVERSE;
     result.depth.resize(count * pixels);
-    for (size_t i = 0; i < count; ++i) result.depth_names.push_back("depth_" + std::to_string(i));
+    for (size_t i = 0; i < count; ++i) result.frame_names.push_back("depth_" + std::to_string(i));
     std::array<Features, window> features;
     // Two anchors and the first blend frame (weight zero) add no new output.
     size_t windows = 1 + (count > 3 ? (count - 4) / step : 0);

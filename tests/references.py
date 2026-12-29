@@ -6,6 +6,7 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "matanyone2": ("pq-yang/MatAnyone2", "0079197acd6d16a741f71558809c06c586c579e0"),
     "DDColor": ("piddnad/DDColor", "2adb63f2656ac41cbdf7b894cddd94121a3faf13"),
     "co-tracker": (
         "facebookresearch/co-tracker",

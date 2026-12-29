@@ -248,7 +248,7 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         if (!file) throw runtime_error("cannot write caption.txt");
         return;
     }
-    if (first == "point_tracks" || first == "depth_0" || first == "flow_x") {
+    if (first == "point_tracks" || first == "alpha_0" || first == "depth_0" || first == "flow_x") {
         for (size_t i = 0; i < imaging_result_count(result); ++i)
             require_new((string(imaging_result_name(result, i)) + ".npy").c_str());
         for (size_t i = 0; i < imaging_result_count(result); ++i) {
@@ -908,6 +908,8 @@ int main(int argc, char **argv) try {
         throw invalid_argument("multiple boxes and pose drawing options require image.pose");
     imaging_request *req = nullptr;
     Image img{}, next{};
+    bool matte = imaging_model_supports(m, "video.matte");
+    if (matte && input.empty()) throw invalid_argument("video.matte requires -i VIDEO");
     bool denoise = imaging_model_supports(m, "video.denoise");
     if (denoise && input.empty()) throw invalid_argument("video.denoise requires -i VIDEO");
     if (noise_sigma && !denoise) throw invalid_argument("--noise-sigma requires FastDVDnet");
@@ -955,9 +957,9 @@ int main(int argc, char **argv) try {
             interpolate_video(session, input, output, cuts);
         return 0;
     }
-    if (denoise) {
+    if (denoise || matte) {
         auto frames = decode_frames(input, img);
-        check(imaging_request_create_for_frames("video.denoise", &frames, 1, &req));
+        check(imaging_request_create_for_frames(matte ? "video.matte" : "video.denoise", &frames, 1, &req));
     } else if (reconstruct) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.reconstruct", &frames, 1, &req));
@@ -1020,8 +1022,8 @@ int main(int argc, char **argv) try {
     if (imaging_model_supports(m, "image.segment") && !text && !has_box && points.empty())
         throw invalid_argument("expected a point, box or text prompt");
     bool vitmatte = string(imaging_model_architecture(m)) == "vitmatte-small-composition-1k";
-    if ((inpaint || imaging_model_supports(m, "image.inpaint") || vitmatte) != !mask_path.empty())
-        throw invalid_argument("--mask is required exclusively for LaMa and ViTMatte");
+    if ((inpaint || imaging_model_supports(m, "image.inpaint") || vitmatte || matte) != !mask_path.empty())
+        throw invalid_argument("--mask is required exclusively for LaMa, ViTMatte and MatAnyone2");
     for (auto p : points)
         if (imaging_request_add_point(req, p[0], p[1], p[2])) throw invalid_argument(imaging_last_error());
     if (pose) {
@@ -1102,7 +1104,7 @@ int main(int argc, char **argv) try {
         float fraction;
         double ms = 0;
     } timing{};
-    if (denoise && benchmark) {
+    if ((denoise || matte) && benchmark) {
         timing.fraction = 1.f / (img.data.size() / (size_t(img.w) * img.h * 3));
         check(imaging_request_set_progress_callback(
             req,
@@ -1143,10 +1145,10 @@ int main(int argc, char **argv) try {
     if (benchmark) {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
-        if (denoise) cout << "first_frame_ms=" << timing.ms << " ";
+        if (denoise || matte) cout << "first_frame_ms=" << timing.ms << " ";
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (denoise || reconstruct || inpaint || arch == "git-base-vatex" || arch == "videomae-base-kinetics" ||
-            arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
+        if (matte || denoise || reconstruct || inpaint || arch == "git-base-vatex" ||
+            arch == "videomae-base-kinetics" || arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
             arch == "metric-video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);
             if (arch == "videomae-base-kinetics") count = (count + 3) / 4;
