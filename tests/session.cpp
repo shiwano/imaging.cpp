@@ -84,6 +84,8 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             imaging_map m, n;
             CHECK(imaging_result_get_map(a, name, &m) == IMAGING_OK);
             CHECK(imaging_result_get_map(b, name, &n) == IMAGING_OK);
+            CHECK(m.width == x.width && m.height == x.height && m.channels == x.channels);
+            CHECK(n.width == y.width && n.height == y.height && n.channels == y.channels);
             CHECK(!std::memcmp(m.data, n.data, size_t(x.width) * x.height * x.channels * sizeof(float)));
         } else if (x.format == IMAGING_F32_VECTOR) {
             float scale, bias, other_scale, other_bias;
@@ -97,7 +99,7 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             size_t u, v;
             CHECK(imaging_result_get_vector(a, name, &m, &u) == IMAGING_OK);
             CHECK(imaging_result_get_vector(b, name, &n, &v) == IMAGING_OK);
-            CHECK(u == v && !std::memcmp(m, n, u * sizeof(float)));
+            CHECK(u == v && u == size_t(x.width) && !std::memcmp(m, n, u * sizeof(float)));
         } else if (x.format == IMAGING_F32_MATRIX) {
             imaging_matrix m, n;
             CHECK(imaging_result_get_matrix(a, name, &m) == IMAGING_OK);
@@ -110,6 +112,10 @@ static int compare(const imaging_result *a, const imaging_result *b) {
             imaging_image m, n;
             CHECK(imaging_result_get_image(a, name, &m) == IMAGING_OK);
             CHECK(imaging_result_get_image(b, name, &n) == IMAGING_OK);
+            CHECK(m.format == x.format && m.width == x.width && m.height == x.height);
+            CHECK(n.format == y.format && n.width == y.width && n.height == y.height);
+            CHECK(m.stride == size_t(x.width) * x.channels && n.stride == m.stride);
+            CHECK(m.size == m.stride * m.height);
             CHECK(m.size == n.size && !std::memcmp(m.data, n.data, m.size));
         }
     }

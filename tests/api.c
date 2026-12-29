@@ -11,7 +11,46 @@
         }                                                                                                              \
     } while (0)
 
+static int check_inputs(void) {
+    const char *tasks[] = {
+        "image.estimate",    "image.upscale",     "image.matte",        "image.segment",     "image.inpaint",
+        "image.embed",       "image.denoise",     "image.deblur",       "image.lineart",     "image.detect",
+        "image.detect_face", "image.colorize",    "image.caption",      "image.pose",        "image.quality",
+        "image.dejpeg",      "text.embed",        "video.detect_shots", "video.interpolate", "video.segment",
+        "video.estimate",    "video.flow",        "video.inpaint",      "video.embed",       "video.track_points",
+        "video.classify",    "video.reconstruct", "video.caption",      "video.denoise",     "video.matte"};
+    uint8_t data[2 * 27 * 145 - 1] = {0};
+    imaging_image image = {data, sizeof(data), 145, 48, 27, IMAGING_RGB8};
+    imaging_frames frames = {data, sizeof(data), 145, 27 * 145, 48, 27, 2, IMAGING_FRAMES_RGB8};
+    imaging_request *r = NULL;
+    for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); ++i) {
+        const char *name = tasks[i];
+        int single = !strncmp(name, "image.", 6) || !strcmp(name, "video.segment");
+        CHECK(imaging_request_create_for_task(name, &image, &r) ==
+              (single ? IMAGING_OK : IMAGING_ERR_INVALID_ARGUMENT));
+        imaging_request_free(r);
+        CHECK(imaging_request_create_for_frames(name, &frames, 1, &r) ==
+              (!strncmp(name, "video.", 6) ? IMAGING_OK : IMAGING_ERR_INVALID_ARGUMENT));
+        imaging_request_free(r);
+        CHECK(imaging_request_create_for_text(name, "a", 1, &r) ==
+              (!strcmp(name, "text.embed") ? IMAGING_OK : IMAGING_ERR_INVALID_ARGUMENT));
+        imaging_request_free(r);
+    }
+    frames.size--;
+    CHECK(imaging_request_create_for_frames("video.inpaint", &frames, 1, &r) == IMAGING_ERR_INVALID_ARGUMENT);
+    frames.size++;
+    CHECK(imaging_request_create_for_frames("video.inpaint", &frames, 1, &r) == IMAGING_OK);
+    imaging_frames mask = {data, 27 * 49 - 1, 49, 27 * 49, 48, 27, 1, IMAGING_FRAMES_GRAY8};
+    imaging_frames masks[] = {mask, mask};
+    CHECK(imaging_request_set_masks(r, masks, 2) == IMAGING_OK);
+    masks[1].size--;
+    CHECK(imaging_request_set_masks(r, masks, 2) == IMAGING_ERR_INVALID_ARGUMENT);
+    imaging_request_free(r);
+    return 0;
+}
+
 int main(void) {
+    CHECK(check_inputs() == 0);
     CHECK(imaging_session_reset_tracks(NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_session_update_tracks(NULL, NULL, 0, NULL, NULL) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_abi_version() == 0x1000a);

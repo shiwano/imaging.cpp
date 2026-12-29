@@ -61,12 +61,12 @@ def reference(device, count):
                 for outputs in history.values():
                     outputs.clear()
                 coords, labels = prompts[i]
-                points = dict(
-                    point_coords=x.new_tensor(coords).reshape(1, -1, 2)
+                points = {
+                    "point_coords": x.new_tensor(coords).reshape(1, -1, 2)
                     / x.new_tensor([960, 540])
                     * 1024,
-                    point_labels=torch.tensor([labels], device=device),
-                )
+                    "point_labels": torch.tensor([labels], device=device),
+                }
             features = model._prepare_backbone_features(model.forward_image(x))[1:]
             out = model.track_step(
                 i, points is not None, *features, points, None, history, 200
@@ -122,13 +122,30 @@ def main():
         str(args.frames),
     ]
     invalid = subprocess.run(
-        [*command, "--box", "0,0,0,20"], capture_output=True, text=True
+        [*command, "--box", "0,0,0,20"], check=False, capture_output=True, text=True
     )
     assert invalid.returncode and "invalid SAM box" in invalid.stderr
+    masks = Path(directory)
+    short = [*command[:-1], "1"]
+    outside = subprocess.run(
+        [*short, "--rebox", "1,0,164,174,412"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert outside.returncode == 2 and "--rebox outside video" in outside.stderr
+    assert not list(masks.iterdir())
+    existing = masks / "mask-1.png"
+    existing.write_bytes(b"keep")
+    collision = subprocess.run(
+        [*command[:-1], "2"], check=False, capture_output=True, text=True
+    )
+    assert collision.returncode and "output exists" in collision.stderr
+    assert list(masks.iterdir()) == [existing] and existing.read_bytes() == b"keep"
+    existing.unlink()
     if args.frames > 120:
         command += ["--rebox", "120,0,164,174,412"]
     subprocess.run(command, check=True)
-    masks = Path(directory)
     assert len(list(masks.glob("mask-*.png"))) == args.frames
     scores = []
     device = "cuda" if torch.cuda.is_available() else "cpu"

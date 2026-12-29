@@ -131,6 +131,10 @@ int main(int argc, char **argv) try {
         s->options.fallback = true;
         s->prepare(width, height, w, h, limited);
         require(bool(s->scheduler), "missing CPU fallback");
+        auto device_bytes = ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->backend.get());
+        auto cpu_bytes = ggml_backend_sched_get_buffer_size(s->scheduler.get(), s->cpu.get());
+        require(device_bytes && cpu_bytes && imaging_session_workspace_memory(s) == device_bytes + cpu_bytes,
+                "incorrect mixed graph workspace");
         check(imaging_session_run(s, q, &next));
         repeat.reset(next);
         require(saved->mask == repeat->mask, "fallback mask mismatch");
@@ -138,6 +142,7 @@ int main(int argc, char **argv) try {
         std::unique_ptr<imaging_result> again(next);
         require(repeat->depth == again->depth, "fallback repeat mismatch");
         check(imaging_trim_pools(s));
+        require(!imaging_session_workspace_memory(s), "mixed graph workspace still allocated");
     }
     const Weights &weights = s->device_model ? *s->device_model : static_cast<const Weights &>(*m);
     auto trace = moge::build(weights, width, height, w, h);

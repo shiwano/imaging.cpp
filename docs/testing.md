@@ -484,7 +484,7 @@ Generation saves RGB8 frames from the upstream drumming clip and embeddings for 
 
 ## Regression suite and benchmarks
 
-Prepare all checkpoints and reference code above. The suite checks BEN2 with and without foreground refinement at 512 px, all three BiRefNet variants at 1024 px, and Real-ESRGAN tile boundaries with a fixed random seed.
+Prepare all checkpoints and reference code above. Use `--dry-run` to list commands and missing optional inputs. The suite runs DA3 image comparisons at both precisions and uses `.venv-moge3/bin/python` for MoGe-3 when available. Override that interpreter with `--moge3-python PATH`. The suite checks BEN2 with and without foreground refinement at 512 px, all three BiRefNet variants at 1024 px, and Real-ESRGAN tile boundaries with a fixed random seed.
 
 ```sh
 image=tests/upstream/moge/example_images/02_Office.jpg

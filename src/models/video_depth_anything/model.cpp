@@ -176,8 +176,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     std::vector<imaging_image> frames;
     for (auto &chunk : request.chunks) {
         for (int i = 0; i < chunk.count; ++i) {
-            size_t offset = i * chunk.frame_stride;
-            frames.push_back({chunk.data + offset, chunk.size - offset, chunk.row_stride, width, height, IMAGING_RGB8});
+            frames.push_back(rgb_frame(chunk, i));
         }
     }
     size_t pixels = size_t(width) * height, count = frames.size();

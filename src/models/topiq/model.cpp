@@ -25,8 +25,7 @@ struct TOPIQ : Graph {
             auto y = ggml_relu(c, conv1x1(c, model, x, p + "conv1", dim));
             y = ggml_relu(c, conv3x3(c, model, planar(c, y), p + "conv2", dim, stride));
             y = conv1x1(c, model, y, p + "conv3", dim * 4);
-            if (!j)
-                x = conv2d(c, model, planar(c, x), p + "downsample.0", dim * 4, {1, stride, 0}, true);
+            if (!j) x = conv2d(c, model, planar(c, x), p + "downsample.0", dim * 4, {1, stride, 0}, true);
             x = ggml_relu(c, ggml_add(c, x, y));
         }
         return x;

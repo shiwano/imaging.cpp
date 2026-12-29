@@ -93,7 +93,7 @@ struct Matting : Graph {
     T linear(T x, const string &p, int d = 256) { return imaging::linear(c, model, x, p, d); }
     void summarize(T a) {
         auto x = add(linear(flat(value), "object_summarizer.input_proj"), position);
-        auto mlp = [&](string name, int d) {
+        auto mlp = [&](const string &name, int d) {
             string p = "object_summarizer." + name + "_pred.";
             return linear(relu(linear(x, p + "0")), p + "2", d);
         };
@@ -106,7 +106,7 @@ struct Matting : Graph {
     }
 
     T attention(T x, T y, T px, T py, const string &p, T mask_bias = nullptr) {
-        auto heads = [&](T t, string part) {
+        auto heads = [&](T t, const string &part) {
             auto z = linear(t, p + "." + part);
             return ggml_permute(c, ggml_reshape_3d(c, z, 32, 8, t->ne[1]), 0, 2, 1, 3);
         };
@@ -131,7 +131,9 @@ struct Matting : Graph {
                 return ggml_repeat_4d(c, ggml_scale(c, mul(excluded, valid), -1e9f), x->ne[1], 8, 1, 1);
             };
             auto bias = ggml_concat(c, group(bg), group(complement(bg)), 1);
-            auto norm = [&](string name) { return imaging::layer_norm(c, model, query, p + name + ".norm", 1e-5f); };
+            auto norm = [&](const string &name) {
+                return imaging::layer_norm(c, model, query, p + name + ".norm", 1e-5f);
+            };
             query = attention(norm("read_from_pixel"), x, qe, pe, p + "read_from_pixel.cross_attn", bias);
             auto self = norm("self_attn");
             query = attention(self, self, qe, qe, p + "self_attn.self_attn");
@@ -322,17 +324,12 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
     int count = 0;
     for (auto &chunk : request.chunks) count += chunk.count;
     size_t area = size_t(width) * height;
-    if (area > result.alpha.max_size() / count) throw std::invalid_argument("video too large");
+    if (!count || area > result.alpha.max_size() / count) throw std::invalid_argument("video too large");
     result.alpha.resize(count * area);
     int index = 0;
     for (auto &chunk : request.chunks) {
         for (int i = 0; i < chunk.count; ++i, ++index) {
-            imaging_image frame{chunk.data + i * chunk.frame_stride,
-                                chunk.size - i * chunk.frame_stride,
-                                chunk.row_stride,
-                                width,
-                                height,
-                                IMAGING_RGB8};
+            auto frame = rgb_frame(chunk, i);
             constexpr int warmup = 10;
             for (int step = index ? warmup : 0; step <= warmup; ++step) {
                 int memory = index ? int(s.scales.size() / n) : (step ? 0 : -1);

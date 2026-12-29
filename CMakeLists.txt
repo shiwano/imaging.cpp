@@ -147,6 +147,7 @@ if(IMAGING_BUILD_TESTS)
     target_link_libraries(test-trace PRIVATE ggml Threads::Threads)
     if(IMAGING_BUILD_CLI AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME regression-plan COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_regression.py")
         add_test(NAME moge COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"
             $<TARGET_FILE:imaging-cli> cpu 6 $<TARGET_FILE:test-session>)
         add_test(NAME moge-3 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_moge.py"

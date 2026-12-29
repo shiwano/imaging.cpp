@@ -242,8 +242,6 @@ void DepthGraph::read_video(imaging_result &r) const {
         size_t offset = r.depth.size();
         r.depth.resize(offset + pixels);
         r.points.resize(3 * (offset + pixels));
-        for (auto prefix : {"depth_", "points_", "intrinsics_", "extrinsics_"})
-            r.frame_names.push_back(prefix + std::to_string(r.cameras.size()));
         if (view.repeated) {
             std::copy_n(r.depth.data() + offset - pixels, pixels, r.depth.data() + offset);
             std::copy_n(r.points.data() + 3 * (offset - pixels), 3 * pixels, r.points.data() + 3 * offset);
@@ -286,9 +284,7 @@ void reconstruct(imaging_session &session, const imaging_request &request, imagi
     std::vector<imaging_image> frames;
     for (const auto &chunk : request.chunks) {
         for (int i = 0; i < chunk.count; ++i) {
-            size_t offset = i * chunk.frame_stride;
-            frames.push_back(
-                {chunk.data + offset, chunk.size - offset, chunk.row_stride, chunk.width, chunk.height, IMAGING_RGB8});
+            frames.push_back(rgb_frame(chunk, i));
         }
     }
     size_t pixels = size_t(result.width) * result.height;
@@ -296,7 +292,6 @@ void reconstruct(imaging_session &session, const imaging_request &request, imagi
     result.depth.reserve(frames.size() * pixels);
     result.points.reserve(frames.size() * pixels * 3);
     result.cameras.reserve(frames.size());
-    result.frame_names.reserve(frames.size() * 4);
     size_t step = request.window - 1;
     size_t windows = std::max<size_t>(1, (frames.size() - 1 + step - 1) / step);
     const Weights &weights =
@@ -327,6 +322,10 @@ void reconstruct(imaging_session &session, const imaging_request &request, imagi
         }
         session.compute(request, frames[start], result, i, windows);
     }
+    result.frame_names.reserve(result.cameras.size() * imaging_result::outputs_per_view);
+    for (size_t i = 0; i < result.cameras.size(); ++i)
+        for (auto &output : result.reconstruction_outputs(i))
+            result.frame_names.push_back(output.prefix + std::to_string(i));
 }
 
 std::unique_ptr<Graph> build(const Weights &model, int width, int height, int cols, int rows, bool base) {

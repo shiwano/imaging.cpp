@@ -111,9 +111,7 @@ void run(imaging_session &session, const imaging_request &request, imaging_resul
     result.image.resize(bytes * result.frame_count);
     std::vector<imaging_image> frames;
     for (auto &chunk : request.chunks)
-        for (int i = 0; i < chunk.count; ++i)
-            frames.push_back({chunk.data + i * chunk.frame_stride, chunk.size - i * chunk.frame_stride,
-                              chunk.row_stride, w, h, IMAGING_RGB8});
+        for (int i = 0; i < chunk.count; ++i) frames.push_back(rgb_frame(chunk, i));
 
     // Keep both stride-2 grids aligned and cover both denoising stages' receptive fields.
     constexpr int core = 384, margin = 80;

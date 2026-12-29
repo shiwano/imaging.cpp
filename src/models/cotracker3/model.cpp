@@ -287,12 +287,7 @@ void run(imaging_session &s, const imaging_request &request, imaging_result &res
     int step = 0;
     for (auto &chunk : request.chunks) {
         for (int i = 0; i < chunk.count; ++i) {
-            imaging_image frame{chunk.data + i * chunk.frame_stride,
-                                chunk.size - i * chunk.frame_stride,
-                                chunk.row_stride,
-                                chunk.width,
-                                chunk.height,
-                                IMAGING_RGB8};
+            auto frame = rgb_frame(chunk, i);
             s.compute(request, frame, scratch, step++, frames + iterations);
         }
     }

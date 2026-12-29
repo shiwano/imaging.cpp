@@ -167,6 +167,11 @@ struct imaging_options {
 
 struct Cancelled {};
 
+inline imaging_image rgb_frame(const imaging_frames &chunk, int index) {
+    size_t offset = index * chunk.frame_stride;
+    return {chunk.data + offset, chunk.size - offset, chunk.row_stride, chunk.width, chunk.height, IMAGING_RGB8};
+}
+
 struct imaging_request {
     std::atomic<bool> cancelled{false};
     imaging_progress_callback progress = nullptr;
@@ -238,6 +243,19 @@ struct imaging_result {
         std::array<float, 12> extrinsics;
     };
     std::vector<Camera> cameras;
+    struct Output {
+        const char *prefix;
+        imaging_output_info info;
+        const float *data;
+    };
+    static constexpr size_t outputs_per_view = 4;
+    std::array<Output, outputs_per_view> reconstruction_outputs(size_t frame) const {
+        size_t offset = frame * width * height;
+        return {{{"depth_", {IMAGING_F32_MAP, width, height, 1}, depth.data() + offset},
+                 {"points_", {IMAGING_F32_MAP, width, height, 3}, points.data() + 3 * offset},
+                 {"intrinsics_", {IMAGING_F32_MATRIX, 3, 3, 1}, cameras[frame].k.data()},
+                 {"extrinsics_", {IMAGING_F32_MATRIX, 4, 3, 1}, cameras[frame].extrinsics.data()}}};
+    }
     Family family = Family::MoGe;
     imaging_depth_kind depth_kind = IMAGING_DEPTH_RELATIVE_Z;
 };
