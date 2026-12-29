@@ -76,6 +76,30 @@ Timing runs used only the initial point, 10 threads, CPU fallback off, fresh ses
 
 Peak process RSS was 611 / 531 MiB on CPU and 878 / 871 MiB on CUDA. Device-wide CUDA usage peaked at 2153 / 3137 MiB. In a separate 1,000-frame CUDA F16 run (five loops without reset), peak workspace was 661.92 MiB and sampled RSS high-water marks stayed at 898.34 MiB from frame 100 through 997. All five configurations passed reset, session recreation and model reload checks in both precisions. Metal was untested.
 
+## video.denoise
+
+[FastDVDnet](models/fastdvdnet.md), five copies of `02_Office.jpg` resized to 161 × 113, five-frame window, sigma 30. Linux, 10 threads, CPU fallback off. F32 / F16. First frame includes graph preparation through the first restored frame. The median covers three full shots after one warm-up. Both exclude decoding and PNG output. Peak RSS covers the CLI process. VRAM is device-wide.
+
+| Device            | First frame ms |     Median ms |        Frames/s | Weights MiB | Workspace MiB | Peak RSS MiB | Peak VRAM MiB |
+| ----------------- | -------------: | ------------: | --------------: | ----------: | ------------: | -----------: | ------------: |
+| Ryzen AI MAX+ 395 |     794 / 1190 |   3815 / 6124 |     1.31 / 0.82 | 9.47 / 4.75 | 71.99 / 58.71 |     91 / 132 |             — |
+| RTX 5090          |    4018 / 1652 | 30.66 / 35.90 | 163.10 / 139.26 | 9.45 / 4.73 | 71.99 / 71.99 |    564 / 423 |   1152 / 1136 |
+
+F32 is recommended for its lower median latency on both devices. F16 reduces the file from 9.45 to 4.73 MiB and saves 13.28 MiB of CPU workspace. ROCm, Vulkan and Metal are untested.
+
+On the seven-frame clip below, RGB8 MAE against PyTorch was 0.00001 / 0.02452 on CPU and 0.02409 / 0.04646 on CUDA. Maximum absolute error was 1 for 1, 2, 4 and 7 frames. Both precisions passed CPU and CUDA session checks.
+
+### Synthetic noise comparison
+
+CUDA F32, seven 161 × 113 crops of `02_Office.jpg` moving right one pixel per frame. Each channel receives independent Gaussian noise (sigma 25, NumPy seed 42), rounded and clipped to RGB8. FastDVDnet receives the known sigma. NAFNet SIDD runs per frame. PSNR uses pooled RGB error, SSIM is averaged over frames. Detail error is the MAE of horizontal and vertical first differences against the clean sequence. Flicker is the mean absolute frame-to-frame change in restoration error over corresponding pixels. Both errors use RGB8 units.
+
+| Method              | PSNR dB ↑ | SSIM ↑ | Detail error ↓ | Flicker ↓ |
+| ------------------- | --------: | -----: | -------------: | --------: |
+| Noisy input         |     20.58 | 0.6229 |          26.70 |     26.60 |
+| NAFNet SIDD width32 |     23.73 | 0.8021 |          11.33 |      9.78 |
+| NAFNet SIDD width64 |     20.48 | 0.7034 |          11.07 |      7.75 |
+| FastDVDnet          |     29.14 | 0.9265 |           6.57 |      4.71 |
+
 ## video.inpaint
 
 [FGT + LAFC](models/fgt.md) with RAFT Small, five copies of SAM 3 `truck.jpg` resized to 161 × 113, mask at (65, 40) through (96, 72), working size 168 × 120. Linux, 10 threads, CPU fallback off. First call and median of three subsequent runs exclude decoding, mask loading and PNG output. Memory includes both models. Workspace excludes host frame buffers and flow fields.

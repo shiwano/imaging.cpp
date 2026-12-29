@@ -264,6 +264,49 @@ int main(int argc, char **argv) {
         imaging_result_free(b);
         return 0;
     }
+    if (imaging_model_supports(model, "video.denoise")) {
+        constexpr int row = 61, stride = row * 13 + 7;
+        std::vector<uint8_t> pixels(2 * stride);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        imaging_frames frames{pixels.data(), pixels.size(), row, stride, 19, 13, 2, IMAGING_FRAMES_RGB8};
+        imaging_request *req = nullptr;
+        CHECK(imaging_request_create_for_frames("video.denoise", &frames, 1, &req) == IMAGING_OK);
+        CHECK(verify(req, true) == 0);
+        imaging_result *reference = nullptr;
+        CHECK(imaging_session_run(session, req, &reference) == IMAGING_OK);
+        imaging_request_free(req);
+        imaging_frames saved{};
+        CHECK(imaging_result_get_frames(reference, "frames", &saved) == IMAGING_OK);
+        CHECK(saved.count == 2 && saved.size == 2 * 19 * 13 * 3);
+        std::vector<uint8_t> copy(saved.data, saved.data + saved.size);
+        frames.count = 1;
+        imaging_frames chunks[] = {frames, frames};
+        chunks[1].data += stride;
+        chunks[1].size = stride;
+        CHECK(imaging_request_create_for_frames("video.denoise", chunks, 2, &req) == IMAGING_OK);
+        for (int i = 0; i < 3; ++i) {
+            if (i == 1) CHECK(imaging_request_set_int(req, "noise_sigma", 5) == IMAGING_OK);
+            if (i == 2) {
+                CHECK(imaging_request_set_int(req, "noise_sigma", 30) == IMAGING_OK);
+                std::fill(pixels.begin(), pixels.end(), 0);
+            }
+            imaging_result *other = nullptr;
+            CHECK(imaging_session_run(session, req, &other) == IMAGING_OK);
+            imaging_frames out{};
+            CHECK(imaging_result_get_frames(other, "frames", &out) == IMAGING_OK && out.size == saved.size);
+            if (i == 0)
+                CHECK(compare(reference, other) == 0);
+            else
+                CHECK(std::memcmp(out.data, saved.data, saved.size));
+            imaging_result_free(other);
+        }
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(imaging_result_count(reference) == 1 && std::equal(copy.begin(), copy.end(), saved.data));
+        imaging_result_free(reference);
+        return 0;
+    }
     if (imaging_model_supports(model, "video.flow")) {
         constexpr int stride = 300 * 57 + 11;
         std::vector<uint8_t> pixels(2 * stride);

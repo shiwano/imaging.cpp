@@ -152,6 +152,17 @@ python tests/compare_sam2_video.py --backend cuda --f16
 python tests/benchmark.py tests/upstream/sam2/notebooks/videos/bedroom.mp4 --backend cuda --model sam2.1-hiera-tiny-video --runs 200
 ```
 
+### FastDVDnet
+
+Check out [FastDVDnet](https://github.com/m-tassano/fastdvdnet/tree/c8fdf6182a0340e89dd18f5df25b47337cbede6f) under `tests/upstream/fastdvdnet/`. Place `model_clipped_noise.pth` in `../ggen/models/github.com/m-tassano/fastdvdnet/` and [convert](models/fastdvdnet.md#convert-weights) both precisions under `../ggen/models/huggingface.co/shiwano/fastdvdnet-gguf/`. Use PyTorch, Pillow, NumPy, ffmpeg and ffprobe.
+
+```sh
+python tests/compare_fastdvdnet.py tests/upstream/moge/example_images/02_Office.jpg --backend cpu
+python tests/compare_fastdvdnet.py tests/upstream/moge/example_images/02_Office.jpg --backend cuda --f16
+```
+
+The comparison uses 1, 2, 4 and 7 lossless FFV1 frames and an 805 × 17 tile test. Add `--quality` with scikit-image and both F32 NAFNet SIDD models under `../ggen/models/huggingface.co/shiwano/nafnet-gguf/` for [denoising metrics](backends.md#videodenoise).
+
 ### Video inpainting
 
 Use [the converter](models/fgt.md#convert-weights) with the checkpoints and both configuration YAML files under `../ggen/models/huggingface.co/hitachinsk/FGT/`. Store `fgt-lafc-{f32,f16}.gguf` under `../ggen/models/huggingface.co/shiwano/fgt-gguf/`. Check out [FGT at b6b01e3](https://github.com/hitachinsk/FGT/tree/b6b01e3fc82931e050cf4d7062f3879f70677bad) under `tests/upstream/FGT/`. Install PyTorch, PyYAML, NumPy, Pillow and FFmpeg.

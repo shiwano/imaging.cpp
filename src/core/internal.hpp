@@ -39,6 +39,7 @@ enum class Family {
     TransNetV2,
     RIFE,
     RAFT,
+    FastDVDnet,
     FGT,
     VideoDepthAnything
 };
@@ -68,7 +69,8 @@ enum class Task {
     Reconstruct,
     Caption,
     VideoCaption,
-    Pose
+    Pose,
+    VideoDenoise
 };
 
 inline Task task_for(Family family) {
@@ -78,6 +80,7 @@ inline Task task_for(Family family) {
     if (family == Family::CoTracker3) return Task::TrackPoints;
     if (family == Family::VideoPrism) return Task::VideoEmbed;
     if (family == Family::VideoDepthAnything) return Task::VideoEstimate;
+    if (family == Family::FastDVDnet) return Task::VideoDenoise;
     if (family == Family::FGT) return Task::VideoInpaint;
     if (family == Family::RAFT) return Task::Flow;
     if (family == Family::RIFE) return Task::Interpolate;
@@ -186,6 +189,7 @@ struct imaging_request {
     float score_threshold = 0.5f;
     bool indexed_masks = false;
     int grounding_batch = 1, memory_history = 7, pointer_history = 16;
+    int noise_sigma = 30;
     int window = 4;
     int tokens = 0;
     int refine_steps = -1;
@@ -307,6 +311,10 @@ namespace dinov2 {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);
 }
 namespace video_inpaint {
+void run(imaging_session &, const imaging_request &, imaging_result &);
+}
+namespace fastdvdnet {
+std::unique_ptr<Graph> build(const Weights &, int width, int height, bool cuda);
 void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 namespace fgt {

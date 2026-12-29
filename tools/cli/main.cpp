@@ -763,6 +763,7 @@ int main(int argc, char **argv) try {
     vector<array<int, 4>> image_boxes;
     int pose_parts = 7;
     bool reconstruct = false;
+    int noise_sigma = 0;
     int window = 0;
     int batch = 0, history = 0;
     bool has_box = false, track = false;
@@ -775,7 +776,8 @@ int main(int argc, char **argv) try {
         string key = argument(i);
         if (key == "-h" || key == "--help") {
             cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | "
-                    "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX | --reconstruct [--window N]] | -i image [--next FILE] "
+                    "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX | --noise-sigma N | --reconstruct [--window N]] | -i "
+                    "image [--next FILE] "
                     "[--text TEXT] | --text TEXT) "
                     "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
                     "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
@@ -858,6 +860,8 @@ int main(int argc, char **argv) try {
             refine_steps = value == "0" ? 0 : number(value);
         else if (key == "--tokens")
             tokens = number(value);
+        else if (key == "--noise-sigma")
+            noise_sigma = number(value);
         else if (key == "--window")
             window = number(value);
         else if (key == "--input-size")
@@ -904,6 +908,9 @@ int main(int argc, char **argv) try {
         throw invalid_argument("multiple boxes and pose drawing options require image.pose");
     imaging_request *req = nullptr;
     Image img{}, next{};
+    bool denoise = imaging_model_supports(m, "video.denoise");
+    if (denoise && input.empty()) throw invalid_argument("video.denoise requires -i VIDEO");
+    if (noise_sigma && !denoise) throw invalid_argument("--noise-sigma requires FastDVDnet");
     if (window && !reconstruct) throw invalid_argument("--window requires --reconstruct");
     if (reconstruct && (!imaging_model_supports(m, "video.reconstruct") || input.empty() || track))
         throw invalid_argument("--reconstruct requires DA3 Small video and -i VIDEO");
@@ -948,7 +955,10 @@ int main(int argc, char **argv) try {
             interpolate_video(session, input, output, cuts);
         return 0;
     }
-    if (reconstruct) {
+    if (denoise) {
+        auto frames = decode_frames(input, img);
+        check(imaging_request_create_for_frames("video.denoise", &frames, 1, &req));
+    } else if (reconstruct) {
         auto frames = decode_frames(input, img);
         check(imaging_request_create_for_frames("video.reconstruct", &frames, 1, &req));
     } else if (inpaint) {
@@ -1004,6 +1014,7 @@ int main(int argc, char **argv) try {
         check(imaging_request_create_for_task(task, &rgb, &req));
     }
     unique_ptr<imaging_request, decltype(&imaging_request_free)> request(req, imaging_request_free);
+    if (noise_sigma) check(imaging_request_set_int(req, "noise_sigma", noise_sigma));
     if (window) check(imaging_request_set_int(req, "window", window));
     if (!input.empty() && text) check(imaging_request_set_text(req, text->data(), text->size()));
     if (imaging_model_supports(m, "image.segment") && !text && !has_box && points.empty())
@@ -1020,13 +1031,17 @@ int main(int argc, char **argv) try {
         throw invalid_argument(imaging_last_error());
     vector<uint8_t> mask;
     unique_ptr<imaging_model, decltype(&imaging_model_free)> flow_weights(nullptr, imaging_model_free);
-    if (inpaint) {
+    if (inpaint || denoise) {
         size_t size = size_t(img.w) * img.h;
         int count = int(img.data.size() / (3 * size));
         for (int i = 0; i < count; ++i) {
             auto path = fs::path(output) / ("frame-" + to_string(i) + ".png");
             if (fs::exists(path)) throw runtime_error("output exists: " + path.string());
         }
+    }
+    if (inpaint) {
+        size_t size = size_t(img.w) * img.h;
+        int count = int(img.data.size() / (3 * size));
         mask.resize(size * count);
         int found = 0;
         string suffix = track_id ? "-" + to_string(*track_id) + ".png" : ".png";
@@ -1082,10 +1097,27 @@ int main(int argc, char **argv) try {
     unique_ptr<imaging_session, decltype(&imaging_session_free)> session(s, imaging_session_free);
     if (inpaint) check(imaging_session_set_flow_model(s, flow_weights.get()));
     vector<double> times;
+    struct FrameTiming {
+        chrono::steady_clock::time_point start;
+        float fraction;
+        double ms = 0;
+    } timing{};
+    if (denoise && benchmark) {
+        timing.fraction = 1.f / (img.data.size() / (size_t(img.w) * img.h * 3));
+        check(imaging_request_set_progress_callback(
+            req,
+            [](float fraction, void *data) {
+                auto &t = *static_cast<FrameTiming *>(data);
+                if (fraction >= t.fraction && !t.ms)
+                    t.ms = chrono::duration<double, milli>(chrono::steady_clock::now() - t.start).count();
+            },
+            &timing));
+    }
     double first_ms = 0;
     for (int i = 0;; ++i) {
         imaging_result *r = nullptr;
         auto start = chrono::steady_clock::now();
+        timing.start = start;
         check(imaging_session_run(s, req, &r));
         auto end = chrono::steady_clock::now();
         unique_ptr<imaging_result, decltype(&imaging_result_free)> result(r, imaging_result_free);
@@ -1095,7 +1127,7 @@ int main(int argc, char **argv) try {
         else
             times.push_back(ms);
         if (i == benchmark) {
-            if (inpaint) {
+            if (inpaint || denoise) {
                 imaging_frames frames{};
                 check(imaging_result_get_frames(r, "frames", &frames));
                 fs::create_directories(output);
@@ -1111,8 +1143,9 @@ int main(int argc, char **argv) try {
     if (benchmark) {
         sort(times.begin(), times.end());
         double median = (times[(benchmark - 1) / 2] + times[benchmark / 2]) / 2;
+        if (denoise) cout << "first_frame_ms=" << timing.ms << " ";
         if (flow) cout << "first_ms=" << first_ms << " pairs_per_second=" << 1000 / median << " ";
-        if (reconstruct || inpaint || arch == "git-base-vatex" || arch == "videomae-base-kinetics" ||
+        if (denoise || reconstruct || inpaint || arch == "git-base-vatex" || arch == "videomae-base-kinetics" ||
             arch == "cotracker3-offline" || arch == "video-depth-anything-small" ||
             arch == "metric-video-depth-anything-small" || (!input.empty() && arch == "videoprism-lvt-base")) {
             size_t count = img.data.size() / (size_t(img.w) * img.h * 3);

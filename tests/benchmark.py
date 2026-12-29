@@ -43,6 +43,7 @@ cases = {
     "siglip2-base-patch16-256": hf / "google/siglip2-base-patch16-256",
     "vitmatte-small-composition-1k": hf / "shiwano/vitmatte-gguf",
     "ben2-base": hf / "PramaLLC/BEN2",
+    "fastdvdnet": hf / "shiwano/fastdvdnet-gguf",
     "nafnet-sidd-width32": hf / "shiwano/nafnet-gguf",
     "nafnet-sidd-width64": hf / "shiwano/nafnet-gguf",
     "nafnet-gopro-width32": hf / "shiwano/nafnet-gguf",
@@ -154,6 +155,7 @@ def main():
                     "depth-anything-3-small-video",
                     "video-depth-anything-small",
                     "metric-video-depth-anything-small",
+                    "fastdvdnet",
                     "fgt-lafc",
                     "cotracker3-offline",
                 ):
@@ -193,7 +195,7 @@ def main():
                             mask.save(Path(directory, f"mask-{i}.png"))
                         raft = cases["raft-small"] / f"raft-small-{precision}.gguf"
                         command += ["--flow-model", raft, "--mask", directory]
-                    else:
+                    elif name != "fastdvdnet":
                         command += ["--input-size", "98"]
                 if name in ("raft-small", "rife"):
                     command += ["--next", args.image]

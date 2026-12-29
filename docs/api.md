@@ -62,6 +62,8 @@ For [SAM 3.1 video](models/sam3.md#video-tracking), call `imaging_request_create
 
 By default, each track has a binary mask (0 or 255). With `imaging_request_set_int(request, "indexed_masks", 1)`, all records in a frame share one GRAY8 mask. Pixel value 0 is background. Values 1–32 select the corresponding record within that frame, starting at 1 in ascending `track_id` order. Use the record's `track_id` across frames. Set `indexed_masks` to 0 to restore binary masks.
 
+For [FastDVDnet](models/fastdvdnet.md), pass one shot as `IMAGING_FRAMES_RGB8` to `imaging_request_create_for_frames("video.denoise", chunks, count, &request)`. Chunks form a continuous sequence. Set `imaging_request_set_int(request, "noise_sigma", 25)` to override the default 30 (5–55 in RGB8 units). Read `imaging_result_get_frames(result, "frames", &frames)` for the result-owned, tightly packed RGB8 sequence at the input dimensions and frame count.
+
 For `video.inpaint`, create a session with [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md). Call `imaging_session_set_flow_model(session, raft)` with a loaded RAFT Small model. Both model handles must outlive the session. The flow session inherits the backend, device, thread count and fallback settings.
 
 Pass one shot to `imaging_request_create_for_frames("video.inpaint", chunks, count, &request)` as `IMAGING_FRAMES_RGB8`. Supply `IMAGING_FRAMES_GRAY8` chunks with `imaging_request_set_masks(request, masks, mask_chunk_count)`. Nonzero pixels mark holes. Dimensions and total frame counts must match. Chunk boundaries and strides can differ. Keep both sets of buffers unchanged through the run. Read `imaging_result_get_frames(result, "frames", &frames)` for a result-owned, tightly packed RGB8 sequence of the same length and dimensions.
@@ -104,6 +106,7 @@ Use `imaging_model_architecture` to identify the GGUF and `imaging_model_support
 | `image.inpaint`      | [LaMa](models/lama.md)                                                                 | `image`                                               |
 | `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                            | `mask`                                                |
 | `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                         | `tracks`                                              |
+| `video.denoise`      | [FastDVDnet](models/fastdvdnet.md)                                                     | `frames`                                              |
 | `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small | `frames`                                              |
 | `video.flow`         | [RAFT Small](models/raft.md)                                                           | `flow_x`, `flow_y`                                    |
 | `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                            | `image`                                               |

@@ -58,7 +58,7 @@ constexpr const char *task_names[] = {"image.estimate",    "image.upscale",  "im
                                       "video.interpolate", "video.segment",  "video.estimate",     "video.flow",
                                       "video.inpaint",     "video.embed",    "video.track_points", "video.classify",
                                       "image.detect_face", "image.colorize", "video.reconstruct",  "image.caption",
-                                      "video.caption",     "image.pose"};
+                                      "video.caption",     "image.pose",     "video.denoise"};
 
 int imaging_model_supports(const imaging_model *m, const char *task) {
     if (!m || !task) return 0;
@@ -124,6 +124,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 m.family = Family::SAM;
                 sam::build(m, 64, 64, 2, arch != "sam-vit-base");
                 if (m.sam_video) sam::build(m, 64, 64, 2, true, 2);
+            } else if (arch == "fastdvdnet") {
+                m.family = Family::FastDVDnet;
+                fastdvdnet::build(m, 8, 8, false);
             } else if (arch == "fgt-lafc") {
                 m.family = Family::FGT;
                 fgt::build(m, 24, 24, 0);
@@ -407,7 +410,9 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
         bool points = task && !std::strcmp(task, "video.track_points");
         bool classify = task && !std::strcmp(task, "video.classify");
         bool caption = task && !std::strcmp(task, "video.caption");
-        bool native = caption || reconstruct || classify || points || embed || pair || segment || depth || inpaint;
+        bool denoise = task && !std::strcmp(task, "video.denoise");
+        bool native =
+            denoise || caption || reconstruct || classify || points || embed || pair || segment || depth || inpaint;
         if (!task || (!native && std::strcmp(task, "video.detect_shots")) || !chunks || !count || count > INT_MAX)
             throw std::invalid_argument("expected video task and RGB8 frames");
         int width = native ? chunks->width : 48, height = native ? chunks->height : 27;
@@ -430,17 +435,18 @@ imaging_status imaging_request_create_for_frames(const char *task, const imaging
             total += f.count;
         }
         if (pair && total != 2) throw std::invalid_argument(std::string(task) + " requires two frames");
-        request.task = reconstruct ? Task::Reconstruct
-                       : caption   ? Task::VideoCaption
-                       : classify  ? Task::VideoClassify
-                       : points    ? Task::TrackPoints
-                       : embed     ? Task::VideoEmbed
-                       : inpaint   ? Task::VideoInpaint
-                       : flow      ? Task::Flow
-                       : depth     ? Task::VideoEstimate
-                       : segment   ? Task::VideoSegment
-                       : pair      ? Task::Interpolate
-                                   : Task::DetectShots;
+        request.task = denoise       ? Task::VideoDenoise
+                       : reconstruct ? Task::Reconstruct
+                       : caption     ? Task::VideoCaption
+                       : classify    ? Task::VideoClassify
+                       : points      ? Task::TrackPoints
+                       : embed       ? Task::VideoEmbed
+                       : inpaint     ? Task::VideoInpaint
+                       : flow        ? Task::Flow
+                       : depth       ? Task::VideoEstimate
+                       : segment     ? Task::VideoSegment
+                       : pair        ? Task::Interpolate
+                                     : Task::DetectShots;
         if (native) request.image = {chunks->data, chunks->size, chunks->row_stride, width, height, IMAGING_RGB8};
         request.chunks.assign(chunks, chunks + count);
     });
@@ -462,8 +468,8 @@ imaging_status imaging_request_create_for_task(const char *task, const imaging_i
         if (!task || index == std::size(task_names) || Task(index) == Task::TextEmbed || Task(index) == Task::Flow ||
             Task(index) == Task::VideoCaption || Task(index) == Task::VideoClassify ||
             Task(index) == Task::TrackPoints || Task(index) == Task::VideoEmbed || Task(index) == Task::VideoInpaint ||
-            Task(index) == Task::VideoEstimate || Task(index) == Task::Reconstruct ||
-            Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
+            Task(index) == Task::VideoDenoise || Task(index) == Task::VideoEstimate ||
+            Task(index) == Task::Reconstruct || Task(index) == Task::DetectShots || Task(index) == Task::Interpolate)
             throw std::invalid_argument("unknown task");
         request.task = Task(index);
         if (!image || !image->data || image->width < 1 || image->height < 1 || image->width > 16384 ||
@@ -507,6 +513,11 @@ imaging_status imaging_request_set_score_threshold(imaging_request *r, float thr
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && request->task == Task::VideoDenoise && key && !std::strcmp(key, "noise_sigma")) {
+        if (value < 5 || value > 55) return fail(IMAGING_ERR_INVALID_ARGUMENT, "noise_sigma must be 5 to 55");
+        request->noise_sigma = value;
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::Pose && key && !std::strcmp(key, "pose_parts") && value >= 0 && value <= 7) {
         request->pose_parts = value;
         return IMAGING_OK;
