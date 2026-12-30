@@ -754,6 +754,7 @@ struct Command {
     int pose_parts = 7;
     bool reconstruct = false;
     int noise_sigma = 0;
+    int iterations = 0;
     int window = 0;
     int batch = 0, history = 0;
     bool has_box = false, track = false;
@@ -779,7 +780,7 @@ template <class Char> bool Command::parse(int argc, Char **argv) {
         if (key == "-h" || key == "--help") {
             cout << "imaging-cli -m model.gguf (-i video [--track [--text TEXT [--grounding-batch N] [--history N] | "
                     "--rebox INDEX,X0,Y0,X1,Y1] | --cut INDEX | --noise-sigma N | --reconstruct [--window N]] | -i "
-                    "image [--next FILE] "
+                    "image [--next FILE] [--iterations 4|12] "
                     "[--text TEXT] | --text TEXT) "
                     "-o directory [--backend cpu|cuda|rocm|vulkan|metal] [--cpu-fallback] [--device N] [--threads N] "
                     "[--tokens N | --input-size N] [--refine-steps N] [--refine-foreground] [--point X,Y] "
@@ -862,6 +863,8 @@ template <class Char> bool Command::parse(int argc, Char **argv) {
             refine_steps = value == "0" ? 0 : number(value);
         else if (key == "--tokens")
             tokens = number(value);
+        else if (key == "--iterations")
+            iterations = number(value);
         else if (key == "--noise-sigma")
             noise_sigma = number(value);
         else if (key == "--window")
@@ -909,7 +912,7 @@ string Command::select_task(const imaging_model *m) const {
     bool inpaint = !flow_path.empty();
     if (inpaint && (!imaging_model_supports(m, "video.inpaint") || input.empty() || mask_path.empty() || track ||
                     !fs::is_directory(mask_path) || crop_padding >= 0))
-        throw invalid_argument("video.inpaint requires LaMa or FGT, -i VIDEO, --flow-model RAFT and --mask DIR");
+        throw invalid_argument("video.inpaint requires LaMa or FGT, -i VIDEO, --flow-model FILE and --mask DIR");
     if (!inpaint && (track_id || string(imaging_model_architecture(m)) == "fgt-lafc"))
         throw invalid_argument("video.inpaint requires --flow-model");
     bool interpolate = imaging_model_supports(m, "video.interpolate");
@@ -995,6 +998,7 @@ imaging_request *Command::create_request(const string &task, Image &img, Image &
 
 void Command::configure(const string &task, imaging_request *req, const Image &img, vector<uint8_t> &mask,
                         Model &flow_weights) const {
+    if (iterations) check(imaging_request_set_int(req, "iterations", iterations));
     if (noise_sigma) check(imaging_request_set_int(req, "noise_sigma", noise_sigma));
     if (window) check(imaging_request_set_int(req, "window", window));
     if (!input.empty() && text) check(imaging_request_set_text(req, text->data(), text->size()));

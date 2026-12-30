@@ -210,6 +210,11 @@ int main(int argc, char **argv) {
         CHECK(compare(a, b) == 0);
         imaging_result_free(b);
         std::fill(holes.begin(), holes.end(), 0);
+        CHECK(imaging_request_set_int(req, "iterations", 4) == IMAGING_OK);
+        if (!std::strcmp(imaging_model_architecture(flow), "raft-small")) {
+            CHECK(imaging_session_run(session, req, &b) == IMAGING_ERR_INVALID_ARGUMENT && !b);
+            CHECK(imaging_request_set_int(req, "iterations", 12) == IMAGING_OK);
+        }
         CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
         imaging_request_free(req);
         if (!std::strcmp(imaging_model_architecture(model), "fgt-lafc")) {
@@ -374,6 +379,23 @@ int main(int argc, char **argv) {
             CHECK(x.width == 99 && x.height == 57 && x.channels == 1);
         }
         std::vector<float> saved(x.data, x.data + 99 * 57);
+        CHECK(imaging_request_create_for_frames("video.flow", &frames, 1, &req) == IMAGING_OK);
+        imaging_result *updated = nullptr;
+        CHECK(imaging_request_set_int(req, "iterations", 4) == IMAGING_OK);
+        if (!std::strcmp(imaging_model_architecture(model), "raft-small")) {
+            CHECK(imaging_session_run(session, req, &updated) == IMAGING_ERR_INVALID_ARGUMENT && !updated);
+        } else {
+            CHECK(imaging_session_run(session, req, &updated) == IMAGING_OK);
+            CHECK(compare(reference, updated) == 0);
+            imaging_result_free(updated);
+            CHECK(imaging_request_set_int(req, "iterations", 12) == IMAGING_OK);
+            CHECK(imaging_session_run(session, req, &updated) == IMAGING_OK);
+            imaging_map changed{};
+            CHECK(imaging_result_get_map(updated, "flow_y", &changed) == IMAGING_OK);
+            CHECK(std::memcmp(saved.data(), changed.data, saved.size() * sizeof(float)));
+            imaging_result_free(updated);
+        }
+        imaging_request_free(req);
         frames.count = 1;
         imaging_frames pair[] = {frames, frames};
         for (int i : {0, 1}) {

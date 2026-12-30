@@ -183,9 +183,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
                 m.family = Family::FGT;
                 fgt::build(m, 24, 24, 0);
                 fgt::build(m, 24, 24, 1);
-            } else if (arch == "raft-small") {
+            } else if (arch == "raft-small" || arch == "sea-raft-s" || arch == "sea-raft-m") {
                 m.family = Family::RAFT;
-                raft::build(m, 128, 128);
+                raft::build(m, 128, 128, arch);
             } else if (arch == "rife-4.26") {
                 m.family = Family::RIFE;
                 rife::build(m, 128, 128);
@@ -546,6 +546,12 @@ imaging_status imaging_request_set_score_threshold(imaging_request *r, float thr
 }
 
 imaging_status imaging_request_set_int(imaging_request *request, const char *key, int value) {
+    if (request && (request->task == Task::Flow || request->task == Task::VideoInpaint) && key &&
+        !std::strcmp(key, "iterations")) {
+        if (value != 4 && value != 12) return fail(IMAGING_ERR_INVALID_ARGUMENT, "iterations must be 4 or 12");
+        request->iterations = value;
+        return IMAGING_OK;
+    }
     if (request && request->task == Task::VideoDenoise && key && !std::strcmp(key, "noise_sigma")) {
         if (value < 5 || value > 55) return fail(IMAGING_ERR_INVALID_ARGUMENT, "noise_sigma must be 5 to 55");
         request->noise_sigma = value;
@@ -689,7 +695,7 @@ imaging_status imaging_request_set_box(imaging_request *r, int x0, int y0, int x
 
 imaging_status imaging_session_set_flow_model(imaging_session *s, const imaging_model *model) {
     if (!s || !imaging_model_supports(s->model, "video.inpaint") || !model || model->family != Family::RAFT)
-        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected video inpainting session and RAFT Small");
+        return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected video inpainting session and a flow model");
     imaging_session *flow = nullptr;
     auto status = imaging_session_create(model, &s->options, &flow);
     if (status == IMAGING_OK) s->flow_session.reset(flow);

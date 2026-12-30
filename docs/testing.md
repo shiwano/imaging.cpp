@@ -40,6 +40,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | [VideoPrism-LvT-B](models/videoprism.md) checkpoint and tokenizer | `huggingface.co/google/videoprism-lvt-base-f16r288/`                                     |
 | VideoPrism GGUF                                                   | `huggingface.co/shiwano/videoprism-gguf/videoprism-lvt-base-{f32,f16}.gguf`              |
 | [RAFT Small](models/raft.md) checkpoint                           | `huggingface.co/hr16/RAFT-v2/raft_small_C_T_V2-01064c6d.pth`                             |
+| [SEA-RAFT](models/sea_raft.md) checkpoints                        | `huggingface.co/MemorySlices/Tartan-C-T-TSKH-spring540x960-{S,M}/model.safetensors`      |
+| SEA-RAFT GGUF                                                     | `huggingface.co/shiwano/sea-raft-gguf/sea-raft-{s,m}-{f32,f16}.gguf`                     |
 | RAFT GGUF                                                         | `huggingface.co/shiwano/raft-gguf/raft-small-{f32,f16}.gguf`                             |
 | [RIFE 4.26](models/rife.md) checkpoint                            | `huggingface.co/hzwer/RIFE/RIFEv4.26_0921/`                                              |
 | RIFE GGUF                                                         | `huggingface.co/shiwano/rife-gguf/rife-{f32,f16}.gguf`                                   |
@@ -203,6 +205,18 @@ Use FFmpeg and the pinned MoGe and SAM 2 checkouts. The comparison checks the ce
 .venv/bin/python tests/compare_raft.py
 .venv/bin/python tests/compare_raft.py --backend cuda --f16
 .venv/bin/python tests/benchmark.py first.png --backend cuda --model raft-small
+```
+
+### SEA-RAFT
+
+Use the [RAFT](#raft) pairs with the pinned SEA-RAFT checkout, SciPy, huggingface_hub and safetensors. Compare the final full-resolution flow against PyTorch with `--sea s`, `--sea m` or `--sea l` (M with 12 updates).
+
+```sh
+.venv/bin/python tests/compare_raft.py --sea s
+.venv/bin/python tests/compare_raft.py --sea l --backend cuda --f16
+.venv/bin/python tests/benchmark.py first.png --backend cuda --model sea-raft-s --model sea-raft-m
+build/cuda/test-session models/sea-raft-m-f32.gguf cuda
+build/cuda/test-session models/fgt-lafc-f32.gguf cuda 0 models/sea-raft-s-f32.gguf
 ```
 
 ### RIFE

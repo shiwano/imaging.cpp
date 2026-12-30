@@ -34,13 +34,13 @@ Pixels where the mask is zero retain the original RGB values.
 
 ## Video inpainting
 
-Save the [RAFT Small](raft.md#quick-start) weights alongside `big-lama-f16.gguf`. Install ffmpeg and ffprobe on PATH. Pass a single shot and a directory of [per-frame masks](../cli.md#video-inpainting).
+Save [RAFT Small](raft.md#quick-start) or [SEA-RAFT](sea_raft.md) weights alongside `big-lama-f16.gguf`. Install ffmpeg and ffprobe on PATH. Pass a single shot and a directory of [per-frame masks](../cli.md#video-inpainting).
 
 ```sh
 build/cpu/imaging-cli -m models/big-lama-f16.gguf --flow-model models/raft-small-f32.gguf -i shot.mp4 --mask masks -o output/lama
 ```
 
-RAFT Small estimates bidirectional flow at the original resolution, subject to [RAFT input limits](raft.md#inference). Flow interpolation solves the discrete Laplace equation. For each masked pixel, the search looks up to five frames back, then up to five frames ahead. Each step must have less than one pixel of round-trip error. LaMa fills the remaining holes.
+RAFT Small or SEA-RAFT estimates bidirectional flow at the original resolution, subject to the flow model’s input limits. Flow interpolation solves the discrete Laplace equation. For each masked pixel, the search looks up to five frames back, then up to five frames ahead. Each step must have less than one pixel of round-trip error. LaMa fills the remaining holes.
 
 ## Convert weights
 

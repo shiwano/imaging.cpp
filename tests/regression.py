@@ -66,6 +66,10 @@ def main():
         Case("compare_video_depth_anything.py", standard),
         Case("compare_video_depth_anything.py", [*standard, "--metric"]),
         Case("compare_raft.py", standard[1:]),
+        *(
+            Case("compare_raft.py", [*standard[1:], "--sea", size])
+            for size in ("s", "m", "l")
+        ),
         Case("compare_rife.py", standard),
         Case("compare_sam2_video.py", [*standard[1:], "--frames", "3"]),
         Case("compare_transnetv2.py", standard),

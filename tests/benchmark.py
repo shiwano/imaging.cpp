@@ -24,6 +24,8 @@ cases = {
     "metric-video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "video-depth-anything-small": hf / "shiwano/video-depth-anything-gguf",
     "fgt-lafc": hf / "shiwano/fgt-gguf",
+    "sea-raft-s": hf / "shiwano/sea-raft-gguf",
+    "sea-raft-m": hf / "shiwano/sea-raft-gguf",
     "raft-small": hf / "shiwano/raft-gguf",
     "rife": hf / "shiwano/rife-gguf",
     "transnetv2": hf / "shiwano/transnetv2-gguf",
@@ -209,7 +211,7 @@ def main():
                         command += ["--flow-model", raft, "--mask", directory]
                     elif name != "fastdvdnet":
                         command += ["--input-size", "98"]
-                if name in ("raft-small", "rife"):
+                if name in ("raft-small", "sea-raft-s", "sea-raft-m", "rife"):
                     command += ["--next", args.image]
                 if name in ("sam3", "sam3.1"):
                     command += ["--text", "chair"]

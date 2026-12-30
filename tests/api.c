@@ -172,6 +172,9 @@ int main(void) {
     CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_OK);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_frames("video.flow", pair, 2, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "iterations", 4) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "iterations", 12) == IMAGING_OK);
+    CHECK(imaging_request_set_int(req, "iterations", 5) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
     pair[1].width--;
     CHECK(imaging_request_create_for_frames("video.interpolate", pair, 2, &req) == IMAGING_ERR_INVALID_ARGUMENT);

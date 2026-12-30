@@ -44,7 +44,7 @@ struct Video {
     Video(imaging_session &session, const imaging_request &q, imaging_result &r)
         : s(session), request(q), w(r.width), h(r.height), length(0), use_fgt(s.model->family == Family::FGT) {
         if (!s.flow_session || q.masks.empty())
-            throw std::invalid_argument("video.inpaint requires RAFT Small and masks");
+            throw std::invalid_argument("video.inpaint requires a flow model and masks");
         for (auto &chunk : q.chunks) length += chunk.count;
         size_t size = size_t(w) * h * 3;
         if (size > r.image.max_size() / length) throw std::invalid_argument("video too large");
@@ -160,7 +160,7 @@ struct Video {
         int a = use_fgt ? 2 * w : w, b = use_fgt ? 2 * h : h;
         auto &raft = *s.flow_session;
         if (length == 1) return;
-        raft.prepare(a, b, 0, 0);
+        raft.prepare(a, b, request.iterations, 0);
         for (int d = 0; d < 2; ++d) {
             int start = d ? 0 : 1;
             std::vector<Field> raw(length - 1);

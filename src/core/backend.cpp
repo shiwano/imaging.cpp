@@ -70,7 +70,7 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
         next = fgt::build(weights, width, height, cols);
         break;
     case Family::RAFT:
-        next = raft::build(weights, width, height);
+        next = raft::build(weights, width, height, model->architecture, cols);
         break;
     case Family::RIFE:
         next = rife::build(weights, width, height);
@@ -216,6 +216,11 @@ void imaging_result::read_embedding(ggml_tensor *output) {
 void imaging_session::execute(const imaging_request &request, imaging_result &result) {
     if (!supports_task(model->family, request.task, model->sam_video, model->reconstruct))
         throw std::invalid_argument("task incompatible with model");
+    if (request.iterations == 4) {
+        auto flow = request.task == Task::Flow ? this : flow_session.get();
+        if (flow && flow->model->architecture == "raft-small")
+            throw std::invalid_argument("RAFT Small requires 12 iterations");
+    }
     if (request.task == Task::Caption || request.task == Task::VideoCaption)
         return git_caption::run(*this, request, result);
     if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
@@ -241,7 +246,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     }
     if (request.task == Task::Quality || request.task == Task::Colorize || request.task == Task::Interpolate ||
         request.task == Task::Flow || request.task == Task::Dejpeg) {
-        prepare(result.width, result.height, 0, 0);
+        prepare(result.width, result.height, request.iterations, 0);
         plan->configure(*model, request);
         return compute(request, request.image, result);
     }

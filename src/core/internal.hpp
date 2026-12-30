@@ -205,6 +205,7 @@ struct imaging_request {
     int grounding_batch = 1, memory_history = 7, pointer_history = 16;
     int noise_sigma = 30;
     int window = 4;
+    int iterations = 0;
     int tokens = 0;
     int refine_steps = -1;
     int input_size = 0;
@@ -353,7 +354,7 @@ namespace fgt {
 std::unique_ptr<Graph> build(const Weights &, int width, int height, int frames);
 }
 namespace raft {
-std::unique_ptr<Graph> build(const Weights &, int width, int height);
+std::unique_ptr<Graph> build(const Weights &, int width, int height, const std::string &arch, int iterations = 0);
 }
 namespace rife {
 std::unique_ptr<Graph> build(const Weights &, int width, int height);

@@ -6,6 +6,7 @@ from urllib.request import urlopen
 
 upstream = Path(__file__).resolve().parent / "upstream"
 repositories = {
+    "sea_raft": ("princeton-vl/SEA-RAFT", "9137517ba24e628442aec097d3afe71d03503b75"),
     "SwinIR": ("JingyunLiang/SwinIR", "6545850fbf8df298df73d81f3e8cba638787c8bd"),
     "IQA-PyTorch": (
         "chaofengc/IQA-PyTorch",

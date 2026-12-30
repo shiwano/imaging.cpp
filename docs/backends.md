@@ -140,6 +140,13 @@ CUDA F32, seven 161 × 113 crops of `02_Office.jpg` moving right one pixel per f
 
 On a 16-frame 432 × 240 pan with a slowly moving truck, CUDA mask-region RGB8 MAE against the PyTorch pipeline with RAFT Small was 0.93 / 0.98 for LaMa with propagation. Pixels outside the dilated mask matched the input exactly. Both models passed CPU and CUDA session checks. ROCm, Vulkan and Metal are untested for this task.
 
+On the first five frames of `01_dog.mp4` at 256 × 144, the mask covered a 24 × 32 rectangle at (60 + 28t, 54) for frame t starting at zero. Masked RGB8 MAE against the source on CUDA with F32 flow weights:
+
+| Pipeline       | RAFT Small | SEA-RAFT S | SEA-RAFT M | SEA-RAFT L |
+| -------------- | ---------: | ---------: | ---------: | ---------: |
+| LaMa F16       |       4.49 |       4.38 |       4.34 |       4.35 |
+| FGT + LAFC F32 |       4.78 |       5.09 |       5.14 |       5.15 |
+
 ## video.flow
 
 [RAFT Small](models/raft.md), two identical RGB8 frames resized from `02_Office.jpg`, 12 updates, 10 threads, CPU fallback off. One pair produces one flow field. First and median timings cover `imaging_session_run`, excluding file I/O. Medians use three runs after one warm-up. CUDA used a populated driver cache. Windows ran F32 then F16 in one C API probe per device. Metal is untested.
@@ -162,6 +169,27 @@ CPU peak RSS was 30,384 / 31,252 KiB at 256 × 144. CUDA peak VRAM below is devi
 | 640 × 360       | 228.73 / 307.57 |   66.07 / 71.67 | 15.14 / 13.95 |   176.52 / 161.57 | 586116 / 591252 |   1074 / 1130 |
 | 1280 × 720      | 362.77 / 388.53 | 188.62 / 204.21 |   5.30 / 4.90 | 2050.60 / 2050.60 | 601688 / 606724 |   2954 / 3087 |
 | 1920 × 1080     | 690.74 / 711.06 | 428.73 / 446.86 |   2.33 / 2.24 | 9859.27 / 9859.27 | 623840 / 606220 | 10782 / 11005 |
+
+### SEA-RAFT
+
+[Spring S and M](models/sea_raft.md), four updates. Two identical copies of `02_Office.jpg` resized to each resolution, WSL2, 10 threads, CPU fallback off. Median of five runs after one warm-up, excluding file I/O. Weights and workspace are session allocations. ROCm, Vulkan and Metal are untested.
+
+| Device            | Input       |       S median ms |       M median ms | Workspace MiB (both) |
+| ----------------- | ----------- | ----------------: | ----------------: | -------------------: |
+| Ryzen AI MAX+ 395 | 256 × 144   | 1153.09 / 1579.98 | 2049.03 / 2774.26 |        27.29 / 16.60 |
+| RTX 5090          | 256 × 144   |     13.11 / 14.05 |     16.42 / 18.88 |        27.29 / 16.60 |
+| RTX 5090          | 640 × 360   |     43.41 / 46.18 |     54.70 / 62.73 |      203.22 / 190.92 |
+| RTX 5090          | 1280 × 720  |   156.84 / 173.31 |   187.70 / 214.34 |    2139.81 / 2125.75 |
+| RTX 5090          | 1920 × 1080 |   353.63 / 391.64 |   430.31 / 487.03 |  10121.79 / 10090.15 |
+
+CUDA weights use 33.85 / 16.95 MiB for S and 74.94 / 37.50 MiB for M. F16 saves 16.9 MiB and 37.4 MiB on disk, respectively. F32 is recommended for both checkpoints based on CPU and CUDA latency and reference accuracy.
+
+Maximum per-pair mean endpoint error in pixels against [PyTorch](testing.md#sea-raft) over five pairs. L uses M with 12 updates. Both checkpoints passed session checks in both precisions on CPU and CUDA.
+
+| Device            |                     S |                     M |                     L |
+| ----------------- | --------------------: | --------------------: | --------------------: |
+| Ryzen AI MAX+ 395 | 0.0000009 / 0.0010050 | 0.0000009 / 0.0012222 | 0.0000010 / 0.0014850 |
+| RTX 5090          | 0.0004559 / 0.0009563 | 0.0004257 / 0.0011947 | 0.0004812 / 0.0015267 |
 
 ## video.interpolate
 
