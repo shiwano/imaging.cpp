@@ -4,6 +4,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 namespace {
 thread_local char error[512];
@@ -93,6 +94,18 @@ constexpr TaskInfo tasks[] = {
     {"image.quality", Task::Quality, Input::Image},
     {"image.dejpeg", Task::Dejpeg, Input::Image},
 };
+
+static_assert(std::size(tasks) == size_t(Task::Count), "missing task definition");
+static_assert(
+    [] {
+        for (size_t i = 0; i < std::size(tasks); ++i) {
+            if (tasks[i].task == Task::Count) return false;
+            for (size_t j = 0; j < i; ++j)
+                if (tasks[i].task == tasks[j].task || std::string_view(tasks[i].name) == tasks[j].name) return false;
+        }
+        return true;
+    }(),
+    "invalid or duplicate task definition");
 
 const TaskInfo *find_task(const char *name) {
     if (name)

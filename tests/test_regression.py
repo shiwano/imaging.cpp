@@ -1,5 +1,6 @@
 import contextlib
 import io
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -53,6 +54,10 @@ if __name__ == "__main__":
             for line in ready
         )
         assert any("--moge-3" in line and "--f16" in line for line in ready)
+        scripts = {path.name for path in regression.tests.glob("compare_*.py")}
+        scripts.remove("compare_sam3_tokens.py")  # Standalone test-trace comparison.
         for lines in (missing, ready):
+            listed = set(re.findall(r"\bcompare_\w+\.py\b", "\n".join(lines)))
+            assert listed == scripts, (scripts - listed, listed - scripts)
             skipped = sum(line.startswith("SKIP ") for line in lines)
             assert f"planned={len(lines) - skipped - 1} skipped={skipped}" in lines

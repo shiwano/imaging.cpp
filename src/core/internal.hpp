@@ -76,7 +76,8 @@ enum class Task {
     VideoDenoise,
     VideoMatte,
     Quality,
-    Dejpeg
+    Dejpeg,
+    Count
 };
 
 inline Task task_for(Family family) {
