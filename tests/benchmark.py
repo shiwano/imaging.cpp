@@ -17,6 +17,7 @@ cases = {
     "rtmpose-m-256": hf / "shiwano/rtmpose-gguf",
     "rtmw-l-384": hf / "shiwano/rtmw-gguf",
     "dwpose-l-384": hf / "shiwano/dwpose-gguf",
+    "mediapipe-face-landmarker": hf / "shiwano/mediapipe-face-landmarker-gguf",
     "yunet": hf / "shiwano/yunet-gguf",
     "videomae-base-kinetics": hf / "shiwano/videomae-gguf",
     "cotracker3-offline": hf / "shiwano/cotracker3-gguf",

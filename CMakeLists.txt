@@ -65,6 +65,7 @@ set(IMAGING_SOURCES
     src/models/anyline/model.cpp
     src/models/dwpose/model.cpp
     src/models/dwpose/render.cpp
+    src/models/face_landmarker/model.cpp
     src/models/yunet/model.cpp
     src/models/topiq/model.cpp
     src/models/swinir/model.cpp

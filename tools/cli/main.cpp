@@ -299,6 +299,45 @@ void save(const fs::path &dir, const Image &image, const imaging_model *model, c
         write_png(dir / "openpose.png", image, canvas.data, PNG_FORMAT_RGB);
         return;
     }
+    if (task == "image.landmark_face") {
+        static constexpr const char *names[] = {
+            "_neutral",         "browDownLeft",      "browDownRight",      "browInnerUp",
+            "browOuterUpLeft",  "browOuterUpRight",  "cheekPuff",          "cheekSquintLeft",
+            "cheekSquintRight", "eyeBlinkLeft",      "eyeBlinkRight",      "eyeLookDownLeft",
+            "eyeLookDownRight", "eyeLookInLeft",     "eyeLookInRight",     "eyeLookOutLeft",
+            "eyeLookOutRight",  "eyeLookUpLeft",     "eyeLookUpRight",     "eyeSquintLeft",
+            "eyeSquintRight",   "eyeWideLeft",       "eyeWideRight",       "jawForward",
+            "jawLeft",          "jawOpen",           "jawRight",           "mouthClose",
+            "mouthDimpleLeft",  "mouthDimpleRight",  "mouthFrownLeft",     "mouthFrownRight",
+            "mouthFunnel",      "mouthLeft",         "mouthLowerDownLeft", "mouthLowerDownRight",
+            "mouthPressLeft",   "mouthPressRight",   "mouthPucker",        "mouthRight",
+            "mouthRollLower",   "mouthRollUpper",    "mouthShrugLower",    "mouthShrugUpper",
+            "mouthSmileLeft",   "mouthSmileRight",   "mouthStretchLeft",   "mouthStretchRight",
+            "mouthUpperUpLeft", "mouthUpperUpRight", "noseSneerLeft",      "noseSneerRight"};
+        require_new("face_landmarks.json");
+        ofstream file(dir / "face_landmarks.json");
+        file.exceptions(ios::badbit | ios::failbit);
+        file << setprecision(9) << '[';
+        if (imaging_result_count(result)) {
+            imaging_matrix points{};
+            const float *scores;
+            size_t count;
+            check(imaging_result_get_matrix(result, "landmarks", &points));
+            check(imaging_result_get_vector(result, "blendshapes", &scores, &count));
+            if (count != size(names)) throw runtime_error("unexpected blendshape count");
+            file << R"({"landmarks":[)";
+            for (int i = 0; i < points.rows; ++i) {
+                auto p = points.data + 3 * i;
+                file << (i ? ",[" : "[") << p[0] << ',' << p[1] << ',' << p[2] << ']';
+            }
+            file << R"(],"blendshapes":{)";
+            for (size_t i = 0; i < count; ++i) file << (i ? "," : "") << '"' << names[i] << R"(":)" << scores[i];
+            file << "}}";
+        }
+        file << "]\n";
+        file.close();
+        return;
+    }
     if (task == "image.detect_face") {
         require_new("faces.json");
         const imaging_face *data;
@@ -951,12 +990,12 @@ string Command::select_task(const imaging_model *m) const {
     if (inpaint) return "video.inpaint";
     if (input.empty()) return "text.embed";
     for (auto name :
-         {"video.matte",    "video.denoise",     "video.interpolate",  "video.flow",     "video.caption",
-          "video.classify", "video.embed",       "video.track_points", "video.estimate", "video.detect_shots",
-          "image.caption",  "image.segment",     "image.inpaint",      "image.embed",    "image.matte",
-          "image.pose",     "image.detect_face", "image.detect",       "image.lineart",  "image.denoise",
-          "image.quality",  "image.dejpeg",      "image.colorize",     "image.deblur",   "image.upscale",
-          "image.estimate"})
+         {"video.matte",    "video.denoise",       "video.interpolate",  "video.flow",     "video.caption",
+          "video.classify", "video.embed",         "video.track_points", "video.estimate", "video.detect_shots",
+          "image.caption",  "image.segment",       "image.inpaint",      "image.embed",    "image.matte",
+          "image.pose",     "image.landmark_face", "image.detect_face",  "image.detect",   "image.lineart",
+          "image.denoise",  "image.quality",       "image.dejpeg",       "image.colorize", "image.deblur",
+          "image.upscale",  "image.estimate"})
         if (imaging_model_supports(m, name)) return name;
     throw invalid_argument("unsupported task");
 }

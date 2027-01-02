@@ -38,6 +38,11 @@ def main():
     parser.add_argument(
         "--moge3-python", type=Path, default=root / ".venv-moge3/bin/python"
     )
+    parser.add_argument(
+        "--face-landmarker-python",
+        type=Path,
+        default=root / ".venv-face-landmarker/bin/python",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--f16", action="store_true")
     parser.add_argument("--input-size", type=int, choices=(512, 1024))
@@ -62,6 +67,11 @@ def main():
         Case("compare_dwpose.py", standard),
         Case("compare_dwpose.py", [*standard, "--rtmw"]),
         Case("compare_dwpose.py", [*standard, "--rtmpose"]),
+        Case(
+            "compare_face_landmarker.py",
+            standard[1:],
+            python=args.face_landmarker_python,
+        ),
         Case("compare_yunet.py", standard[1:]),
         Case("compare_video_depth_anything.py", standard),
         Case("compare_video_depth_anything.py", [*standard, "--metric"]),

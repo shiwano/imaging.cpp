@@ -27,7 +27,7 @@ See the [Windows](building.md#windows) and [macOS](building.md#macos--apple-sili
 
 Run `make setup-references` to fetch the pinned sources into `tests/upstream/`. The command reuses matching checkouts and verifies the SHA-256 of BEN2 and BiRefNet sources. Comparison outputs go to `tests/reference/`.
 
-Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
+Except for MediaPipe Face Landmarker, VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1, use Python 3.14 in `.venv/` with the [reference dependencies](../tests/requirements-reference.txt). The Python comparison and benchmark scripts look for models under `../ggen/models/`. Keep each checkpoint and its converted GGUF together unless listed separately. Use the architecture name followed by `-f32.gguf` or `-f16.gguf`. Pass `--f16` to compare half-precision weights.
 
 | Guide                                                             | Directory relative to `../ggen/models/`                                                  |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -62,6 +62,8 @@ Except for VideoPrism reference generation, MoGe-3, RF-DETR Nano and SAM 3 / 3.1
 | RTMW-L GGUF                                                       | `huggingface.co/shiwano/rtmw-gguf/`                                                      |
 | [DWPose-L](models/dwpose.md) checkpoint                           | `huggingface.co/yzd-v/DWPose/`                                                           |
 | DWPose-L GGUF                                                     | `huggingface.co/shiwano/dwpose-gguf/`                                                    |
+| [MediaPipe Face Landmarker](models/face_landmarker.md) bundle     | `huggingface.co/litert-community/MediaPipe-FaceLandmarker/`                              |
+| MediaPipe Face Landmarker GGUF                                    | `huggingface.co/shiwano/mediapipe-face-landmarker-gguf/`                                 |
 | [YuNet](models/yunet.md) ONNX                                     | `huggingface.co/opencv/face_detection_yunet/`                                            |
 | YuNet GGUF                                                        | `huggingface.co/shiwano/yunet-gguf/`                                                     |
 | [RF-DETR Nano](models/rf_detr.md) checkpoint                      | `huggingface.co/Roboflow/rf-detr-nano/`                                                  |
@@ -317,6 +319,15 @@ Use [dw-ll_ucoco_384.pth](https://huggingface.co/yzd-v/DWPose/tree/1a7144101628d
 ```sh
 .venv/bin/python tests/compare_dwpose.py input.jpg --backend cpu
 .venv/bin/python tests/compare_dwpose.py input.jpg --backend cuda --f16
+```
+
+### MediaPipe Face Landmarker
+
+Use `face_landmarker.task` and `mediapipe-face-landmarker-{f32,f16}.gguf`. Install the [reference dependencies](../tests/requirements-face-landmarker.txt) in a separate Python 3.12 environment (`.venv-face-landmarker/`, override with `--face-landmarker-python` in `regression.py`). The five cases cover a blank image and scikit-image's astronaut at full size, in portrait and landscape crops and rotated 27 degrees. The test compares all coordinates and named coefficients with MediaPipe IMAGE mode and checks the mixer separately with PyTorch on the CLI landmarks.
+
+```sh
+.venv-face-landmarker/bin/python tests/compare_face_landmarker.py --backend cpu
+.venv-face-landmarker/bin/python tests/compare_face_landmarker.py --backend cuda --f16
 ```
 
 ### YuNet

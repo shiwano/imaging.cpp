@@ -81,6 +81,8 @@ void imaging_session::prepare(int width, int height, int cols, int rows, decltyp
     case Family::DWPose:
         next = dwpose::build(weights, width, height, model->architecture);
         break;
+    case Family::FaceLandmarker:
+        throw std::logic_error("expected staged face landmark inference");
     case Family::YuNet:
         next = yunet::build(weights, width, height);
         break;
@@ -223,6 +225,7 @@ void imaging_session::execute(const imaging_request &request, imaging_result &re
     }
     if (request.task == Task::Caption || request.task == Task::VideoCaption)
         return git_caption::run(*this, request, result);
+    if (request.task == Task::LandmarkFace) return face_landmarker::run(*this, request, result);
     if (request.task == Task::TrackPoints) return cotracker3::run(*this, request, result);
     if (request.task == Task::VideoMatte) return matanyone2::run(*this, request, result);
     if (request.task == Task::VideoDenoise) return fastdvdnet::run(*this, request, result);

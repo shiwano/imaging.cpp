@@ -83,6 +83,7 @@ constexpr TaskInfo tasks[] = {
     {"video.embed", Task::VideoEmbed, Input::Frames},
     {"video.track_points", Task::TrackPoints, Input::Frames},
     {"video.classify", Task::VideoClassify, Input::Frames},
+    {"image.landmark_face", Task::LandmarkFace, Input::Image},
     {"image.detect_face", Task::DetectFace, Input::Image},
     {"image.colorize", Task::Colorize, Input::Image},
     {"video.reconstruct", Task::Reconstruct, Input::Frames},
@@ -254,6 +255,9 @@ imaging_status imaging_model_load(const char *path, imaging_model **out) {
             } else if (arch == "dwpose-l-384" || arch == "rtmpose-m-256" || arch == "rtmw-l-384") {
                 m.family = Family::DWPose;
                 dwpose::build(m, 288, 384, arch);
+            } else if (arch == "mediapipe-face-landmarker") {
+                m.family = Family::FaceLandmarker;
+                face_landmarker::validate(m);
             } else if (arch == "yunet") {
                 m.family = Family::YuNet;
                 yunet::build(m, 32, 32);
@@ -549,7 +553,8 @@ imaging_status imaging_request_set_text(imaging_request *r, const char *text, si
 
 imaging_status imaging_request_set_score_threshold(imaging_request *r, float threshold) {
     if (!r ||
-        (r->task != Task::Detect && r->task != Task::Pose && r->task != Task::DetectFace && r->task != Task::Segment &&
+        (r->task != Task::Detect && r->task != Task::Pose && r->task != Task::DetectFace &&
+         r->task != Task::LandmarkFace && r->task != Task::Segment &&
          (r->task != Task::VideoSegment || r->chunks.empty())) ||
         !(threshold >= 0 && threshold <= 1))
         return fail(IMAGING_ERR_INVALID_ARGUMENT, "expected score threshold in [0, 1]");
@@ -777,6 +782,7 @@ constexpr const char *names[] = {"depth", "normal", "points", "mask", "intrinsic
 constexpr const char *da3_names[] = {"depth", "confidence", "points", "intrinsics"};
 size_t imaging_result_count(const imaging_result *r) {
     if (!r) return 0;
+    if (r->family == Family::FaceLandmarker) return r->landmarks.empty() ? 0 : 2;
     if (r->family == Family::RAFT || r->family == Family::DWPose) return 2;
     if (!r->frame_names.empty()) return r->frame_names.size();
     if (r->family == Family::SAM3) return 1 + r->mask_names.size();
@@ -797,6 +803,7 @@ const char *imaging_result_name(const imaging_result *r, size_t index) {
     if (r->family == Family::VideoMAE) return "class_probabilities";
     if (r->family == Family::TransNetV2) return "probabilities";
     if (r->family == Family::DWPose) return index ? "image" : "poses";
+    if (r->family == Family::FaceLandmarker) return index ? "blendshapes" : "landmarks";
     if (r->family == Family::YuNet) return "faces";
     if (r->family == Family::RFDetr) return "detections";
     if (r->family == Family::SAM) return "mask";
@@ -860,6 +867,9 @@ imaging_status imaging_result_info(const imaging_result *r, const char *name, im
             *out = {IMAGING_F32_VECTOR, int(r->probabilities.size()), 1, 1};
         else if (r->family == Family::TOPIQ)
             *out = {IMAGING_F32_VECTOR, 1, 1, 1};
+        else if (r->family == Family::FaceLandmarker)
+            *out = i ? imaging_output_info{IMAGING_F32_VECTOR, 52, 1, 1}
+                     : imaging_output_info{IMAGING_F32_MATRIX, 3, 478, 1};
         else if (!r->embedding.empty())
             *out = {IMAGING_F32_VECTOR, int(r->embedding.size()), 1, 1};
         else if (r->video_tracks)
@@ -978,6 +988,11 @@ imaging_status imaging_result_get_vector(const imaging_result *r, const char *na
         *count = 1;
         return IMAGING_OK;
     }
+    if (!r->blendshapes.empty() && !std::strcmp(name, "blendshapes")) {
+        *data = r->blendshapes.data();
+        *count = r->blendshapes.size();
+        return IMAGING_OK;
+    }
     if (r->embedding.empty() || std::strcmp(name, "embedding"))
         return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown vector");
     *data = r->embedding.data();
@@ -1013,6 +1028,10 @@ imaging_status imaging_result_get_matrix(const imaging_result *r, const char *na
         if (!output || output->info.format != IMAGING_F32_MATRIX)
             return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");
         *out = {output->data, output->info.height, output->info.width};
+        return IMAGING_OK;
+    }
+    if (!r->landmarks.empty() && !std::strcmp(name, "landmarks")) {
+        *out = {r->landmarks.data(), 478, 3};
         return IMAGING_OK;
     }
     if (r->points.empty() || std::strcmp(name, "intrinsics")) return fail(IMAGING_ERR_NOT_AVAILABLE, "unknown matrix");

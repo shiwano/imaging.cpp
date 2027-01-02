@@ -877,6 +877,41 @@ int main(int argc, char **argv) {
         imaging_result_free(a);
         return 0;
     }
+    if (imaging_model_supports(model, "image.landmark_face")) {
+        std::vector<uint8_t> pixels(97 * 17);
+        for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);
+        imaging_image img{pixels.data(), pixels.size(), 97, 23, 17, IMAGING_RGBA8};
+        imaging_request *req;
+        CHECK(imaging_request_create_for_task("image.landmark_face", &img, &req) == IMAGING_OK);
+        CHECK(imaging_request_set_score_threshold(req, 0) == IMAGING_OK);
+        CHECK(verify(req) == 0);
+        imaging_result *a, *b;
+        CHECK(imaging_session_run(session, req, &a) == IMAGING_OK && imaging_result_count(a) == 2);
+        imaging_matrix points, other;
+        const float *values;
+        size_t n;
+        CHECK(imaging_result_get_matrix(a, "landmarks", &points) == IMAGING_OK && points.rows == 478 &&
+              points.cols == 3);
+        CHECK(imaging_result_get_vector(a, "blendshapes", &values, &n) == IMAGING_OK && n == 52);
+        std::vector<float> saved(values, values + n);
+        std::fill(pixels.begin(), pixels.end(), 0);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK);
+        CHECK(imaging_result_get_matrix(b, "landmarks", &other) == IMAGING_OK);
+        CHECK(std::memcmp(points.data, other.data, 1434 * sizeof(float)));
+        imaging_result_free(b);
+        CHECK(imaging_request_set_score_threshold(req, .5f) == IMAGING_OK);
+        CHECK(imaging_session_run(session, req, &b) == IMAGING_OK && !imaging_result_count(b));
+        CHECK(imaging_result_get_matrix(b, "landmarks", &other) == IMAGING_ERR_NOT_AVAILABLE);
+        CHECK(imaging_result_get_vector(b, "blendshapes", &values, &n) == IMAGING_ERR_NOT_AVAILABLE);
+        imaging_result_free(b);
+        imaging_request_free(req);
+        imaging_session_free(session);
+        imaging_model_free(model);
+        CHECK(imaging_result_get_vector(a, "blendshapes", &values, &n) == IMAGING_OK && n == 52);
+        CHECK(!std::memcmp(values, saved.data(), n * sizeof(float)));
+        imaging_result_free(a);
+        return 0;
+    }
     if (imaging_model_supports(model, "image.detect_face")) {
         std::vector<uint8_t> pixels(97 * 17);
         for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 31);

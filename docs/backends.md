@@ -821,6 +821,19 @@ The [PyTorch comparison](testing.md#dwpose-l) used OpenCV 4.12, the full frame a
 
 Recommended GGUF is F32 (128.2 MiB, F16 64.1 MiB). F32 was faster on both backends and had lower CPU coordinate error. F16 reduces workspace from 37.1 to 24.6 MiB. Both precisions passed `test-session` on CPU and CUDA. ROCm, Vulkan and Metal remain untested.
 
+### MediaPipe Face Landmarker
+
+Linux (WSL2), 512 × 512 scikit-image astronaut PNG, one face, 10 threads, CPU fallback off. F32 / F16 medians from two 30-run batches, each excluding one warm-up. Memory figures are from the first batch. RSS covers the CLI process and device peak covers the entire GPU.
+
+| Backend           | Median ms     | Repeat ms     | Session weights MiB | Workspace MiB | Peak RSS MiB  | Device peak MiB |
+| ----------------- | ------------- | ------------- | ------------------- | ------------- | ------------- | --------------- |
+| Ryzen AI MAX+ 395 | 20.27 / 28.52 | 20.41 / 26.67 | 6.83 / 3.52         | 3.19 / 3.00   | 21.1 / 18.8   | —               |
+| RTX 5090 CUDA     | 10.65 / 10.43 | 10.57 / 11.15 | 6.69 / 3.38         | 3.19 / 3.00   | 677.2 / 700.6 | 1284 / 1282     |
+
+Maximum absolute errors across the [reference cases](testing.md#mediapipe-face-landmarker) were 0.000083 / 0.000099 for normalized xyz and 0.00144 / 0.00220 for blendshapes on CPU, 0.000256 / 0.000104 and 0.00360 / 0.00231 on CUDA. ROCm, Vulkan and Metal are untested.
+
+F32 is recommended. It was faster on CPU and CUDA timings overlapped. F16 saves 3.31 MiB on disk (6.71 to 3.40 MiB), 3.31 MiB in session weights and 0.19 MiB in workspace.
+
 ### YuNet
 
 Linux (WSL2), 10 threads, CPU fallback off, threshold 0.9. Median of 10 CLI benchmark runs after one warm-up. Inputs are scikit-image's astronaut (512 × 512) and the Office photo (900 × 598). Values are F32 / F16. Peak RSS covers the process. Device peaks include other GPU users.

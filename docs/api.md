@@ -100,41 +100,42 @@ For `text.embed`, call `imaging_request_create_for_text("text.embed", text, size
 
 Use `imaging_model_architecture` to identify the GGUF and `imaging_model_supports(model, task)` to check task support. See the model guides for request parameters.
 
-| Task                 | Models                                                                                             | Result names                                          |
-| -------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `image.estimate`     | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                               | `depth`, `normal`, `points`, `mask`, `intrinsics`     |
-| `image.estimate`     | [Depth Anything 3](models/depth_anything3.md)                                                      | `depth`, `confidence`, `points`, `intrinsics`         |
-| `image.matte`        | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md)             | `image`, `mask`                                       |
-| `image.segment`      | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                 | `mask`                                                |
-| `image.segment`      | [SAM 3 / 3.1](models/sam3.md)                                                                      | `detections`, `mask_0`, `mask_1`, …                   |
-| `image.inpaint`      | [LaMa](models/lama.md)                                                                             | `image`                                               |
-| `video.segment`      | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                                        | `mask`                                                |
-| `video.segment`      | [SAM 3.1 Video](models/sam3.md#video-tracking)                                                     | `tracks`                                              |
-| `video.matte`        | [MatAnyone2](models/matanyone2.md)                                                                 | `alpha_0`, …, `alpha_<N-1>`                           |
-| `video.denoise`      | [FastDVDnet](models/fastdvdnet.md)                                                                 | `frames`                                              |
-| `video.inpaint`      | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small or SEA-RAFT | `frames`                                              |
-| `video.flow`         | [RAFT Small](models/raft.md), [SEA-RAFT](models/sea_raft.md)                                       | `flow_x`, `flow_y`                                    |
-| `video.interpolate`  | [RIFE 4.26](models/rife.md)                                                                        | `image`                                               |
-| `video.track_points` | [CoTracker3 offline](models/cotracker3.md)                                                         | `point_tracks`                                        |
-| `image.caption`      | [GIT-base COCO](models/git.md)                                                                     | `caption`                                             |
-| `video.caption`      | [GIT-base VATEX](models/git.md)                                                                    | `caption`                                             |
-| `video.classify`     | [VideoMAE Base Kinetics-400](models/videomae.md)                                                   | `class_probabilities`                                 |
-| `video.embed`        | [VideoPrism-LvT-B](models/videoprism.md)                                                           | `embedding`                                           |
-| `video.reconstruct`  | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)                     | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
-| `video.estimate`     | [Video Depth Anything Small](models/video_depth_anything.md)                                       | `depth_0`, `depth_1`, …                               |
-| `video.detect_shots` | [TransNet V2](models/transnetv2.md)                                                                | `probabilities`                                       |
-| `image.pose`         | [DWPose-L](models/dwpose.md), [RTMW-L](models/rtmw.md), [RTMPose-m](models/rtmpose.md)             | `poses`, `image`                                      |
-| `image.detect_face`  | [YuNet](models/yunet.md)                                                                           | `faces`                                               |
-| `image.detect`       | [RF-DETR Nano](models/rf_detr.md)                                                                  | `detections`                                          |
-| `image.lineart`      | [Anyline](models/anyline.md)                                                                       | `image` (GRAY8, white lines on black)                 |
-| `image.denoise`      | [NAFNet SIDD](models/nafnet.md)                                                                    | `image`                                               |
-| `image.quality`      | [TOPIQ-NR](models/topiq.md)                                                                        | `score` (one float32 value)                           |
-| `image.dejpeg`       | [SwinIR](models/swinir.md)                                                                         | `image` (RGB8, input dimensions)                      |
-| `image.colorize`     | [DDColor Tiny](models/ddcolor.md)                                                                  | `image` (RGB8, input dimensions)                      |
-| `image.deblur`       | [NAFNet GoPro](models/nafnet.md)                                                                   | `image`                                               |
-| `image.upscale`      | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                            | `image` (RGB8, 2× or 4× per axis)                     |
-| `image.embed`        | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                                    | `embedding`                                           |
-| `text.embed`         | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                            | `embedding`                                           |
+| Task                  | Models                                                                                             | Result names                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `image.estimate`      | [MoGe-2](models/moge2.md), [MoGe-3](models/moge3.md)                                               | `depth`, `normal`, `points`, `mask`, `intrinsics`     |
+| `image.estimate`      | [Depth Anything 3](models/depth_anything3.md)                                                      | `depth`, `confidence`, `points`, `intrinsics`         |
+| `image.matte`         | [BEN2](models/ben2.md), [BiRefNet](models/birefnet.md), [ViTMatte](models/vitmatte.md)             | `image`, `mask`                                       |
+| `image.segment`       | [SAM ViT-B](models/sam.md), [SAM 2.1 Hiera Tiny](models/sam2_1.md)                                 | `mask`                                                |
+| `image.segment`       | [SAM 3 / 3.1](models/sam3.md)                                                                      | `detections`, `mask_0`, `mask_1`, …                   |
+| `image.inpaint`       | [LaMa](models/lama.md)                                                                             | `image`                                               |
+| `video.segment`       | [SAM 2.1 Hiera Tiny Video](models/sam2_1.md#video-tracking)                                        | `mask`                                                |
+| `video.segment`       | [SAM 3.1 Video](models/sam3.md#video-tracking)                                                     | `tracks`                                              |
+| `video.matte`         | [MatAnyone2](models/matanyone2.md)                                                                 | `alpha_0`, …, `alpha_<N-1>`                           |
+| `video.denoise`       | [FastDVDnet](models/fastdvdnet.md)                                                                 | `frames`                                              |
+| `video.inpaint`       | [LaMa](models/lama.md#video-inpainting) or [FGT + LAFC](models/fgt.md) with RAFT Small or SEA-RAFT | `frames`                                              |
+| `video.flow`          | [RAFT Small](models/raft.md), [SEA-RAFT](models/sea_raft.md)                                       | `flow_x`, `flow_y`                                    |
+| `video.interpolate`   | [RIFE 4.26](models/rife.md)                                                                        | `image`                                               |
+| `video.track_points`  | [CoTracker3 offline](models/cotracker3.md)                                                         | `point_tracks`                                        |
+| `image.caption`       | [GIT-base COCO](models/git.md)                                                                     | `caption`                                             |
+| `video.caption`       | [GIT-base VATEX](models/git.md)                                                                    | `caption`                                             |
+| `video.classify`      | [VideoMAE Base Kinetics-400](models/videomae.md)                                                   | `class_probabilities`                                 |
+| `video.embed`         | [VideoPrism-LvT-B](models/videoprism.md)                                                           | `embedding`                                           |
+| `video.reconstruct`   | [Depth Anything 3 Small video](models/depth_anything3.md#video-reconstruction)                     | `depth_i`, `points_i`, `intrinsics_i`, `extrinsics_i` |
+| `video.estimate`      | [Video Depth Anything Small](models/video_depth_anything.md)                                       | `depth_0`, `depth_1`, …                               |
+| `video.detect_shots`  | [TransNet V2](models/transnetv2.md)                                                                | `probabilities`                                       |
+| `image.pose`          | [DWPose-L](models/dwpose.md), [RTMW-L](models/rtmw.md), [RTMPose-m](models/rtmpose.md)             | `poses`, `image`                                      |
+| `image.landmark_face` | [MediaPipe Face Landmarker](models/face_landmarker.md)                                             | `landmarks`, `blendshapes` or no outputs              |
+| `image.detect_face`   | [YuNet](models/yunet.md)                                                                           | `faces`                                               |
+| `image.detect`        | [RF-DETR Nano](models/rf_detr.md)                                                                  | `detections`                                          |
+| `image.lineart`       | [Anyline](models/anyline.md)                                                                       | `image` (GRAY8, white lines on black)                 |
+| `image.denoise`       | [NAFNet SIDD](models/nafnet.md)                                                                    | `image`                                               |
+| `image.quality`       | [TOPIQ-NR](models/topiq.md)                                                                        | `score` (one float32 value)                           |
+| `image.dejpeg`        | [SwinIR](models/swinir.md)                                                                         | `image` (RGB8, input dimensions)                      |
+| `image.colorize`      | [DDColor Tiny](models/ddcolor.md)                                                                  | `image` (RGB8, input dimensions)                      |
+| `image.deblur`        | [NAFNet GoPro](models/nafnet.md)                                                                   | `image`                                               |
+| `image.upscale`       | [Real-ESRGAN](models/realesrgan.md), [Real-CUGAN](models/real_cugan.md)                            | `image` (RGB8, 2× or 4× per axis)                     |
+| `image.embed`         | [DINOv2 Small](models/dinov2.md), [SigLIP 2](models/siglip2.md)                                    | `embedding`                                           |
+| `text.embed`          | [SigLIP 2](models/siglip2.md), [VideoPrism-LvT-B](models/videoprism.md)                            | `embedding`                                           |
 
 For SAM 3 and 3.1, call `imaging_request_set_text(request, text, size)` with the prompt byte count. The request copies the prompt. See [instance masks](models/sam3.md#output).
 
@@ -174,6 +175,8 @@ The session owns the returned `const imaging_track *` until its next successful 
 
 For `image.pose`, call `imaging_request_add_pose_box(request, x0, y0, x1, y1)` for up to 300 nonempty in-bounds person boxes with exclusive right and bottom edges. The default is one full-image box. Read `poses` with `imaging_result_get_map` (IMAGING_F32_MAP, width 133, height equal to the box count, three channels). Each triple at `map.data + 3 * (person * 133 + joint)` contains [x, y and score](models/dwpose.md#output). [RTMW-L scores](models/rtmw.md#output) are normalized to [0, 1]. Read `image` with `imaging_result_get_image` (original-size RGB8). Set drawing layers with `imaging_request_set_int(request, "pose_parts", bits)` (body 1, hands 2, face 4, default 7) and the drawing threshold with `imaging_request_set_score_threshold` (0–1, default 0.3).
 
+For `image.landmark_face`, `imaging_result_count` returns zero when no face passes both thresholds. Otherwise, read `landmarks` with `imaging_result_get_matrix` (478 × 3, row-major xyz) and `blendshapes` with `imaging_result_get_vector` (52 floats in [MediaPipe order](models/face_landmarker.md#output)). Use `imaging_request_set_score_threshold` to set both thresholds.
+
 For `image.detect_face`, set a finite threshold in [0, 1] with `imaging_request_set_score_threshold` (default 0.9). The single output `faces` has format `IMAGING_FACES`, width equal to the face count, height 1 and one channel. `imaging_result_get_faces(result, "faces", &data, &count)` returns `IMAGING_OK`, NULL data and count 0 for an empty result. Each `imaging_face` contains float `x0, y0, x1, y1`, `landmarks[5][2]` and `score`. See [coordinates and point order](models/yunet.md#output).
 
 For `image.detect`, `imaging_result_count` returns 1 even when no objects match. The `detections` output has format `IMAGING_DETECTIONS`, width equal to the detection count, and height and channels both 1. An empty output returns `IMAGING_OK`, NULL data and count 0.
@@ -185,7 +188,7 @@ Enumerate outputs with `imaging_result_count` and `imaging_result_name`. Use `im
 | `imaging_result_get_map`          | Float32 HWC depth, confidence, normals or points |
 | `imaging_result_depth_kind`       | Metric Z, relative Z or relative inverse depth   |
 | `imaging_result_get_image`        | RGB8, RGBA8 or GRAY8 image, or GRAY8 mask        |
-| `imaging_result_get_matrix`       | Row-major 3 × 3 intrinsics or 3 × 4 extrinsics   |
+| `imaging_result_get_matrix`       | Row-major intrinsics, extrinsics or landmarks    |
 | `imaging_result_get_tracks`       | `const imaging_mask_track *` and element count   |
 | `imaging_result_get_faces`        | `const imaging_face *` and element count         |
 | `imaging_result_get_detections`   | `const imaging_detection *` and element count    |

@@ -36,6 +36,7 @@ enum class Family {
     SigLIP,
     Anyline,
     DWPose,
+    FaceLandmarker,
     YuNet,
     RFDetr,
     TransNetV2,
@@ -67,6 +68,7 @@ enum class Task {
     VideoEmbed,
     TrackPoints,
     VideoClassify,
+    LandmarkFace,
     DetectFace,
     Colorize,
     Reconstruct,
@@ -94,6 +96,7 @@ inline Task task_for(Family family) {
     if (family == Family::RIFE) return Task::Interpolate;
     if (family == Family::TransNetV2) return Task::DetectShots;
     if (family == Family::DWPose) return Task::Pose;
+    if (family == Family::FaceLandmarker) return Task::LandmarkFace;
     if (family == Family::YuNet) return Task::DetectFace;
     if (family == Family::RFDetr) return Task::Detect;
     if (family == Family::Anyline) return Task::Lineart;
@@ -233,7 +236,7 @@ struct imaging_result {
     std::vector<std::vector<uint8_t>> track_masks;
     std::vector<std::string> mask_names, frame_names;
     std::vector<imaging_detection> detections;
-    std::vector<float> poses;
+    std::vector<float> poses, landmarks, blendshapes;
     std::vector<imaging_face> faces;
     float score = 0;
     void read_embedding(ggml_tensor *output);
@@ -402,6 +405,11 @@ namespace dwpose {
 std::unique_ptr<Graph> build(const Weights &model, int width, int height, const std::string &arch);
 void run(imaging_session &, const imaging_request &, imaging_result &);
 void render(imaging_result &result, int parts, float threshold);
+}
+
+namespace face_landmarker {
+void validate(const Weights &);
+void run(imaging_session &, const imaging_request &, imaging_result &);
 }
 
 namespace yunet {

@@ -1,6 +1,7 @@
 /.direnv/
 /.envrc
 /.venv/
+/.venv-face-landmarker/
 /.venv-moge3/
 /.venv-rf-detr/
 /.python-packages

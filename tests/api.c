@@ -12,13 +12,14 @@
     } while (0)
 
 static int check_inputs(void) {
-    const char *tasks[] = {
-        "image.estimate",    "image.upscale",     "image.matte",        "image.segment",     "image.inpaint",
-        "image.embed",       "image.denoise",     "image.deblur",       "image.lineart",     "image.detect",
-        "image.detect_face", "image.colorize",    "image.caption",      "image.pose",        "image.quality",
-        "image.dejpeg",      "text.embed",        "video.detect_shots", "video.interpolate", "video.segment",
-        "video.estimate",    "video.flow",        "video.inpaint",      "video.embed",       "video.track_points",
-        "video.classify",    "video.reconstruct", "video.caption",      "video.denoise",     "video.matte"};
+    const char *tasks[] = {"image.estimate", "image.upscale",      "image.matte",         "image.segment",
+                           "image.inpaint",  "image.embed",        "image.denoise",       "image.deblur",
+                           "image.lineart",  "image.detect",       "image.landmark_face", "image.detect_face",
+                           "image.colorize", "image.caption",      "image.pose",          "image.quality",
+                           "image.dejpeg",   "text.embed",         "video.detect_shots",  "video.interpolate",
+                           "video.segment",  "video.estimate",     "video.flow",          "video.inpaint",
+                           "video.embed",    "video.track_points", "video.classify",      "video.reconstruct",
+                           "video.caption",  "video.denoise",      "video.matte"};
     uint8_t data[2 * 27 * 145 - 1] = {0};
     imaging_image image = {data, sizeof(data), 145, 48, 27, IMAGING_RGB8};
     imaging_frames frames = {data, sizeof(data), 145, 27 * 145, 48, 27, 2, IMAGING_FRAMES_RGB8};
@@ -215,6 +216,11 @@ int main(void) {
     CHECK(imaging_request_add_pose_box(req, 0, 1, 2, 1) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "pose_parts", 8) == IMAGING_ERR_INVALID_ARGUMENT);
     CHECK(imaging_request_set_int(req, "pose_parts", 3) == IMAGING_OK);
+    imaging_request_free(req);
+    CHECK(imaging_request_create_for_task("image.landmark_face", &image, &req) == IMAGING_OK);
+    CHECK(imaging_request_set_score_threshold(req, NAN) == IMAGING_ERR_INVALID_ARGUMENT);
+    CHECK(imaging_request_set_score_threshold(req, .5f) == IMAGING_OK);
+    CHECK(imaging_request_set_box(req, 0, 0, 1, 1) == IMAGING_ERR_INVALID_ARGUMENT);
     imaging_request_free(req);
     CHECK(imaging_request_create_for_task("image.detect_face", &image, &req) == IMAGING_OK);
     CHECK(imaging_request_set_score_threshold(req, NAN) == IMAGING_ERR_INVALID_ARGUMENT);
