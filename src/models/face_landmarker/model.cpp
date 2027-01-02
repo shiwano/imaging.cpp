@@ -273,9 +273,9 @@ struct Blend : Network {
 }
 
 void validate(const Weights &m) {
-    Detector{m};
-    Mesh{m};
-    Blend{m};
+    (void)Detector{m};
+    (void)Mesh{m};
+    (void)Blend{m};
 }
 
 void run(imaging_session &s, const imaging_request &request, imaging_result &result) {
